@@ -67,7 +67,7 @@ files.download("outputs.zip")
 - アップロードしたファイルはランタイムが切れると消える。繰り返し使うデータは Drive か、Hugging Face Hub / GitHub に置く。
 - 数百 MB を超えるファイルはブラウザ経由だと遅く不安定。Drive に置いてマウントするほうが確実。
 
-## API キーをシークレット機能で安全に扱う {colab_secrets norun}
+## API キーをシークレット機能で安全に扱う {colab_secrets key norun}
 
 API キーやアクセストークンをノートブックに直接書かずに使いたい。ノートブックを共有しても漏れないようにしたい。
 
@@ -84,7 +84,7 @@ import os
 
 # ライブラリが環境変数から読む場合は、環境変数に入れておく
 os.environ["ANTHROPIC_API_KEY"] = userdata.get("ANTHROPIC_API_KEY")
-os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")     # Hugging Face (利用申請が必要なモデルのダウンロード、Hub へのアップロード)
+os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")     # Hugging Face（利用申請が必要なモデルのダウンロード、Hub へのアップロード）
 
 from huggingface_hub import whoami
 print(whoami()["name"])
@@ -126,7 +126,7 @@ import gc
 x = torch.zeros(256, 1024, 1024, device=device)   # 約 1GB を確保
 print(f"確保後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "cuda" else "CPU で実行中")
 
-del x                      # 1. 参照を消す (モデルやテンソルを指す変数をすべて)
+del x                      # 1. 参照を消す（モデルやテンソルを指す変数をすべて）
 gc.collect()               # 2. Python のガベージコレクションを走らせる
 torch.cuda.empty_cache()   # 3. PyTorch がキャッシュしている GPU メモリを返す
 print(f"解放後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "cuda" else "(GPU なし)")
@@ -194,7 +194,6 @@ def set_seed(seed=42):
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
-    os.environ["PYTHONHASHSEED"] = str(seed)
 
 for trial in range(2):
     set_seed(0)
@@ -213,7 +212,7 @@ print(torch.nn.Linear(4, 2).weight[0].tolist())
 ```
 
 ```python
-# GPU での完全な再現性が必要な場合 (遅くなることがある)
+# GPU での完全な再現性が必要な場合（遅くなることがある）
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 # torch.use_deterministic_algorithms(True)   # 非決定的な演算があるとエラーにして知らせる
@@ -378,13 +377,14 @@ print("再開するチェックポイント:", last)
 import torch
 
 def save_checkpoint(path, model, optimizer, epoch, step):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
     torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "epoch": epoch, "step": step,
                 "torch_rng": torch.get_rng_state()}, tmp)
     os.replace(tmp, path)                # 書き込み途中で切断されても壊れたファイルが残らないようにする
 
 def load_checkpoint(path, model, optimizer):
-    ckpt = torch.load(path, map_location="cpu")
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
     model.load_state_dict(ckpt["model"]); optimizer.load_state_dict(ckpt["optimizer"]); torch.set_rng_state(ckpt["torch_rng"])
     return ckpt["epoch"], ckpt["step"]
 ```
@@ -454,7 +454,7 @@ df   # 既定では 50 文字で切られる
 ```
 
 ```python
-# 一時的に設定を変える (with を抜けると元に戻る)
+# 一時的に設定を変える（with を抜けると元に戻る）
 with pd.option_context("display.max_colwidth", None, "display.max_rows", 100, "display.precision", 3):
     display(df)
 ```
@@ -509,7 +509,7 @@ df = pd.read_json("data.jsonl", lines=True)                    # pandas で読�
 df.to_json("out.jsonl", orient="records", lines=True, force_ascii=False)   # pandas で書く
 print(df)
 
-# 途中で落ちても結果を失わないよう、1 件処理するごとに追記する (API 呼び出しや長時間の推論で重要)
+# 途中で落ちても結果を失わないよう、1 件処理するごとに追記する（API 呼び出しや長時間の推論で重要）
 import os
 
 done = {json.loads(l)["id"] for l in open("results.jsonl", encoding="utf-8")} if os.path.exists("results.jsonl") else set()
@@ -535,7 +535,7 @@ import pandas as pd
 
 df = pd.DataFrame({"id": [1, 2, 3], "text": ["普通の文です。", "カンマ, と \"引用符\" を含む", "改行を\n含む文"], "label": ["A", "B", "A"]})
 
-df.to_csv("data.csv", index=False)                                # 既定は UTF-8 (BOM なし)。pandas 同士なら問題ない
+df.to_csv("data.csv", index=False)                                # 既定は UTF-8（BOM なし）。pandas 同士なら問題ない
 df.to_csv("for_excel.csv", index=False, encoding="utf-8-sig")     # Excel で開く人に渡すなら BOM 付き UTF-8
 print(open("data.csv", encoding="utf-8").read())
 print(pd.read_csv("data.csv").equals(df))
@@ -581,7 +581,7 @@ from itertools import islice
 
 def read_lines(path):
     """ジェネレータ: 1 行ずつ読んで返す。ファイル全体はメモリに載らない"""
-    opener = gzip.open if path.endswith(".gz") else open
+    opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as f:
         for line in f:
             yield line.rstrip("\n")
@@ -592,7 +592,7 @@ def batched(iterable, n):
         yield batch
 
 freq, n_lines = Counter(), 0
-for batch in batched(read_lines("corpus.txt.gz"), 10_000):    # 1 万行ずつ処理 (モデルの推論ならここでバッチ推論する)
+for batch in batched(read_lines("corpus.txt.gz"), 10_000):    # 1 万行ずつ処理（モデルの推論ならここでバッチ推論する）
     n_lines += len(batch)
     for line in batch:
         freq.update(line.split())
@@ -600,7 +600,7 @@ print(n_lines, "行", freq.most_common(3))
 ```
 
 ```python
-# ファイル全体を読まずに一様ランダムに k 行を選ぶ (リザーバサンプリング)
+# ファイル全体を読まずに一様ランダムに k 行を選ぶ（リザーバサンプリング）
 def reservoir_sample(iterable, k, seed=0):
     rng, sample = random.Random(seed), []
     for i, item in enumerate(iterable):

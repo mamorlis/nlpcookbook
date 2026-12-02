@@ -11,7 +11,7 @@
 ```
 
 ```python
-# 変換表: 長い綴りを優先して照合する (最長一致)
+# 変換表: 長い綴りを優先して照合する（最長一致）
 TABLE = {
     "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お",
     "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ", "sa": "さ", "si": "し", "shi": "し", "su": "す", "se": "せ", "so": "そ",
@@ -44,7 +44,7 @@ def romaji_to_kana(text):
             if text[i] == "n" and (i + 1 == len(text) or text[i + 1] not in "aiueoy"):
                 out.append("ん")                               # 母音や y が続かない n は「ん」
             else:
-                out.append(text[i])                            # 変換できない文字はそのまま (入力途中の子音など)
+                out.append(text[i])                            # 変換できない文字はそのまま（入力途中の子音など）
             i += 1
     return "".join(out)
 
@@ -53,7 +53,7 @@ for s in ["kyouhaiitenkidesu", "gakkouniitta", "shinbunwoyomu", "konnnichiha", "
 ```
 
 ```python
-# ライブラリを使う場合 / 逆方向 (かな → ローマ字)
+# ライブラリを使う場合 / 逆方向（かな → ローマ字）
 import jaconv
 
 for s in ["kyouhaiitenkidesu", "gakkouniitta", "kinen", "kinnen", "chottomatte"]:
@@ -87,7 +87,7 @@ def aozora(url):
     text = re.split(r"-{50,}", text)[2].split("底本：")[0]
     return re.sub(r"《.+?》|［＃.+?］|｜", "", text)
 
-# 単語の読み (かな) をローマ字にした辞書を作る: ローマ字 → {(かな, 表記): 頻度}
+# 単語の読み（かな）をローマ字にした辞書を作る: ローマ字 → {（かな, 表記）: 頻度}
 tagger = Tagger()
 base = "https://www.aozora.gr.jp/cards/000148/files/"
 words = Counter()
@@ -121,7 +121,7 @@ def cost_substitute(a, b):
     return 0.8 if a in "aiueo" and b in "aiueo" else 1.0
 
 def weighted_distance(typed, target, limit=2.5):
-    """重み付き編集距離 (挿入・削除は 1、隣接文字の入れ替えは 0.5)。limit を超えたら打ち切る"""
+    """重み付き編集距離（挿入・削除は 1、隣接文字の入れ替えは 0.5）。limit を超えたら打ち切る"""
     prev2, prev = None, [j * 1.0 for j in range(len(target) + 1)]
     for i in range(1, len(typed) + 1):
         cur = [i * 1.0]
@@ -142,7 +142,7 @@ print(weighted_distance("gakkou", "gakkou"), weighted_distance("gakkpu", "gakkou
 import math
 
 def convert(typed, k=5):
-    """距離が小さく、頻度が高い語を上位にする (スコア = 距離 − 頻度の対数の重み付き)"""
+    """距離が小さく、頻度が高い語を上位にする（スコア = 距離 − 頻度の対数の重み付き）"""
     scored = []
     for romaji, entries in lexicon.items():
         if abs(len(romaji) - len(typed)) <= 2:
@@ -157,7 +157,7 @@ for typed in ["gakkou", "gakkpu", "gakou", "sennsei", "sensie", "tomodati", "tom
 ```
 
 ```python
-# 学習者に多いつづりの誤り (長音・促音・撥音の抜け) を、編集距離とは別に規則で候補にする
+# 学習者に多いつづりの誤り（長音・促音・撥音の抜け）を、編集距離とは別に規則で候補にする
 def learner_variants(typed):
     """長音の「u」や促音の子音の重なりが抜けた形から、補った候補を作る"""
     out = {typed}
@@ -171,7 +171,7 @@ def learner_variants(typed):
     return out
 
 def learner_variants_2(typed):
-    """規則を 2 回まで重ねて適用する (gako → gakko → gakkou のように、誤りが 2 つある場合)"""
+    """規則を 2 回まで重ねて適用する（gako → gakko → gakkou のように、誤りが 2 つある場合）"""
     return {v2 for v1 in learner_variants(typed) for v2 in learner_variants(v1)}
 
 for typed in ["benkyo", "gako", "kino", "ryoko", "kekon", "sensei"]:
@@ -209,7 +209,7 @@ def aozora(url):
     text = re.split(r"-{50,}", text)[2].split("底本：")[0]
     return re.sub(r"《.+?》|［＃.+?］|｜", "", text).replace("\r\n", "\n").strip()
 
-# コーパスを形態素解析して、(表記, 読み) の列にする。読みは形態素解析器が付けたものを使う
+# コーパスを形態素解析して、（表記, 読み）の列にする。読みは形態素解析器が付けたものを使う
 tagger = Tagger()
 base = "https://www.aozora.gr.jp/cards/000148/files/"
 sentences = []
@@ -236,7 +236,7 @@ print("表記の候補が 1 つだけの読み:", ambiguity[1], "/ 2 つ以上:"
 ```
 
 ```python
-# トライ木に入れて、入力の各位置から始まる辞書の読みをすべて列挙する (共通接頭辞検索)
+# トライ木に入れて、入力の各位置から始まる辞書の読みをすべて列挙する（共通接頭辞検索）
 import marisa_trie
 
 trie = marisa_trie.Trie(dic.keys())
@@ -301,7 +301,7 @@ trie = marisa_trie.Trie(dic.keys())
 UNKNOWN_COST = 20.0        # 辞書にない 1 文字をそのまま通すときのコスト
 
 def lattice(kana):
-    """各位置から始まる単語の候補 (終了位置, 表記, コスト) を列挙する。コスト = −log 確率"""
+    """各位置から始まる単語の候補（終了位置, 表記, コスト）を列挙する。コスト = −log 確率"""
     edges = defaultdict(list)
     for i in range(len(kana)):
         for reading in trie.prefixes(kana[i:]):
@@ -313,7 +313,7 @@ def lattice(kana):
 def convert(kana):
     """ビタビアルゴリズム: 各位置までの最小コストを前から順に求め、最後から経路をたどる"""
     edges = lattice(kana)
-    best = [(math.inf, None, None)] * (len(kana) + 1)        # (コスト, 直前の位置, 表記)
+    best = [(math.inf, None, None)] * (len(kana) + 1)        # （コスト, 直前の位置, 表記）
     best[0] = (0.0, None, None)
     for i in range(len(kana)):
         if best[i][0] == math.inf:
@@ -393,14 +393,14 @@ print(len(train), "文で学習 /", len(unigram), "語 /", len(bigram), "種類�
 LAMBDA, UNKNOWN_COST = 0.8, 20.0
 
 def cost(prev, word, lam=LAMBDA):
-    """−log P(word | prev)。bigram と unigram を混ぜる (線形補間) ことで、見たことのない並びにも確率を与える"""
+    """−log P(word | prev)。bigram と unigram を混ぜる（線形補間）ことで、見たことのない並びにも確率を与える"""
     p_uni = unigram.get(word, 0) / total
     p_bi = bigram.get((prev, word), 0) / unigram[prev] if unigram.get(prev) else 0.0
     p = lam * p_bi + (1 - lam) * p_uni
     return -math.log(p) if p > 0 else UNKNOWN_COST
 
 def convert(kana, lam=LAMBDA):
-    # best[位置][その位置で終わる単語] = (コスト, 直前の位置, 直前の単語)。直前の単語ごとに最小コストを覚えておく
+    # best[位置][その位置で終わる単語] =（コスト, 直前の位置, 直前の単語）。直前の単語ごとに最小コストを覚えておく
     best = [dict() for _ in range(len(kana) + 1)]
     best[0]["<s>"] = (0.0, None, None)
     for i in range(len(kana)):
@@ -486,7 +486,7 @@ def cost(prev, word, lam=0.8):
 
 ```python
 def nbest(kana, n=5, beam=30):
-    """ビームサーチ: 各位置で、コストの低い順に beam 個の途中結果 (コスト, 単語列) を残しながら進む"""
+    """ビームサーチ: 各位置で、コストの低い順に beam 個の途中結果（コスト, 単語列）を残しながら進む"""
     beams = [[] for _ in range(len(kana) + 1)]
     beams[0] = [(0.0, ("<s>",))]
     for i in range(len(kana)):
@@ -590,7 +590,7 @@ def convert(kana, lam=0.8):
 
 ```python
 def lcs(a, b):
-    """最長共通部分列の長さ (文字単位)"""
+    """最長共通部分列の長さ（文字単位）"""
     prev = [0] * (len(b) + 1)
     for x in a:
         cur = [0]
@@ -693,7 +693,7 @@ for prefix in ["わ", "わが", "せんせ", "にんげ", "おも", "しか", "�
 
 ```python
 def predict_next(previous, k=6):
-    """直前に確定した単語の次に来やすい単語を出す (何も入力しなくても候補が出る)"""
+    """直前に確定した単語の次に来やすい単語を出す（何も入力しなくても候補が出る）"""
     return [w for w, _ in next_word[previous].most_common(k)]
 
 for w in ["吾輩", "先生", "東京", "しかし", "考え"]:
@@ -756,7 +756,7 @@ total = sum(unigram.values())
 
 ```python
 class Converter:
-    """bigram によるかな漢字変換 + 利用者の履歴 (確定した単語と、その並び) による補正"""
+    """bigram によるかな漢字変換 + 利用者の履歴（確定した単語と、その並び）による補正"""
     def __init__(self, history_weight=3.0):
         self.user_dic = defaultdict(set)          # 利用者が登録した語: 読み → 表記
         self.user_uni, self.user_bi = Counter(), Counter()
@@ -769,7 +769,7 @@ class Converter:
     def cost(self, prev, word, lam=0.8):
         p = lam * (bigram.get((prev, word), 0) / unigram[prev] if unigram.get(prev) else 0.0) + (1 - lam) * unigram.get(word, 0) / total
         base = -math.log(p) if p > 0 else 20.0
-        # 履歴にある単語・並びは、使った回数に応じてコストを下げる (回数の対数に比例)
+        # 履歴にある単語・並びは、使った回数に応じてコストを下げる（回数の対数に比例）
         bonus = self.history_weight * (math.log1p(self.user_uni[word]) + math.log1p(self.user_bi[prev, word]))
         return max(base - bonus, 0.1)
 
@@ -796,7 +796,7 @@ class Converter:
             self.user_uni[word] += 1; self.user_bi[prev, word] += 1
 
     def forget(self):
-        """履歴をすべて消す (登録した単語は残す)"""
+        """履歴をすべて消す（登録した単語は残す）"""
         self.user_uni.clear(); self.user_bi.clear()
 
     def register(self, reading, surface):
@@ -842,17 +842,21 @@ print("履歴を消した後:", "".join(conv.convert("きかいがない")))
 大量のテキストで学習されたニューラルかな漢字変換モデルを使って、文脈を踏まえた高精度な変換をしたい。
 
 ```python
+!pip install -q jaconv
+```
+
+```python
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-name = "Miwa-Keita/zenz-v2.5-small"   # かな漢字変換用に学習された GPT-2 型のモデル (約 9,000 万パラメータ)。CPU でも動く
+name = "Miwa-Keita/zenz-v2.5-small"   # かな漢字変換用に学習された GPT-2 型のモデル（約 9,000 万パラメータ）。CPU でも動く
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForCausalLM.from_pretrained(name).eval()
 
 @torch.no_grad()
 def convert(kana, n=1, num_beams=None):
-    """入力は「 + カタカナの読み + 」の形で与え、続きとして変換結果を生成させる"""
-    prompt = "" + kana + ""
+    """入力は「\uee00 + カタカナの読み + \uee01」の形で与え、続きとして変換結果を生成させる"""
+    prompt = "\uee00" + kana + "\uee01"
     enc = tokenizer(prompt, return_tensors="pt", add_special_tokens=False)
     out = model.generate(**enc, max_new_tokens=len(kana) + 10, do_sample=False, num_beams=num_beams or max(n, 1),
                          num_return_sequences=n, pad_token_id=tokenizer.eos_token_id)
@@ -865,7 +869,7 @@ for kana in ["キョウハイイテンキデス", "シゼンゲンゴショリ�
 ```
 
 ```python
-# 候補を複数出す (ビームサーチ)
+# 候補を複数出す（ビームサーチ）
 for kana in ["コウエンニイク", "カミヲキル", "アツイヒガツヅク"]:
     print(kana, convert(kana, n=4))
 ```

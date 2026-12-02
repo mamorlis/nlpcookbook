@@ -27,10 +27,10 @@ def load_livedoor():
             rows.append({"label": parts[1], "title": lines[2], "text": "\n".join(lines[3:])})
     return pd.DataFrame(rows)
 
-# 所要時間の目安: Colab で 1 分以内 (ダウンロードと読み込み)
-# livedoor ニュースコーパス (7,367 記事)。記事は CC BY-ND 2.1 JP (改変禁止) で、索引を作って検索するだけにとどめる
+# 所要時間の目安: Colab で 1 分以内（ダウンロードと読み込み）
+# livedoor ニュースコーパス（7,367 記事）。記事は CC BY-ND 2.1 JP（改変禁止）で、索引を作って検索するだけにとどめる
 df = load_livedoor()
-norm = lambda s: unicodedata.normalize("NFKC", s)   # 全角英数字・半角カナなどをそろえる (文書とクエリの両方に使う)
+norm = lambda s: unicodedata.normalize("NFKC", s)   # 全角英数字・半角カナなどをそろえる（文書とクエリの両方に使う）
 df["title"], df["body"] = df["title"].map(norm), df.pop("text").map(norm)
 
 tagger = Tagger()
@@ -40,7 +40,7 @@ print(seg("東京都立大学で自然言語処理を研究する"))
 ```
 
 ```python
-# 所要時間の目安: Colab で 1〜2 分 (7,367 記事の分かち書きを含む)
+# 所要時間の目安: Colab で 1〜2 分（7,367 記事の分かち書きを含む）
 con = sqlite3.connect(":memory:")   # ファイル名を渡せば索引をディスクに保存できる
 con.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, label TEXT, title TEXT, body TEXT)")
 con.executemany("INSERT INTO docs VALUES (?, ?, ?, ?)", zip(range(len(df)), df["label"], df["title"], df["body"]))
@@ -57,7 +57,7 @@ con.execute("CREATE VIRTUAL TABLE wak USING fts5(title, body, tokenize='unicode6
 con.executemany("INSERT INTO wak(rowid, title, body) VALUES (?, ?, ?)",
                 ((i, " ".join(seg(a)), " ".join(seg(b))) for i, a, b in zip(range(len(df)), df["title"], df["body"])))
 print(f"分かち書きの索引: {time.time() - t:.1f} 秒 (分かち書きを含む)")
-for name in ["docs", "tri", "wak"]:   # 表と索引の大きさ (dbstat で集計)
+for name in ["docs", "tri", "wak"]:   # 表と索引の大きさ（dbstat で集計）
     size = con.execute("SELECT sum(pgsize) FROM dbstat WHERE name = ? OR name GLOB ?", (name, name + "_*")).fetchone()[0]
     print(f"  {name}: {size / 1e6:.0f} MB")
 ```
@@ -84,7 +84,7 @@ queries = [
     '"スマートフォン" NOT "Android"',      # FTS5 の NOT は「A NOT B」の二項演算
     '"携帯電話"',                          # フレーズ: 語がこの順番で隣り合う
     '"携帯" AND "電話"',                    # 語順・位置を問わない
-    'NEAR("iPhone" "ケース", 5)',           # 間が 5 トークン以内 (trigram は 1 文字ずつ、分かち書きは 1 語ずつ数える)
+    'NEAR("iPhone" "ケース", 5)',           # 間が 5 トークン以内（trigram は 1 文字ずつ、分かち書きは 1 語ずつ数える）
     'title : "iPhone"',                     # タイトルの列だけで探す
 ]
 for q in queries:
@@ -149,7 +149,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 data = fetch_20newsgroups(subset="train", remove=("headers", "footers", "quotes"))
 docs = [d for d in data.data if len(d) > 200][:5000]
 vec = TfidfVectorizer(stop_words="english", max_df=0.5, min_df=2, sublinear_tf=True)
-X = vec.fit_transform(docs)   # 疎行列 (文書数 × 語彙数)。行は L2 正規化済み
+X = vec.fit_transform(docs)   # 疎行列（文書数 × 語彙数）。行は L2 正規化済み
 print(X.shape, f"非ゼロ要素の割合 {X.nnz / (X.shape[0] * X.shape[1]):.4f}")
 ```
 
@@ -218,15 +218,15 @@ for q in ["日本で一番高い山", "BERT とは何ですか", "日本一大�
 自前の BM25 ではなく、検索エンジンの Elasticsearch で日本語の文書を全文検索したい。形態素解析器 kuromoji を組み込んだアナライザを作り、スコアやハイライト付きで検索結果を見たい。
 
 ```python
-# 所要時間の目安: Colab で 2〜4 分 (本体の配布物が約 840MB)
+# 所要時間の目安: Colab で 2〜4 分（本体の配布物が約 840MB）
 ES = "elasticsearch-9.5.6"
 !wget -q https://artifacts.elastic.co/downloads/elasticsearch/{ES}-linux-x86_64.tar.gz
 !tar -xzf {ES}-linux-x86_64.tar.gz && rm {ES}-linux-x86_64.tar.gz
 !{ES}/bin/elasticsearch-plugin install --batch analysis-kuromoji > /dev/null
-# 学習用の設定: 1 台構成、手元 (127.0.0.1) だけで待ち受け、セキュリティ機能 (認証・TLS) は無効。
-# 機械学習の機能は使わないので切る (メモリの節約)
+# 学習用の設定: 1 台構成、手元 (127.0.0.1) だけで待ち受け、セキュリティ機能（認証・TLS）は無効。
+# 機械学習の機能は使わないので切る（メモリの節約）
 !printf 'discovery.type: single-node\nnetwork.host: 127.0.0.1\nhttp.port: 9200\nxpack.security.enabled: false\nxpack.ml.enabled: false\n' >> {ES}/config/elasticsearch.yml
-# ヒープ (Java のメモリ) は 1GB に固定する (指定しないと搭載メモリと役割から自動で決まる)
+# ヒープ（Java のメモリ）は 1GB に固定する（指定しないと搭載メモリと役割から自動で決まる）
 !printf -- '-Xms1g\n-Xmx1g\n' > {ES}/config/jvm.options.d/heap.options
 # Elasticsearch は root では起動できないので、Colab に最初からいる daemon ユーザーの持ち物にしておく
 !chown -R daemon:daemon {ES}
@@ -237,7 +237,7 @@ ES = "elasticsearch-9.5.6"
 import subprocess, time, urllib.request
 import elasticsearch
 
-# バックグラウンドで起動する (Colab で 1 分ほど)。root では起動を拒否されるので daemon ユーザーで動かす
+# バックグラウンドで起動する（Colab で 1 分ほど）。root では起動を拒否されるので daemon ユーザーで動かす
 server = subprocess.Popen([f"{ES}/bin/elasticsearch"], user="daemon", group="daemon",
                           stdout=open("es.log", "w"), stderr=subprocess.STDOUT)
 for _ in range(180):   # HTTP で応答するまで待つ
@@ -260,13 +260,13 @@ show = lambda **kw: print([t["token"] for t in es.indices.analyze(text=text, **k
 show(analyzer="standard")
 show(tokenizer={"type": "kuromoji_tokenizer", "mode": "normal"})
 show(tokenizer={"type": "kuromoji_tokenizer", "mode": "search"})
-# 品詞での除外 (助詞・助動詞など) と原形化 (買い → 買う) まで入れたもの
+# 品詞での除外（助詞・助動詞など）と原形化（買い → 買う）まで入れたもの
 show(tokenizer={"type": "kuromoji_tokenizer", "mode": "search"},
      filter=["kuromoji_baseform", "kuromoji_part_of_speech", "cjk_width", "ja_stop", "kuromoji_stemmer", "lowercase"])
 ```
 
 ```python
-# 索引 (index) を作る。アナライザとマッピング (フィールドの型) はここで決める
+# 索引 (index) を作る。アナライザとマッピング（フィールドの型）はここで決める
 settings = {
     "number_of_shards": 1, "number_of_replicas": 0,
     "analysis": {
@@ -275,13 +275,13 @@ settings = {
                             "char_filter": ["kuromoji_iteration_mark"],
                             "filter": ["kuromoji_baseform", "kuromoji_part_of_speech", "cjk_width",
                                        "ja_stop", "kuromoji_stemmer", "lowercase"]}}},
-    # BM25 のパラメータを変えた類似度も定義できる (b=0: 文書の長さで割り引かない)
+    # BM25 のパラメータを変えた類似度も定義できる（b=0: 文書の長さで割り引かない）
     "similarity": {"bm25_nolen": {"type": "BM25", "k1": 1.2, "b": 0.0}},
 }
 mappings = {"properties": {
     "text": {"type": "text", "analyzer": "ja",
              "fields": {"nolen": {"type": "text", "analyzer": "ja", "similarity": "bm25_nolen"}}},
-    "category": {"type": "keyword"},   # 絞り込み用 (解析しない)
+    "category": {"type": "keyword"},   # 絞り込み用（解析しない）
 }}
 es.indices.delete(index="docs", ignore_unavailable=True)
 es.indices.create(index="docs", settings=settings, mappings=mappings)
@@ -331,7 +331,7 @@ for msm in ["1", "75%", "100%"]:
 ```
 
 ```python
-# 自前の BM25 (この章の「BM25 で日本語のキーワード検索をする」の rank_bm25 + fugashi) とスコアを並べる
+# 自前の BM25（この章の「BM25 で日本語のキーワード検索をする」の rank_bm25 + fugashi）とスコアを並べる
 import numpy as np
 from fugashi import Tagger
 from rank_bm25 import BM25Okapi
@@ -366,7 +366,7 @@ for field in ["text", "text.nolen"]:
 ```
 
 ```python
-# 後片付け: サーバーを止める (終了処理に 30 秒ほどかかる)
+# 後片付け: サーバーを止める（終了処理に 30 秒ほどかかる）
 es.close()
 server.terminate()
 server.wait(timeout=120)
@@ -466,7 +466,7 @@ def suggest(prefix, k=5):
     # 入力そのもの（表記）と、カタカナをひらがなにしたもの（読み）の両方で引く
     for p in {prefix, jaconv.kata2hira(prefix)}:
         lo = bisect.bisect_left(keys, p)
-        hi = bisect.bisect_right(keys, p + "￿")
+        hi = bisect.bisect_right(keys, p + "\uffff")
         found |= {t for _, t in entries[lo:hi]}
     return sorted(found, key=lambda t: -terms[t])[:k]
 
@@ -626,14 +626,14 @@ print(f"Flat: {t_flat * 1000:.0f} ms / 100 クエリ")
 ```
 
 ```python
-# 近似探索: HNSW (グラフ) と IVF (クラスタリング)
+# 近似探索: HNSW（グラフ）と IVF（クラスタリング）
 hnsw = faiss.IndexHNSWFlat(d, 32, faiss.METRIC_INNER_PRODUCT)
 hnsw.add(xb)
-hnsw.hnsw.efSearch = 64                           # 探索時に保持する候補数 (大きいほど正確で遅い)
+hnsw.hnsw.efSearch = 64                           # 探索時に保持する候補数（大きいほど正確で遅い）
 
 ivf = faiss.IndexIVFFlat(faiss.IndexFlatIP(d), d, 256, faiss.METRIC_INNER_PRODUCT)
 ivf.train(xb); ivf.add(xb)
-ivf.nprobe = 16                                   # 探索するクラスタ数 (大きいほど正確で遅い)
+ivf.nprobe = 16                                   # 探索するクラスタ数（大きいほど正確で遅い）
 
 for name, index in [("HNSW", hnsw), ("IVF", ivf)]:
     t = time.perf_counter(); _, I2 = index.search(xq, 10); dt = time.perf_counter() - t
@@ -649,7 +649,7 @@ print(index.ntotal)
 
 - 近似探索は速度と recall のトレードオフ。`efSearch` や `nprobe` を上げると recall が上がり、遅くなる。自分のデータで必ず recall を測る。
 - 100 万件以下で精度重視なら Flat か HNSW、メモリを節約したいなら IVF + PQ（直積量子化）。
-- GPU 版は `faiss-gpu`。メタデータによる絞り込みや永続化まで欲しければ Qdrant や Chroma などのベクトル DB を検討する。
+- GPU 版は `faiss-gpu-cu12`（CUDA 12 環境向け）。メタデータによる絞り込みや永続化まで欲しければ Qdrant や Chroma などのベクトル DB を検討する。
 
 ## 検索・ランキングを評価する（Recall@k、MRR、nDCG） {ranking_metrics}
 
@@ -681,7 +681,7 @@ def ndcg_at_k(ranked, gains, k):
     ideal = sum(g / np.log2(i + 1) for i, g in enumerate(sorted(gains.values(), reverse=True)[:k], 1))
     return float(dcg / ideal) if ideal else 0.0
 
-# クエリごとの (システムの出力順位, 関連度付きの正解)
+# クエリごとの（システムの出力順位, 関連度付きの正解）
 runs = {
     "q1": (["d3", "d1", "d7", "d2", "d9"], {"d1": 2, "d2": 1}),
     "q2": (["d5", "d4", "d8", "d6", "d1"], {"d5": 2}),
@@ -788,7 +788,7 @@ for r in reranker.rank(query, candidates, top_k=2, return_documents=True):
 - 定番の構成: BM25 や埋め込み検索で上位 100 件を取得 → クロスエンコーダで上位 10 件に絞る。
 - 多言語なら `BAAI/bge-reranker-v2-m3`、日本語で高精度なら `hotchpotch/japanese-reranker-cross-encoder-large-v1` など。
 
-## 複数の特徴量からランキングを学習する（Learning to Rank、LambdaMART） {learning_to_rank}
+## 複数の特徴量からランキングを学習する（Learning to Rank、LambdaMART） {learning_to_rank gpu}
 
 BM25 のスコア、埋め込みの類似度、文書の長さなど、手元にある複数の手がかりをどう組み合わせて並べるかを、関連度のラベル付きデータから学習したい。クイズの質問と Wikipedia の段落に関連の有無のラベルを付けた JQaRA を使い、LightGBM の LambdaMART で学習して、BM25、埋め込み、RRF と比べる。
 
@@ -980,7 +980,7 @@ rel = doc_emb @ q
 def mmr(rel, doc_emb, k=4, lam=0.7):
     """lam × クエリとの関連度 − (1 − lam) × 選択済みの文書との最大類似度 が最大のものを 1 つずつ選ぶ"""
     selected = [int(rel.argmax())]
-    while len(selected) < k:
+    while len(selected) < min(k, len(rel)):
         rest = [i for i in range(len(rel)) if i not in selected]
         scores = [lam * rel[i] - (1 - lam) * (doc_emb[i] @ doc_emb[selected].T).max() for i in rest]
         selected.append(rest[int(np.argmax(scores))])
@@ -996,7 +996,7 @@ for lam in [0.7, 0.5]:
 ```
 
 ```python
-# 選ばれた文書同士の類似度の平均 (低いほど多様)
+# 選ばれた文書同士の類似度の平均（低いほど多様）
 def redundancy(ids):
     sims = doc_emb[ids] @ doc_emb[ids].T
     return float((sims.sum() - len(ids)) / (len(ids) * (len(ids) - 1)))
@@ -1020,7 +1020,7 @@ import numpy as np
 import pandas as pd
 
 def load_livedoor():
-    """livedoor ニュースコーパス (株式会社ロンウイット配布、記事は CC BY-ND 2.1 JP)。1 行目 URL、2 行目 日付、3 行目 タイトル"""
+    """livedoor ニュースコーパス（株式会社ロンウイット配布、記事は CC BY-ND 2.1 JP）。1 行目 URL、2 行目 日付、3 行目 タイトル"""
     url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
     with urllib.request.urlopen(url) as r:
         tar = tarfile.open(fileobj=io.BytesIO(r.read()), mode="r:gz")
@@ -1040,7 +1040,7 @@ print(len(df), "記事", df["date"].min().date(), "〜", df["date"].max().date()
 ```python
 from sentence_transformers import SentenceTransformer
 
-# 記事 = タイトル + 本文の冒頭 120 字。e5 は文同士の類似度 (対称なタスク) では両側に "query: " を付ける
+# 記事 = タイトル + 本文の冒頭 120 字。e5 は文同士の類似度（対称なタスク）では両側に "query: " を付ける
 model = SentenceTransformer("intfloat/multilingual-e5-small")   # MIT ライセンス
 model.max_seq_length = 128                                   # これを超えるトークンは切られる。120 字ならほぼ全記事が収まる
 body = df["text"].str.split().str.join(" ").str[:120]
@@ -1050,7 +1050,7 @@ emb = model.encode(("query: " + df["title"] + "\n" + body).tolist(),
 S = emb @ emb.T
 np.fill_diagonal(S, -np.inf)                                 # 自分自身は推薦しない
 C = 50                                                       # 類似度の上位 50 件を候補にして、その中から選ぶ
-top = np.argpartition(-S, C, axis=1)[:, :C]                 # 上位 50 件 (順不同) だけを取り出し、
+top = np.argpartition(-S, C, axis=1)[:, :C]                 # 上位 50 件（順不同）だけを取り出し、
 cand = np.take_along_axis(top, np.argsort(-np.take_along_axis(S, top, axis=1), axis=1), axis=1)   # 類似度順に並べる
 del top
 print(emb.shape, "候補", cand.shape)
@@ -1059,7 +1059,7 @@ print(emb.shape, "候補", cand.shape)
 ```python
 from sklearn.feature_extraction.text import CountVectorizer
 
-# 「ほぼ同じ内容」は埋め込みではなく、本文の文字 5-gram の Jaccard 係数で判定する (テンプレート記事や重複掲載を拾う)
+# 「ほぼ同じ内容」は埋め込みではなく、本文の文字 5-gram の Jaccard 係数で判定する（テンプレート記事や重複掲載を拾う）
 X = CountVectorizer(analyzer="char", ngram_range=(5, 5), binary=True, dtype=np.float32).fit_transform(
     df["text"].str.replace(r"\s+", "", regex=True))
 size = np.asarray(X.sum(axis=1)).ravel()
@@ -1072,7 +1072,7 @@ for i in range(N):                                           # Colab で 1〜2 �
 
 labels = df["label"].to_numpy()
 age = (df["date"].max() - df["date"]).dt.days.to_numpy()     # コーパスの最終日を「今日」とみなした記事の古さ
-fresh = 0.5 ** (age / 180)                                   # 半減期 180 日の新しさ (今日 = 1、180 日前 = 0.5)
+fresh = 0.5 ** (age / 180)                                   # 半減期 180 日の新しさ（今日 = 1、180 日前 = 0.5）
 
 def recommend(i, k=5, dup=None, lam=1.0, beta=0.0, gamma=0.0):
     """dup: Jaccard 係数がこれを超える記事を除く / lam: MMR の重み (1 なら類似度順)
@@ -1091,7 +1091,7 @@ def recommend(i, k=5, dup=None, lam=1.0, beta=0.0, gamma=0.0):
         ok[p] = False
         if dup is not None:
             ok &= J[p + 1, 1:] <= dup                        # 選んだ記事とほぼ同じ記事も除く
-        red = np.maximum(red, emb[c] @ emb[c[p]])            # 選んだ記事との最大類似度 (MMR の罰則)
+        red = np.maximum(red, emb[c] @ emb[c[p]])            # 選んだ記事との最大類似度（MMR の罰則）
     chosen = np.array(chosen, dtype=int)
     return c[chosen], chosen
 ```
@@ -1109,7 +1109,7 @@ for name, kw in [("類似度の上位 5 件", {}), ("近重複を除く + MMR (�
 
 ```python
 def gini(counts):
-    """推薦される回数の偏り (0 = 全記事が同じ回数、1 に近いほど一部の記事に集中)"""
+    """推薦される回数の偏り（0 = 全記事が同じ回数、1 に近いほど一部の記事に集中）"""
     x = np.sort(counts)
     n = len(x)
     return float(((2 * np.arange(1, n + 1) - n - 1) * x).sum() / (n * x.sum()))
@@ -1178,7 +1178,7 @@ df = df[df["text"].str.len().between(1500, 4000)].sample(200, random_state=0).re
 split = lambda t: [s.strip() for s in re.split(r"(?<=[。！？])|\n+", t) if s and len(s.strip()) > 15]
 sents = [split(t) for t in df["text"]]
 
-# クエリ: 各文書の「後ろ 3 分の 1」にある 1 文 (正解はその文書)。文書の後半の内容を探す状況を模している
+# クエリ: 各文書の「後ろ 3 分の 1」にある 1 文（正解はその文書）。文書の後半の内容を探す状況を模している
 rng = np.random.default_rng(0)
 queries = [s[int(rng.integers(len(s) * 2 // 3, len(s)))] for s in sents]
 print(len(df), "文書 / 平均", int(df["text"].str.len().mean()), "文字 |", queries[0][:50])
@@ -1190,7 +1190,7 @@ model.max_seq_length = 256
 enc = lambda texts, prefix: model.encode([prefix + t for t in texts], normalize_embeddings=True, batch_size=32, show_progress_bar=False)
 q_emb = enc(queries, "query: ")
 
-# 方法 1: 文書をそのまま埋め込む (上限を超えた分は切り捨てられ、先頭しか反映されない)
+# 方法 1: 文書をそのまま埋め込む（上限を超えた分は切り捨てられ、先頭しか反映されない）
 whole = enc(df["text"].tolist(), "passage: ")
 rank_whole = np.argsort(-(q_emb @ whole.T), axis=1)
 
@@ -1272,7 +1272,7 @@ for q in ["日本で一番高い山は？", "What is the highest mountain in Jap
 - 固有名詞や専門用語が言語によって大きく違う場合は弱い。クエリを機械翻訳してから検索する方法と比べて、良いほうを使う。
 - BM25 のようなキーワード検索は、言語が違うと語が一致しないので使えない。ハイブリッド検索にするなら、クエリの翻訳と組み合わせる。
 
-## 検索用の埋め込みモデルを自分のデータで微調整する {embedding_finetune}
+## 検索用の埋め込みモデルを自分のデータで微調整する {embedding_finetune gpu}
 
 汎用の埋め込みモデルでは、自分の分野の検索で精度が足りない。クエリと正解文書の組から、埋め込みモデルを追加学習したい。
 
@@ -1297,7 +1297,7 @@ def load_livedoor():
             rows.append({"label": parts[1], "title": lines[2], "text": "\n".join(lines[3:])})
     return pd.DataFrame(rows)
 
-# (タイトル, 本文) を (クエリ, 正解文書) の組とみなす。本文の冒頭はタイトルと重なりやすいので、途中の部分を使って難しくする
+# （タイトル, 本文）を（クエリ, 正解文書）の組とみなす。本文の冒頭はタイトルと重なりやすいので、途中の部分を使って難しくする
 df = load_livedoor().sample(2100, random_state=0).reset_index(drop=True)
 df["passage"] = df["text"].map(lambda t: " ".join(t.split())[200:500])
 df = df[df["passage"].str.len() > 100].reset_index(drop=True)

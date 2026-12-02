@@ -15,7 +15,7 @@ import io, re, time
 import requests
 from PIL import Image
 
-# Wikimedia Commons の画像 (CC BY / CC BY-SA / FAL / パブリックドメイン。ファイルごとの作者・出典・ライセンスは下で表示する)
+# Wikimedia Commons の画像（CC BY / CC BY-SA / FAL / パブリックドメイン。ファイルごとの作者・出典・ライセンスは下で表示する）
 FILES = {
     "犬": ["Alaskan Malamute R Bartz.jpg", "Beagle sleeping in Hautmont (DSC07212).jpg",
            "Dalmatian fetching a stick.jpg", "2011-04-02 a Shiba Inu in Japan.jpg"],
@@ -85,7 +85,7 @@ from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 name = "line-corporation/clip-japanese-base"   # LY Corporation の日本語 CLIP (Apache-2.0)。画像側 Eva02-B、テキスト側 BERT
-rev = "77a62f8af977acd73ec2f927fb73fdaeb13af7d1"      # リポジトリのコミットを固定する (中のコードを実行するので、すべての読み込みに渡す)
+rev = "77a62f8af977acd73ec2f927fb73fdaeb13af7d1"      # リポジトリのコミットを固定する（中のコードを実行するので、すべての読み込みに渡す）
 tokenizer = AutoTokenizer.from_pretrained(name, trust_remote_code=True, revision=rev)
 processor = AutoImageProcessor.from_pretrained(name, trust_remote_code=True, revision=rev)
 # モデルカードの AutoModel.from_pretrained(name, trust_remote_code=True) は transformers 5 系ではエラーになるので、
@@ -93,7 +93,7 @@ processor = AutoImageProcessor.from_pretrained(name, trust_remote_code=True, rev
 CLYPModel = get_class_from_dynamic_module("modeling_clyp.CLYPModel", name, revision=rev)  # modeling_clyp.py を取得してクラスを返す
 model = CLYPModel(AutoConfig.from_pretrained(name, trust_remote_code=True, revision=rev))  # config から重みが乱数のモデルを作る
 print(model.load_state_dict(load_file(hf_hub_download(name, "model.safetensors", revision=rev))))  # All keys matched と出れば全部の重みが入った
-model = model.to(device).eval()                      # 重みは float32 のまま使う (約 0.8GB で、T4 にも CPU にも載る)
+model = model.to(device).eval()                      # 重みは float32 のまま使う（約 0.8GB で、T4 にも CPU にも載る）
 
 @torch.no_grad()
 def embed_images(images, batch_size=16):
@@ -118,7 +118,7 @@ distractors = ["オオカミ", "キツネ", "ウサギ", "バス", "トラック
 templates = ["{}", "{}の写真", "これは{}の写真です。", "{}が写っている画像", "{}のイラスト"]
 
 def classify(templates, cands):
-    # テンプレートが複数なら、ラベルごとに埋め込みを平均する (プロンプトのアンサンブル)
+    # テンプレートが複数なら、ラベルごとに埋め込みを平均する（プロンプトのアンサンブル）
     t = torch.stack([embed_texts([tpl.format(y) for y in cands]) for tpl in templates]).mean(0)
     return img_emb @ F.normalize(t, dim=-1).T
 
@@ -138,7 +138,7 @@ print("1 枚目の画像:", {y: round(p, 3) for y, p in zip(labels, probs[0].tol
 ```
 
 ```python
-# 細かい区別: 犬種 (柴犬・ビーグル・ダルメシアン・アラスカン・マラミュート) を、似た犬種も混ぜた候補から選ばせる
+# 細かい区別: 犬種（柴犬・ビーグル・ダルメシアン・アラスカン・マラミュート）を、似た犬種も混ぜた候補から選ばせる
 breeds = ["柴犬", "秋田犬", "ビーグル", "バセット・ハウンド", "ダルメシアン", "アラスカン・マラミュート", "シベリアン・ハスキー"]
 dogs = [it for it in data if it["label"] == "犬"]
 sims = img_emb[[data.index(d) for d in dogs]] @ embed_texts([f"{b}の写真" for b in breeds]).T
@@ -162,7 +162,7 @@ plt.tight_layout(); plt.show()
 ```
 
 ```python
-# (3) 類似度行列: 8 枚の画像と、それぞれを説明する 8 つの文。対角線 (正しい組) が最も大きくなるように学習されている
+# (3) 類似度行列: 8 枚の画像と、それぞれを説明する 8 つの文。対角線（正しい組）が最も大きくなるように学習されている
 idx = [labels.index(y) * 4 for y in labels]          # 各クラスの 1 枚目
 captions = ["雪山に立つ犬", "赤い敷物の上で寝ている猫", "枝にとまった青い鳥", "郊外の道路を走る銀色の車",
             "駅に停まっている列車", "赤い花と緑の葉", "チャーシューとメンマがのったラーメン", "カニカマのにぎり寿司"]
@@ -180,7 +180,7 @@ for r in range(8):
         ax.text(c, r, f"{S[r, c]:.2f}", ha="center", va="center", color="white" if S[r, c] < S.max() * 0.8 else "black", fontsize=8)
 plt.tight_layout(); plt.show()
 
-# CLIP の学習の損失 (InfoNCE): 類似度を温度で割り、行 (画像→文) と列 (文→画像) の両方向でクロスエントロピーを取る。
+# CLIP の学習の損失 (InfoNCE): 類似度を温度で割り、行（画像→文）と列（文→画像）の両方向でクロスエントロピーを取る。
 # バッチ内の正しい組が正例、それ以外の組がすべて負例になる
 target = torch.arange(8, device=device)
 for t in [1.0, 0.1, temperature]:
@@ -221,7 +221,7 @@ for name_, cands, tpl in [("英語ラベル", en_labels + en_distractors, "a pho
     for n in [8, len(cands)]:
         inputs = en_proc(text=[tpl.format(y) for y in cands[:n]], images=[it["image"] for it in data], return_tensors="pt", padding=True).to(device)
         with torch.no_grad():
-            pred = en_model(**inputs).logits_per_image.argmax(1)    # 画像 × ラベルの類似度 (温度で割ったもの)
+            pred = en_model(**inputs).logits_per_image.argmax(1)    # 画像 × ラベルの類似度（温度で割ったもの）
         wrong = [f"{it['label']}→{cands[p]}" for it, p, g in zip(data, pred.tolist(), gold.tolist()) if p != g]
         print(f"{name_} {n} 択: 正解率 {(pred == gold).float().mean():.3f}  誤り {wrong[:8]}{' ...' if len(wrong) > 8 else ''}")
 if device == "cuda":
@@ -242,19 +242,23 @@ if device == "cuda":
 画像を入力して、日本語で説明文を作らせたり、画像についての質問（何が写っているか、いくつあるか、何色か、どこにあるか、何と書いてあるか）に答えさせたりしたい。視覚言語モデル (VLM) の Qwen3-VL-4B-Instruct を transformers で動かし、得意なことと苦手なことを確かめ、日本語の VQA データで正解との一致を測る。
 
 ```python
+!pip install -q datasets
+```
+
+```python
 import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 
-# 初回はモデル (約 8.3GB) のダウンロードに数分かかる
+# 初回はモデル（約 8.3GB）のダウンロードに数分かかる
 name = "Qwen/Qwen3-VL-4B-Instruct"   # Apache 2.0。画像エンコーダ (ViT) + 射影 + 4B の LLM
-processor = AutoProcessor.from_pretrained(name)   # 画像の前処理 (リサイズ・パッチ分割) とトークナイザをまとめたもの
+processor = AutoProcessor.from_pretrained(name)   # 画像の前処理（リサイズ・パッチ分割）とトークナイザをまとめたもの
 BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
 model = AutoModelForImageTextToText.from_pretrained(name, dtype=torch.bfloat16 if BF16 else torch.float16, device_map="cuda").eval()
 
 count = lambda m: sum(p.numel() for p in m.parameters()) / 1e9
 print(type(model).__name__, f"画像エンコーダ {count(model.model.visual):.2f}B / LLM {count(model.model.language_model):.2f}B")
 print(f"{model.dtype}, GPU メモリ: {torch.cuda.memory_allocated() / 1e9:.1f} GB")
-print(model.model.visual.merger)   # 画像の特徴を LLM の埋め込み (2560 次元) に写す射影
+print(model.model.visual.merger)   # 画像の特徴を LLM の埋め込み（2560 次元）に写す射影
 ```
 
 ```python
@@ -265,12 +269,12 @@ from PIL import Image, ImageOps
 
 # 日本語の VQA データ JA-VG-VQA-500 (SakanaAI、CC BY 4.0)。Visual Genome (Krishna et al., 2017) の画像に
 # 日本語の質問と答えを付けた JA-VG-VQA (Shimizu et al., 2018) から 500 枚。画像は Visual Genome 経由の Flickr の写真で、
-# 写真ごとのライセンスはデータセットのライセンスとは別 (vqa[i]["flickr_id"] で元の写真をたどれる)
+# 写真ごとのライセンスはデータセットのライセンスとは別（vqa[i]["flickr_id"] で元の写真をたどれる）
 # parquet を直接読むと分割名は "train" になるが、中身はテスト分割の 500 件
 vqa = load_dataset("parquet", data_files="hf://datasets/SakanaAI/JA-VG-VQA-500/data/test-00000-of-00001.parquet", split="train")
 food = vqa[31]["image"].convert("RGB")
 
-# 浜寺公園駅 (大阪府堺市、南海本線) の駅名標。Wikimedia Commons、作者 Tatsuya tetsudo、CC0 (パブリックドメイン)
+# 浜寺公園駅（大阪府堺市、南海本線）の駅名標。Wikimedia Commons、作者 Tatsuya tetsudo、CC0（パブリックドメイン）
 url = "https://upload.wikimedia.org/wikipedia/commons/e/ed/%E6%B5%9C%E5%AF%BA%E5%85%AC%E5%9C%92%E9%A7%85_%E9%A7%85%E5%90%8D%E6%A8%99.jpg"
 res = requests.get(url, headers={"User-Agent": "nlpcookbook-example/0.1"}, timeout=60)   # Wikimedia は User-Agent がないと断られる
 sign = ImageOps.exif_transpose(Image.open(io.BytesIO(res.content))).convert("RGB")
@@ -284,7 +288,7 @@ import time
 def ask(image, text, max_new_tokens=128, max_image_tokens=1024):
     """画像 1 枚と質問文を 1 つのメッセージに入れて生成する。max_image_tokens で画像のトークン数の上限を決める"""
     messages = [{"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": text}]}]
-    # 1 トークン = 32×32 画素 (16×16 のパッチを 2×2 まとめる)。画素数をこの範囲に収まるようにリサイズする
+    # 1 トークン = 32×32 画素（16×16 のパッチを 2×2 まとめる）。画素数をこの範囲に収まるようにリサイズする
     size = {"shortest_edge": 32 * 32 * 16, "longest_edge": 32 * 32 * max_image_tokens}
     inputs = processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=True, return_dict=True,
                                            return_tensors="pt", processor_kwargs={"size": size}).to(model.device)
@@ -306,7 +310,7 @@ for prompt in ["この画像を日本語で一文で説明してください。"
 ```
 
 ```python
-# 物の種類・数・色・位置について質問する。データに付いている人手の答えと並べる (最後の 2 問は自分で足した質問)
+# 物の種類・数・色・位置について質問する。データに付いている人手の答えと並べる（最後の 2 問は自分で足した質問）
 qas = [(qa["question"], qa["answer"]) for qa in vqa[31]["qas"]] + [("人参は何本ありますか？", "6本 (目視で数えた)"), ("スプーンは何色ですか？", "(スプーンは写っていない)")]
 for q, gold in qas:
     print(f"Q: {q}\n  正解: {gold}\n  VLM : {ask(food, q + ' 短く答えてください。', max_new_tokens=60)}")
@@ -342,8 +346,8 @@ display(circles(25, seed=25).resize((320, 240)))
 ```
 
 ```python
-# 画像のトークン数 (解像度) と、速度・GPU メモリ・文字の読み取りの関係
-# 駅名標の元画像は 3072×4080 画素。既定の上限 (16384 トークン) では約 1.2 万トークンになる
+# 画像のトークン数（解像度）と、速度・GPU メモリ・文字の読み取りの関係
+# 駅名標の元画像は 3072×4080 画素。既定の上限（16384 トークン）では約 1.2 万トークンになる
 for max_tokens in [64, 256, 1024, 4096, 16384]:
     torch.cuda.empty_cache(); torch.cuda.reset_peak_memory_stats()
     size = {"shortest_edge": 32 * 32 * 16, "longest_edge": 32 * 32 * max_tokens}
@@ -356,7 +360,7 @@ for max_tokens in [64, 256, 1024, 4096, 16384]:
 ```
 
 ```python
-# JA-VG-VQA-500 の 10 枚 × 4 問 = 40 問で、人手の答えとの一致を測る (バッチでまとめて生成)
+# JA-VG-VQA-500 の 10 枚 × 4 問 = 40 問で、人手の答えとの一致を測る（バッチでまとめて生成）
 import re
 import unicodedata
 
@@ -384,7 +388,7 @@ KANSUJI = str.maketrans("〇一二三四五六七八九", "0123456789")
 def norm1(s):   # 全角半角 (NFKC)・漢数字・文末の「です」「います」・句読点をそろえる
     s = unicodedata.normalize("NFKC", s).translate(KANSUJI)
     return re.sub(r"(が?(います|あります)|です)?[。.!?！？\s]*$", "", s).replace(" ", "")
-def norm2(s):   # さらに助数詞と「色」を落とす (「3つ」「3」「3頭」、「黒色」「黒」を同じとみなす)
+def norm2(s):   # さらに助数詞と「色」を落とす（「3つ」「3」「3頭」、「黒色」「黒」を同じとみなす）
     return re.sub(r"(?<=\d)(つ|個|台|頭|匹|羽|人|本|枚|種類)$|色$", "", norm1(s))
 
 golds = [g for _, _, g in items]
@@ -415,15 +419,15 @@ df[~df["一致(正規化2)"]]   # 一致しなかったものを見る: 本当�
 画像の説明文（キャプション）を、参照のキャプションとの一致（BLEU・CIDEr）と、画像そのものとの一致 (CLIPScore) で自動評価したい。それぞれの指標がどんな誤りに強く、どんな誤りに弱いかを、日本語のキャプションで確かめたい。この章の「視覚言語モデルで画像を説明し、画像について質問に答える (VQA)」で作った説明文も、この方法で評価できる。
 
 ```python
-# pycocoevalcap は METEOR や SPICE の Java の部品も含むので、ダウンロードが約 100MB ある (ここでは CIDEr だけを使う)
+# pycocoevalcap は METEOR や SPICE の Java の部品も含むので、ダウンロードが約 100MB ある（ここでは CIDEr だけを使う）
 !pip install -q "sacrebleu[ja]" pycocoevalcap
 ```
 
 ```python
-# STAIR Captions: MS COCO の画像 1 枚に日本語のキャプションを 5 つ付けたデータ (キャプションは CC BY 4.0)
-# 画像は COCO (Flickr) の写真で、データセットのライセンスとは別に 1 枚ごとにライセンスが違う (license 列。非営利のみ・改変禁止のものも含む)
+# STAIR Captions: MS COCO の画像 1 枚に日本語のキャプションを 5 つ付けたデータ（キャプションは CC BY 4.0）
+# 画像は COCO (Flickr) の写真で、データセットのライセンスとは別に 1 枚ごとにライセンスが違う（license 列。非営利のみ・改変禁止のものも含む）
 # ここでは画像を表示せず、評価に使うだけにする
-# 検証セットの最初のファイルから 300 枚 (100 枚ずつの行グループ 3 つ、約 50MB) だけを読む
+# 検証セットの最初のファイルから 300 枚（100 枚ずつの行グループ 3 つ、約 50MB）だけを読む
 import io
 import pyarrow.parquet as pq
 from huggingface_hub import HfFileSystem
@@ -441,7 +445,7 @@ for c in captions[0]:
 ```
 
 ```python
-# 1 つ目のキャプションを「候補」(システムの出力の代わり)、残り 4 つを参照にする
+# 1 つ目のキャプションを「候補」（システムの出力の代わり）、残り 4 つを参照にする
 import random
 
 cand = [c[0] for c in captions]
@@ -483,7 +487,7 @@ for kind, vs in variants.items():
 # BLEU と CIDEr は、日本語を単語に分割してから n-gram を数える。sacreBLEU の ja-mecab と同じ分割を CIDEr にも使う
 from sacrebleu.metrics import BLEU
 from sacrebleu.tokenizers.tokenizer_ja_mecab import TokenizerJaMecab
-from pycocoevalcap.cider.cider import Cider   # CIDEr-D (n=1〜4、長さの罰則と頻度の上限つき、10 倍した値)
+from pycocoevalcap.cider.cider import Cider   # CIDEr-D（n=1〜4、長さの罰則と頻度の上限つき、10 倍した値）
 
 mecab = TokenizerJaMecab()
 print(mecab(cand[0]))
@@ -508,7 +512,7 @@ print(f"人のキャプション (参照 2 つ): BLEU = {bleu_corpus(cand, refs2
 ```
 
 ```python
-# 単語に分割しないとどうなるか。13a (英語向け) では日本語の文全体がほぼ 1 トークンになる
+# 単語に分割しないとどうなるか。13a（英語向け）では日本語の文全体がほぼ 1 トークンになる
 for name, tok in [("ja-mecab", "ja-mecab"), ("char", "char"), ("13a", "13a")]:
     print(f"BLEU ({name:8}) 人 = {bleu_corpus(cand, refs, tok):5.1f}  別の画像 = {bleu_corpus(other, refs, tok):5.1f}")
 for name, tok in [("MeCab", mecab), ("文字", lambda s: " ".join(s)), ("分割なし", lambda s: s)]:
@@ -517,7 +521,7 @@ for name, tok in [("MeCab", mecab), ("文字", lambda s: " ".join(s)), ("分割�
 
 ```python
 # CLIPScore (Hessel et al., 2021): 画像とキャプションの埋め込みのコサイン類似度 c から 2.5 × max(c, 0)。参照が要らない
-# (元の論文は英語の CLIP で、文の前に "A photo depicts" を付けている。ここでは日本語の CLIP に文をそのまま入れる)
+# （元の論文は英語の CLIP で、文の前に "A photo depicts" を付けている。ここでは日本語の CLIP に文をそのまま入れる）
 # RefCLIPScore: CLIPScore と「候補と参照の埋め込みの類似度の最大値」の調和平均。参照も使う
 import numpy as np
 import torch
@@ -528,7 +532,7 @@ from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 name = "line-corporation/clip-japanese-base"   # LY Corporation の日本語 CLIP (Apache-2.0)。この章の CLIP のレシピと同じモデルと読み込み方
-rev = "77a62f8af977acd73ec2f927fb73fdaeb13af7d1"      # リポジトリのコミットを固定する (中のコードを実行するので、すべての読み込みに渡す)
+rev = "77a62f8af977acd73ec2f927fb73fdaeb13af7d1"      # リポジトリのコミットを固定する（中のコードを実行するので、すべての読み込みに渡す）
 clip_tok = AutoTokenizer.from_pretrained(name, trust_remote_code=True, revision=rev)
 clip_proc = AutoImageProcessor.from_pretrained(name, trust_remote_code=True, revision=rev)
 # モデルカードの AutoModel.from_pretrained(name, trust_remote_code=True) は transformers 5 系ではエラーになるので、
@@ -536,7 +540,7 @@ clip_proc = AutoImageProcessor.from_pretrained(name, trust_remote_code=True, rev
 CLYPModel = get_class_from_dynamic_module("modeling_clyp.CLYPModel", name, revision=rev)  # modeling_clyp.py を取得してクラスを返す
 clip = CLYPModel(AutoConfig.from_pretrained(name, trust_remote_code=True, revision=rev))  # config から重みが乱数のモデルを作る
 print(clip.load_state_dict(load_file(hf_hub_download(name, "model.safetensors", revision=rev))))  # All keys matched と出れば全部の重みが入った
-clip = clip.to(device).eval()                        # 重みは float32 のまま使う (約 0.8GB で、T4 にも CPU にも載る)
+clip = clip.to(device).eval()                        # 重みは float32 のまま使う（約 0.8GB で、T4 にも CPU にも載る）
 
 @torch.no_grad()
 def embed_images(imgs, bs=32):
@@ -548,11 +552,11 @@ def embed_texts(texts, bs=64):
     out = [clip.get_text_features(**clip_tok(texts[i:i + bs]).to(device)) for i in range(0, len(texts), bs)]
     return torch.nn.functional.normalize(torch.cat(out).float(), dim=-1).cpu().numpy()
 
-img_emb = embed_images(images)   # CPU (2 コア) では、モデルの読み込みを含めて 2〜4 分程度
+img_emb = embed_images(images)   # CPU（2 コア）では、モデルの読み込みを含めて 2〜4 分程度
 ref_emb = [embed_texts(rs) for rs in refs]
 
 def clip_score(hyps, idx=None):
-    """idx: 各候補に対応する画像の番号 (省略時は 0, 1, 2, ...)"""
+    """idx: 各候補に対応する画像の番号（省略時は 0, 1, 2, ...）"""
     idx = list(range(len(hyps))) if idx is None else idx
     return 2.5 * np.maximum((embed_texts(hyps) * img_emb[idx]).sum(-1), 0)
 
@@ -578,11 +582,11 @@ def evaluate(hyps, idx):
 ratio, wins = [], []
 for kind, hyps in variants.items():
     idx = [i for i, s in enumerate(hyps) if s is not None]
-    base, base_each = evaluate(cand, idx)     # 同じ画像の集合で、元の (人の) 候補も評価する
+    base, base_each = evaluate(cand, idx)     # 同じ画像の集合で、元の（人の）候補も評価する
     test, test_each = evaluate(hyps, idx)
     ratio.append({"種類": kind, "枚数": len(idx), **{k: f"{test[k] / base[k]:.0%}" for k in base}})
     # 1 枚ごとに「元の候補のほうが高い」割合。意味が変わる誤りなら 100% に近いほど、誤りをよく見分けている
-    # 値が変わらない (同点) 場合は括弧内に割合を示す。置き換えた語が参照にも出てこなければ、BLEU は変わらないことが多い
+    # 値が変わらない（同点）場合は括弧内に割合を示す。置き換えた語が参照にも出てこなければ、BLEU は変わらないことが多い
     wins.append({"種類": kind, **{k: f"{(base_each[k] > test_each[k]).mean():.0%} ({(np.isclose(base_each[k], test_each[k])).mean():.0%})"
                                 for k in base_each}})
 print("誤りを入れた候補の値 ÷ 元の候補の値")
@@ -620,13 +624,13 @@ for generic in ["男性が立っている", "テーブルの上に置いてあ�
 画像に写った日本語の文字を読み取りたい。従来型の OCR (Tesseract)、日本語に特化した OCR (manga-ocr)、視覚言語モデル（VLM、Qwen3-VL）を、条件を変えた画像の文字誤り率 (CER) で比べる。
 
 ```python
-# Tesseract 本体 (Colab には入っている) と日本語 (横書き・縦書き) のモデル、日本語フォント (Noto CJK)
-!apt-get install -y -q tesseract-ocr tesseract-ocr-jpn tesseract-ocr-jpn-vert fonts-noto-cjk > /dev/null
+# Tesseract 本体（Colab には入っている）と日本語（横書き・縦書き）のモデル、日本語フォント (Noto CJK)
+!apt-get update -qq && apt-get install -y -q tesseract-ocr tesseract-ocr-jpn tesseract-ocr-jpn-vert fonts-noto-cjk > /dev/null
 !pip install -q pytesseract jiwer manga-ocr
 ```
 
 ```python
-# 正解が分かるように、PIL で日本語の文を描いた画像を自分で作る (条件: フォント、文字の大きさ、傾き、ノイズ、ぼけ、背景の模様、縦書き)
+# 正解が分かるように、PIL で日本語の文を描いた画像を自分で作る（条件: フォント、文字の大きさ、傾き、ノイズ、ぼけ、背景の模様、縦書き）
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -652,7 +656,7 @@ def render(text, size=32, font=SANS, vertical=False, angle=0, noise=0, scale=1, 
             d.text((pad, pad + i * step), l, font=f, fill=0)
     if angle:
         img = img.rotate(angle, expand=True, fillcolor=255, resample=Image.BICUBIC)
-    if scale != 1:                                  # 一度縮小してから戻す (解像度の低い画像)
+    if scale != 1:                                  # 一度縮小してから戻す（解像度の低い画像）
         img = img.resize((int(img.width * scale), int(img.height * scale)), Image.BILINEAR).resize(img.size, Image.BILINEAR)
     if noise:                                       # 少しぼかしてからガウスノイズを足す
         a = np.asarray(img.filter(ImageFilter.GaussianBlur(1)), dtype=float)
@@ -662,8 +666,8 @@ def render(text, size=32, font=SANS, vertical=False, angle=0, noise=0, scale=1, 
 TEXTS = ["クックブック食堂は月曜日が定休日です。\n営業時間は11時から15時までとなります。",
          "ロボットのカメラは工場の入口に設置された。\n二人のエンジニアが力を合わせて調整した。",   # ロ/口、エ/工、ニ/二、カ/力
          "「ＡＩ」と「人工知能」は同じ意味ですか？\n価格は3,980円（税込）、残りは2個です。"]       # 全角・半角、記号
-HARD = ["口ロ工エ力カ二ニ夕タ卜ト八ハ",                        # 漢字とカタカナの組 (意味のない並び)
-        "森鷗外の旧居の近くに髙橋さんと山﨑さんが住む。",       # 異体字 (鷗、髙、﨑)
+HARD = ["口ロ工エ力カ二ニ夕タ卜ト八ハ",                        # 漢字とカタカナの組（意味のない並び）
+        "森鷗外の旧居の近くに髙橋さんと山﨑さんが住む。",       # 異体字（鷗、髙、﨑）
         "型番B8-0O1l、価格¥1,280（約9.5%引き）"]               # 英数字と記号 (0/O、1/l)
 CONDS = {"基準": {}, "明朝体": {"font": SERIF}, "小さい文字": {"size": 10}, "傾き5度": {"angle": 5},
          "ノイズ": {"noise": 60}, "低解像度": {"scale": 0.3}, "背景の模様": {"pattern": True}, "縦書き": {"vertical": True}}
@@ -694,10 +698,10 @@ for i in [0, 12, 21]:     # 基準、ノイズ、縦書き
 ```
 
 ```python
-# (2) 日本語に特化した OCR: manga-ocr (漫画の吹き出しなど、短い文字のまとまりを 1 回で読む。縦書きも横書きもそのまま読める)
+# (2) 日本語に特化した OCR: manga-ocr（漫画の吹き出しなど、短い文字のまとまりを 1 回で読む。縦書きも横書きもそのまま読める）
 from manga_ocr import MangaOcr
 
-mocr = MangaOcr()   # 初回はモデル (kha-white/manga-ocr-base, 約 450MB) をダウンロードする
+mocr = MangaOcr()   # 初回はモデル（kha-white/manga-ocr-base, 約 450MB）をダウンロードする
 t = time.time()
 results["manga-ocr"] = [mocr(img) for _, _, img in data]
 seconds["manga-ocr"] = (time.time() - t) / len(data)
@@ -706,7 +710,7 @@ print(repr(results["manga-ocr"][0]))
 
 ```python
 # (3) 視覚言語モデル (VLM) に「書き写して」と頼む: Qwen3-VL-4B-Instruct (Apache-2.0)
-# 初回はモデル (約 9GB) のダウンロードに数分かかる。float16 で GPU メモリを約 9GB 使うので T4 (16GB) に載る
+# 初回はモデル（約 9GB）のダウンロードに数分かかる。float16 で GPU メモリを約 9GB 使うので T4 (16GB) に載る
 import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 
@@ -732,7 +736,7 @@ print(f"GPU メモリの最大使用量 (manga-ocr を含む): {torch.cuda.max_m
 ```
 
 ```python
-# 正規化 (NFKC で全角・半角をそろえ、空白と改行を除く) してから、条件ごとに文字誤り率 (CER) を計算する
+# 正規化（NFKC で全角・半角をそろえ、空白と改行を除く）してから、条件ごとに文字誤り率 (CER) を計算する
 import unicodedata
 import jiwer
 import pandas as pd
@@ -754,7 +758,7 @@ print("1 枚あたりの秒数:", {k: round(v, 2) for k, v in seconds.items()})
 ```
 
 ```python
-# どんな誤りが多いか: 文字の置換 (正解 → 出力) を数え、誤りの例を並べる
+# どんな誤りが多いか: 文字の置換（正解 → 出力）を数え、誤りの例を並べる
 from collections import Counter
 
 def substitutions(ref, hyp):
@@ -770,7 +774,7 @@ for method, outs in results.items():
     pairs = Counter(p for (_, ref, _), hyp in zip(data, outs) for p in substitutions(ref, hyp))
     print(method, pairs.most_common(12))
 
-for i in [8, 23, 25, 26]:     # 小さい文字、縦書き、紛らわしい文字 (異体字、英数字)
+for i in [8, 23, 25, 26]:     # 小さい文字、縦書き、紛らわしい文字（異体字、英数字）
     c, ref, _ = data[i]
     print(f"\n[{c}] 正解: {ref!r}")
     for method, outs in results.items():
@@ -819,12 +823,12 @@ for k, img in demo.items():
 
 ```python
 import urllib.request
-import pymupdf  # PyMuPDF (import fitz と同じ)
+import pymupdf  # PyMuPDF（import fitz と同じ）
 
 # 出典:「統計トピックスNo.148 我が国のこどもの数」（総務省統計局）（https://www.stat.go.jp/data/jinsui/topics/topi1480.html）を加工して作成
 # 利用条件: 公共データ利用規約 第1.0版 (PDL1.0)。CC BY 4.0 と互換
 urllib.request.urlretrieve("https://www.stat.go.jp/data/jinsui/topics/pdf/topics148.pdf", "topics148.pdf")
-pub = pymupdf.open("topics148.pdf")[1]      # 2 ページ目: 表 1、図 1 (棒グラフ)、表 2 (見出しが 2 段の表)
+pub = pymupdf.open("topics148.pdf")[1]      # 2 ページ目: 表 1、図 1（棒グラフ）、表 2（見出しが 2 段の表）
 text = pub.get_text()
 print(len(text), "文字")
 print(text[:420].replace("\n", " | "))      # 表 2 の部分。見出しの語順が崩れ、数値は 1 列に並ぶ
@@ -836,11 +840,11 @@ print("画像だけの PDF から抽出したテキスト:", repr(scan[0].get_te
 ```
 
 ```python
-# 正解の分かる PDF を自分で作る (架空のデータ)。表 1 は数値を書くが、図 1 の折れ線には値を書き込まない
+# 正解の分かる PDF を自分で作る（架空のデータ）。表 1 は数値を書くが、図 1 の折れ線には値を書き込まない
 import matplotlib.pyplot as plt
 import matplotlib_fontja
 
-plt.rcParams["pdf.fonttype"] = 42          # フォントを TrueType で埋め込む (テキストとして抽出できる)
+plt.rcParams["pdf.fonttype"] = 42          # フォントを TrueType で埋め込む（テキストとして抽出できる）
 years = ["2019", "2020", "2021", "2022", "2023"]
 table = {"来館者数(千人)": [412, 198, 265, 331, 356], "貸出冊数(千冊)": [1520, 1105, 1283, 1347, 1398], "電子書籍(千件)": [12, 48, 61, 70, 77]}
 series = {"一般書": [820, 560, 640, 690, 700], "児童書": [430, 380, 450, 470, 520], "雑誌": [270, 165, 193, 187, 178]}
@@ -867,13 +871,13 @@ import torch
 from PIL import Image
 from transformers import AutoModelForImageTextToText, AutoProcessor
 
-name = "Qwen/Qwen3-VL-4B-Instruct"         # Apache-2.0。重みは約 8.9GB (初回はダウンロードに数分かかる)
+name = "Qwen/Qwen3-VL-4B-Instruct"         # Apache-2.0。重みは約 8.9GB（初回はダウンロードに数分かかる）
 BF16 = torch.cuda.get_device_capability()[0] >= 8   # bfloat16 は Ampere 以降。T4 では float16
 processor = AutoProcessor.from_pretrained(name)
 model = AutoModelForImageTextToText.from_pretrained(name, dtype=torch.bfloat16 if BF16 else torch.float16, device_map="cuda").eval()
 
 def page_image(page, dpi):
-    pix = page.get_pixmap(dpi=dpi)          # 解像度を dpi で指定して画像にする (72 dpi で 1pt = 1 画素)
+    pix = page.get_pixmap(dpi=dpi)          # 解像度を dpi で指定して画像にする（72 dpi で 1pt = 1 画素）
     return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
 
 def ask(question, image=None, text=None, max_new_tokens=64):
@@ -902,7 +906,7 @@ import re
 # Markdown への変換では図が画像への参照に置き換わるので、グラフの値は明示的に表にさせる
 print(ask("図1の棒グラフの値を読み取って、Markdown の表にしてください。", image=page_image(pub, 100), max_new_tokens=300)[0])
 
-# 自作 PDF の折れ線グラフ (値は書き込んでいない) を表にさせ、正解との差を測る
+# 自作 PDF の折れ線グラフ（値は書き込んでいない）を表にさせ、正解との差を測る
 for dpi in [100, 150]:
     ans = ask("図1の折れ線グラフについて、各分類・各年度の値を読み取って Markdown の表にしてください。",
               image=page_image(rep, dpi), max_new_tokens=400)[0]
@@ -917,7 +921,7 @@ for dpi in [100, 150]:
 ```python
 import unicodedata
 
-QA = [  # (ページ, 質問, 正解)。統計局の資料の正解はページに書かれた値
+QA = [  # （ページ, 質問, 正解）。統計局の資料の正解はページに書かれた値
     ("pub", "表1で、2025年4月1日現在の女のこどもの数は何万人ですか。", "666"),
     ("pub", "表1で、総人口(男女計)の対前年増減数は何万人ですか。", "-54"),
     ("pub", "表2で、9～11歳の男のこどもの数は何万人ですか。", "152"),
@@ -989,7 +993,7 @@ for dpi in [50, 72, 100, 150, 200]:
 ```python
 # 所要時間の目安: T4 の Colab で 10〜15 分程度と見込む（モデルのダウンロード約 9GB を含む。T4 では未測定で、検証の GPU での時間の 2〜3 倍として見積もった）
 # Tesseract 本体（Colab には入っている）と日本語のモデル、日本語フォント (Noto CJK)
-!apt-get install -y -q tesseract-ocr tesseract-ocr-jpn fonts-noto-cjk > /dev/null
+!apt-get update -qq && apt-get install -y -q tesseract-ocr tesseract-ocr-jpn fonts-noto-cjk > /dev/null
 !pip install -q pytesseract
 ```
 

@@ -87,7 +87,7 @@ for hyp in ["人が楽器を演奏している。", "男性が屋外にいる。
 ```
 
 ```python
-# 応用: 要約や生成文が元の文書と矛盾していないかのチェック (事実整合性)
+# 応用: 要約や生成文が元の文書と矛盾していないかのチェック（事実整合性）
 source = "同社の 2023 年度の売上高は前年比 5% 増の 120 億円だった。営業利益は 8 億円で、前年から減少した。"
 for claim in ["売上高は増加した。", "営業利益は増加した。", "同社は海外に進出した。"]:
     r = nli(source, claim)
@@ -159,10 +159,10 @@ from huggingface_hub import hf_hub_download
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"   # 0.5B パラメータの小さな日本語 LLM (CPU でも動く)
+name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"   # 0.5B パラメータの小さな日本語 LLM（CPU でも動く）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -178,7 +178,7 @@ def generate(**kwargs):
 
 print("貪欲法          :", generate(do_sample=False))
 print("ビームサーチ (4):", generate(do_sample=False, num_beams=4, no_repeat_ngram_size=3))
-# サンプリング: 3 つのパラメータを毎回すべて明示する (top_p=1.0, top_k=0 が「制限なし」)
+# サンプリング: 3 つのパラメータを毎回すべて明示する（top_p=1.0, top_k=0 が「制限なし」）
 print("temperature=0.3 :", generate(do_sample=True, temperature=0.3, top_p=1.0, top_k=0))
 print("temperature=1.0 :", generate(do_sample=True, temperature=1.0, top_p=1.0, top_k=0))
 print("temperature=1.5 :", generate(do_sample=True, temperature=1.5, top_p=1.0, top_k=0))
@@ -289,16 +289,16 @@ for f in sorted(os.listdir("my-model")):
 from transformers import pipeline
 
 clf = pipeline("text-classification", model="my-model")   # ディレクトリ名を渡すだけで読み込める
-print(clf("これはテストです。"))                           # (未学習の分類ヘッドなので予測はでたらめ)
+print(clf("これはテストです。"))                           # （未学習の分類ヘッドなので予測はでたらめ）
 print(clf.model.config.id2label)
 ```
 
 ```python
-# Hub にアップロードする場合 (書き込み権限のあるトークンが必要)
+# Hub にアップロードする場合（書き込み権限のあるトークンが必要）
 # from huggingface_hub import login
 # login()                                          # または Colab のシークレットに HF_TOKEN を登録
-# model.push_to_hub("ユーザー名/my-model", private=True)
-# tokenizer.push_to_hub("ユーザー名/my-model", private=True)
+# model.push_to_hub（"ユーザー名/my-model", private=True）
+# tokenizer.push_to_hub（"ユーザー名/my-model", private=True）
 ```
 
 - `id2label` を設定しておくと、推論結果が `LABEL_0` ではなく意味のあるラベル名で返る。
@@ -361,7 +361,7 @@ print(ds["train"][0]["text"][:100], "| label:", ds["train"][0]["label"])
 train = ds["train"].shuffle(seed=0).select(range(2000))                      # シャッフルして先頭 2000 件
 train = train.filter(lambda x: len(x["text"]) < 2000)                         # 条件で絞る
 train = train.map(lambda x: {"n_words": len(x["text"].split())})              # 列を追加
-train = train.map(lambda b: {"text": [t.replace("<br />", " ") for t in b["text"]]}, batched=True)   # バッチで変換 (速い)
+train = train.map(lambda b: {"text": [t.replace("<br />", " ") for t in b["text"]]}, batched=True)   # バッチで変換（速い）
 print(train)
 
 split = train.train_test_split(test_size=0.1, stratify_by_column="label", seed=0)   # 層化分割
@@ -393,17 +393,17 @@ Wikipedia 全体のような数 GB〜数百 GB のデータセットから、先
 ```python
 from datasets import load_dataset
 
-wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)   # 日本語版 Wikipedia (約 140 万記事)
+wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)   # 日本語版 Wikipedia（約 140 万記事）
 for article in wiki.take(3):
     print(article["title"], "|", len(article["text"]), "文字 |", article["text"][:40].replace("\n", " "))
 ```
 
 ```python
-# 条件に合う記事だけを必要な数だけ集める (全体はダウンロードされない)
+# 条件に合う記事だけを必要な数だけ集める（全体はダウンロードされない）
 nlp_articles = wiki.filter(lambda a: "自然言語処理" in a["text"]).take(5)
 print([a["title"] for a in nlp_articles])
 
-# シャッフル (バッファ内での近似的なシャッフル) と変換
+# シャッフル（バッファ内での近似的なシャッフル）と変換
 sample = wiki.shuffle(seed=0, buffer_size=1000).map(lambda a: {"first": a["text"].split("。")[0]}).take(3)
 for a in sample:
     print(a["title"], "→", a["first"][:50])
@@ -779,7 +779,7 @@ trainer = Trainer(model=model, args=args, train_dataset=train_ds, eval_dataset=e
 trainer.remove_callback(PrinterCallback)   # 進捗の表示とログの辞書は出さず、損失は学習の後で表にまとめて表示する
 
 log = {0: trainer.evaluate()}                        # 学習前（重みがランダム）の損失
-# 健全性の確認: 学習前のモデルはほぼ一様な予測をするので、損失は log (語彙の大きさ) に近いはず
+# 健全性の確認: 学習前のモデルはほぼ一様な予測をするので、損失は log（語彙の大きさ）に近いはず
 print(f"学習前の損失 {log[0]['eval_wiki_loss']:.3f}  log {len(tokenizer)} = {math.log(len(tokenizer)):.3f}")
 trainer.save_model("gpt-ckpt/checkpoint-0")
 t0 = time.time()

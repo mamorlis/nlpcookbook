@@ -25,14 +25,14 @@ docs = [
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 doc_emb = embedder.encode(["passage: " + d for d in docs], normalize_embeddings=True)
 
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。CPU でも 1 回答あたり数秒〜十数秒 (メモリ約 7GB)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。CPU でも 1 回答あたり数秒〜十数秒（メモリ約 7GB）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name).eval()
+llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
 
 def chat(messages, max_new_tokens=100):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -100,7 +100,7 @@ for c in chunks[:2]:
 ```
 
 ```python
-# トークン数を基準にする場合 (埋め込みモデルの最大長に合わせる)
+# トークン数を基準にする場合（埋め込みモデルの最大長に合わせる）
 from transformers import AutoTokenizer
 
 tok = AutoTokenizer.from_pretrained("intfloat/multilingual-e5-small")
@@ -136,7 +136,7 @@ def aozora(url):
 text = aozora("https://www.aozora.gr.jp/cards/000035/files/1567_ruby_4948.zip")   # 走れメロス
 sents = [s.strip() for s in re.split(r"(?<=[。！？」])(?![」。！？])|\n+", text) if s and s.strip()]
 
-# 子: 1 文ずつ (検索の単位) / 親: 前後 3 文を含む窓 (LLM に渡す単位)
+# 子: 1 文ずつ（検索の単位）/ 親: 前後 3 文を含む窓（LLM に渡す単位）
 def parent(i, window=3):
     return "".join(sents[max(0, i - window):i + window + 1])
 
@@ -191,7 +191,7 @@ docs = [
     {"text": "ノート PC の貸与期間は原則 4 年です。", "dept": "情シス", "year": 2025},
 ]
 
-client = QdrantClient(path="qdrant_db")      # ローカルのフォルダに保存 (サーバー不要)。":memory:" ならメモリ上のみ
+client = QdrantClient(path="qdrant_db")      # ローカルのフォルダに保存（サーバー不要）。":memory:" ならメモリ上のみ
 if not client.collection_exists("manual"):
     client.create_collection("manual", vectors_config=models.VectorParams(size=384, distance=models.Distance.COSINE))
 vectors = model.encode(["passage: " + d["text"] for d in docs], normalize_embeddings=True)
@@ -218,7 +218,7 @@ for r in search("休みは何日もらえる？", dept="人事", limit=2):
 ```
 
 ```python
-# 開き直しても残っている (永続化)。文書の更新は同じ ID で upsert、削除は delete
+# 開き直しても残っている（永続化）。文書の更新は同じ ID で upsert、削除は delete
 client.close()
 client = QdrantClient(path="qdrant_db")
 print(client.count("manual").count, "件")
@@ -256,11 +256,11 @@ doc_emb = embedder.encode(["passage: " + d for d in docs], normalize_embeddings=
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name).eval()
+llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
 
 def chat(messages, max_new_tokens=80):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -288,7 +288,7 @@ for q in ["それはいくらですか？", "大盛りにできますか？", "�
 ```
 
 ```python
-# 2. HyDE: 質問に対する「仮の答え」を LLM に書かせ、その文章で検索する (質問文より、答えの文のほうが文書に似ている)
+# 2. HyDE: 質問に対する「仮の答え」を LLM に書かせ、その文章で検索する（質問文より、答えの文のほうが文書に似ている）
 def hyde(question):
     prompt = f"次の質問に対する答えとして、ありそうな内容を飲食店の案内文の形で 1 文だけ書いてください。事実でなくて構いません。\n\n質問: {question}"
     return chat([{"role": "user", "content": prompt}])
@@ -330,11 +330,11 @@ doc_emb = embedder.encode(["passage: " + d for d in docs], normalize_embeddings=
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name).eval()
+llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
 
 def chat(messages, max_new_tokens=120):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -426,11 +426,11 @@ for label, qs in [("答えがある", answerable), ("答えがない", unanswera
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name).eval()
+llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
 
 def chat(messages, max_new_tokens=80):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -489,7 +489,7 @@ print(eval_set[0], "\n ", passages[eval_set[0]["gold_passage"]]["text"][:80])
 ```
 
 ```python
-# 2. 文書集合に答えがない質問も入れる (「わかりません」と言えるかを測るため)
+# 2. 文書集合に答えがない質問も入れる（「わかりません」と言えるかを測るため）
 unanswerable = ["2030 年の冬季オリンピックの開催地はどこですか。", "私の昨日の夕食は何でしたか。", "この文書集合を作った人の名前は何ですか。",
                 "来週の東京の天気はどうなりますか。", "円周率の小数第 100 位の数字は何ですか。", "現在の日本の首相の愛読書は何ですか。"]
 eval_set += [{"question": q, "answers": [], "gold_passage": None, "answerable": False} for q in unanswerable]
@@ -543,7 +543,7 @@ def load_livedoor():
             rows.append({"label": parts[1], "title": lines[2], "text": "\n".join(lines[3:])})
     return pd.DataFrame(rows)
 
-# 評価セット: 「記事のタイトル」を質問、「その記事の本文」を正解の文書とみなす (人手のラベルなしで作れる)
+# 評価セット: 「記事のタイトル」を質問、「その記事の本文」を正解の文書とみなす（人手のラベルなしで作れる）
 df = load_livedoor().sample(600, random_state=0).reset_index(drop=True)
 corpus = [t[:400] for t in df["text"]]
 queries = df["title"].tolist()[:200]            # 正解は同じ番号の文書
@@ -602,7 +602,7 @@ import pandas as pd
 import torch
 from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
 
-# 評価データ: 質問、検索された資料、システムの回答、正解 (answerable=False は「答えられない」が正解)
+# 評価データ: 質問、検索された資料、システムの回答、正解（answerable=False は「答えられない」が正解）
 data = [
     {"q": "カレーはいくらですか？", "context": "看板メニューは特製ビーフカレー (950 円) です。大盛りは 100 円増しです。", "answer": "特製ビーフカレーは 950 円です。", "gold": ["950 円", "950円"], "answerable": True},
     {"q": "日曜日は何時までですか？", "context": "営業時間は平日 11 時から 15 時、土日は 11 時から 20 時です。", "answer": "日曜日は 15 時までです。", "gold": ["20 時", "20時"], "answerable": True},
@@ -621,7 +621,7 @@ tok = PreTrainedTokenizerFast.from_pretrained(nli_name)
 nli = AutoModelForSequenceClassification.from_pretrained(nli_name).eval()
 
 def faithfulness(context, answer):
-    """回答の各文が資料から含意される確率の最小値 (1 文でも資料にないことを言っていれば低くなる)"""
+    """回答の各文が資料から含意される確率の最小値（1 文でも資料にないことを言っていれば低くなる）"""
     sents = [s for s in re.split(r"(?<=[。！？])", answer) if s.strip()]
     with torch.no_grad():
         probs = nli(**tok([context] * len(sents), sents, return_tensors="pt", padding=True, truncation=True)).logits.softmax(-1)
@@ -668,11 +668,11 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name).eval()
+llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
 YES_NO = [tokenizer(c, add_special_tokens=False)["input_ids"][0] for c in ["はい", "いいえ"]]
 
 @torch.no_grad()
@@ -686,7 +686,7 @@ def judge_correct(question, gold, answer):
                  "内容が違う・答えていない場合は「いいえ」と、一語だけで答えてください。\n\n"
                  f"質問: {question}\n正解: {gold}\n回答: {answer}")
 
-# (質問, 正解, システムの回答, 人が判定した正誤)
+# （質問, 正解, システムの回答, 人が判定した正誤）
 data = [
     ("富士山の標高は？", "3776 メートル", "富士山の標高は 3776 メートルです。", True),
     ("富士山の標高は？", "3776 メートル", "3,776m です。", True),
@@ -716,7 +716,7 @@ print("LLM だけが間違えた例:", df[(df["LLM"] != df["人"]) & (df["文字
 ```
 
 ```python
-# 同じ方法で、回答が質問に答えているか (関連性) と、資料に基づいているか (忠実性) も判定できる
+# 同じ方法で、回答が質問に答えているか（関連性）と、資料に基づいているか（忠実性）も判定できる
 def judge_relevant(question, answer):
     return p_yes("次の「回答」は、「質問」に対する答えになっていますか (内容が正しいかどうかは問いません)。答えになっていれば「はい」、"
                  f"質問と関係のないことを述べていれば「いいえ」と、一語で答えてください。\n\n質問: {question}\n回答: {answer}")
@@ -759,7 +759,7 @@ from sentence_transformers import SentenceTransformer
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer, PreTrainedTokenizerFast
 
-# 評価セット (「RAG の評価セットを用意する」と同じ作り方): JSQuAD の段落 + 40 問 + 答えのない質問 5 問
+# 評価セット（「RAG の評価セットを用意する」と同じ作り方）: JSQuAD の段落 + 40 問 + 答えのない質問 5 問
 ds = load_dataset("sbintuitions/JSQuAD", split="validation")
 passages, pid, seen, eval_set = [], {}, set(), []
 for ex in ds:
@@ -781,10 +781,10 @@ print(len(passages), "段落 /", len(eval_set), "問")
 ```
 
 ```python
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル (GPU を使う。45 問 × 2 設定を生成するので、CPU では 2 時間以上かかる)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル（GPU を使う。45 問 × 2 設定を生成するので、CPU では 2 時間以上かかる）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -805,7 +805,7 @@ def generate(question, contexts):
 
 @torch.no_grad()
 def faithfulness(contexts, answer):
-    """回答が、渡した資料のどれかから言えるか (資料ごとの含意確率の最大値)"""
+    """回答が、渡した資料のどれかから言えるか（資料ごとの含意確率の最大値）"""
     enc = nli_tok(contexts, [answer] * len(contexts), return_tensors="pt", padding=True, truncation=True, max_length=512)
     return nli(**enc).logits.softmax(-1)[:, 0].max().item()
 
@@ -823,7 +823,7 @@ def run(k):
                      "refused": refused, "faithful": None if refused else faithfulness([passages[j] for j in ctx_ids], answer) > 0.5, "answer": answer})
     return pd.DataFrame(rows)
 
-results = {k: run(k) for k in [1, 3]}   # 45 問 × 2 設定 (k=1, 3)。T4 で 10 分程度 (NLI は CPU で計算)
+results = {k: run(k) for k in [1, 3]}   # 45 問 × 2 設定 (k=1, 3)。T4 で 10 分程度（NLI は CPU で計算）
 ```
 
 ```python
@@ -853,7 +853,7 @@ results[3][["q", "hit", "correct", "refused", "faithful", "answer"]].head(8)
 RAG の正答率が低い。検索が悪いのか、LLM の読み取りが悪いのかを 1 問ずつ切り分けて、直すべき箇所を特定したい。
 
 ```python
-!pip install -q datasets rank_bm25 fugashi unidic-lite
+!pip install -q datasets
 ```
 
 ```python
@@ -884,10 +884,10 @@ embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 p_emb = embedder.encode(["passage: " + p for p in passages], normalize_embeddings=True, batch_size=64, show_progress_bar=False)
 ranking = np.argsort(-(embedder.encode(["query: " + e["q"] for e in eval_set], normalize_embeddings=True) @ p_emb.T), axis=1)
 
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル (GPU を使う。T4 で 1 問あたり 1〜2 秒)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル（GPU を使う。T4 で 1 問あたり 1〜2 秒）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -907,7 +907,7 @@ correct = lambda answer, golds: any(norm(g) in norm(answer) for g in golds)
 ```
 
 ```python
-K = 3   # 50 問を生成する (誤答の切り分けで追加の生成あり)。T4 で 2 分程度
+K = 3   # 50 問を生成する（誤答の切り分けで追加の生成あり）。T4 で 2 分程度
 rows = []
 for i, e in enumerate(eval_set):
     ids = ranking[i, :K].tolist()
@@ -935,7 +935,7 @@ for cat in df["category"].unique():
 ```
 
 ```python
-# 上限の確認: 検索が完璧だったら (正解段落だけを渡したら) 正答率はどこまで上がるか (50 問をもう一度生成する。T4 で 1〜2 分)
+# 上限の確認: 検索が完璧だったら（正解段落だけを渡したら）正答率はどこまで上がるか（50 問をもう一度生成する。T4 で 1〜2 分）
 oracle = np.mean([correct(generate(e["q"], [passages[e["gold"]]]), e["answers"]) for e in eval_set])
 print(f"現在の正答率 {(df['category'] == '正答').mean():.2f} / 正解段落を必ず渡した場合 {oracle:.2f} / Recall@{K} = {(df['gold_rank'] <= K).mean():.2f}")
 ```

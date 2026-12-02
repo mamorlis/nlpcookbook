@@ -37,7 +37,7 @@ plt.tight_layout(); plt.show()
 ```python
 # 「it」がどのトークンに注意を向けているか、全層・全ヘッドの平均と、最も強く向いているヘッド
 it = tokens.index("it")
-stacked = torch.stack(attentions)[:, 0]                 # (層, ヘッド, トークン, トークン)
+stacked = torch.stack(attentions)[:, 0]                 # （層, ヘッド, トークン, トークン）
 avg = stacked[:, :, it].mean(dim=(0, 1))
 print("平均:", [(tokens[i], round(avg[i].item(), 2)) for i in avg.argsort(descending=True)[:5]])
 animal = tokens.index("animal")
@@ -92,6 +92,10 @@ for text in ["太郎は図書館で本を読んだ。", "太郎は図書館が�
 ある文がどれくらい「自然」かを、言語モデルの確率で数値化したい。文法性判定や、生成文の流暢さの評価に使える。
 
 ```python
+!pip install -q sentencepiece
+```
+
+```python
 import math
 import sentencepiece as spm
 import torch
@@ -102,14 +106,14 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
 model = AutoModelForCausalLM.from_pretrained(name).eval()
 
 def score(text):
-    """(対数尤度の合計, トークン数, パープレキシティ) を返す"""
+    """（対数尤度の合計, トークン数, パープレキシティ）を返す"""
     ids = tokenizer(tokenizer.bos_token + text, add_special_tokens=False, return_tensors="pt")["input_ids"]
     with torch.no_grad():
         loss = model(ids, labels=ids).loss.item()   # 1 トークンあたりの平均負対数尤度
@@ -129,7 +133,7 @@ for good, bad in pairs:
     print("○" if score(good)[0] > score(bad)[0] else "×", good, "/", bad)
 ```
 
-- パープレキシティ = exp(1 トークンあたりの平均負対数尤度)。低いほどモデルにとって「予想どおり」の文。
+- パープレキシティ = exp（1 トークンあたりの平均負対数尤度）。低いほどモデルにとって「予想どおり」の文。
 - 長さの違う文を比べるときはパープレキシティ、同じ長さのミニマルペアなら対数尤度の合計で比べる。
 - 先頭に BOS トークンを付けないと、最初のトークンの確率が計算されない。
 - 値はモデルとトークナイザに依存するので、異なるモデル間でパープレキシティを比較することはできない。
@@ -137,6 +141,10 @@ for good, bad in pairs:
 ## トークンごとのサプライザルを色で可視化する {surprisal}
 
 文のどの部分が言語モデルにとって「意外」だったのかを見たい。誤りの検出や、読みにくさの分析に使える。
+
+```python
+!pip install -q sentencepiece
+```
 
 ```python
 import math
@@ -150,7 +158,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -160,14 +168,15 @@ def surprisals(text):
     ids = tokenizer(tokenizer.bos_token + text, add_special_tokens=False, return_tensors="pt")["input_ids"]
     with torch.no_grad():
         logp = torch.log_softmax(model(ids).logits[0, :-1], dim=-1)
-    s = -logp[torch.arange(ids.shape[1] - 1), ids[0, 1:]] / math.log(2)   # 各トークンの -log2 P(トークン | 文脈)
+    s = -logp[torch.arange(ids.shape[1] - 1), ids[0, 1:]] / math.log(2)   # 各トークンの -log2 P（トークン | 文脈）
     return [(tokenizer.decode(i), v) for i, v in zip(ids[0, 1:].tolist(), s.tolist())]
 
 def show(text):
+    import html
     spans = []
     for tok, s in surprisals(text):
         alpha = min(s / 20, 1.0)
-        spans.append(f"<span title='{s:.1f} bit' style='background: rgba(255, 80, 80, {alpha:.2f}); padding: 2px'>{tok}</span>")
+        spans.append(f"<span title='{s:.1f} bit' style='background: rgba(255, 80, 80, {alpha:.2f}); padding: 2px'>{html.escape(tok)}</span>")
     return "<p style='font-size: 1.2em; line-height: 2'>" + "".join(spans) + "</p>"
 
 texts = ["私は毎朝コーヒーを飲んでから会社に行きます。", "私は毎朝コーヒーを食べてから会社を行きます。", "私は毎朝コーヒーを飲んでから月に行きます。"]
@@ -185,7 +194,7 @@ HTML("".join(show(t) for t in texts))
 言語モデルが文法をどれくらい身に付けているかを調べたい。1 か所だけ違う「文法的な文」と「非文法的な文」の組（最小対）を与え、文法的なほうに高い確率を付けるかを見る。
 
 ```python
-!pip install -q datasets sentencepiece
+!pip install -q sentencepiece
 ```
 
 ```python
@@ -207,8 +216,8 @@ print(pairs.iloc[0][["good_sentence", "bad_sentence", "paradigm"]].to_dict())
 ```python
 name = "rinna/japanese-gpt2-small"
 tokenizer = AutoTokenizer.from_pretrained(name)
-# transformers 5 系の T5Tokenizer は、未知語 (大文字の英字など) を文末記号 (</s>) の ID にしてしまう。
-# 元の spiece.model から語彙とスコアを読み、分割の方式を作り直す (未知語は <unk> になる)
+# transformers 5 系の T5Tokenizer は、未知語（大文字の英字など）を文末記号 (</s>) の ID にしてしまう。
+# 元の spiece.model から語彙とスコアを読み、分割の方式を作り直す（未知語は <unk> になる）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "spiece.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id())
@@ -216,7 +225,7 @@ model = AutoModelForCausalLM.from_pretrained(name).eval()
 
 @torch.no_grad()
 def log_prob(sentence):
-    """文全体の対数確率 (各トークンの対数確率の和) と、トークン数"""
+    """文全体の対数確率（各トークンの対数確率の和）と、トークン数"""
     ids = tokenizer(sentence, return_tensors="pt")["input_ids"]
     ids = torch.cat([torch.tensor([[tokenizer.bos_token_id]]), ids], dim=1)
     logp = model(ids).logits[0, :-1].log_softmax(-1)
@@ -300,7 +309,7 @@ def encode(sent):
 
 @torch.no_grad()
 def features(model, sents, batch_size=32):
-    """全層 (埋め込み層 + 12 層) の語ごとのベクトル: (13, 語数, 768)"""
+    """全層（埋め込み層 + 12 層）の語ごとのベクトル:（13, 語数, 768）"""
     encoded = [encode(s) for s in sents]
     order = sorted(range(len(sents)), key=lambda i: len(encoded[i][0]))   # 長さの近い文をまとめてパディングを減らす
     out = [None] * len(sents)
@@ -314,14 +323,14 @@ def features(model, sents, batch_size=32):
         ids, mask = ids.to(device), mask.to(device)
         hs = torch.stack(model(input_ids=ids, attention_mask=mask, output_hidden_states=True).hidden_states)
         for j, i in enumerate(idx):
-            out[i] = hs[:, j, encoded[i][1]].half()             # 先頭サブワードのベクトル。メモリ節約のため float16 で保存 (1 モデルの学習データ分で約 1.4GB)
+            out[i] = hs[:, j, encoded[i][1]].half()             # 先頭サブワードのベクトル。メモリ節約のため float16 で保存（1 モデルの学習データ分で約 1.4GB）
     return torch.cat(out, dim=1)
 
 print("最長の文:", max(len(encode(s)[0]) for s in train + test), "サブワード")
-bert = AutoModel.from_pretrained(name).to(device).eval()   # 推論だけなので float32 のまま (T4 でも 1GB 未満)
+bert = AutoModel.from_pretrained(name).to(device).eval()   # 推論だけなので float32 のまま（T4 でも 1GB 未満）
 torch.manual_seed(0)
 random_bert = AutoModel.from_config(AutoConfig.from_pretrained(name)).to(device).eval()   # 同じ構造で重みがランダムな対照モデル
-# GPU で 1〜2 分 (CPU だと 10 分以上かかる)
+# GPU で 1〜2 分（CPU だと 10 分以上かかる）
 feats = {m: (features(model, train), features(model, test)) for m, model in [("BERT", bert), ("random BERT", random_bert)]}
 print(feats["BERT"][0].shape, f"GPU メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f} GB" if device == "cuda" else "")
 ```
@@ -341,7 +350,7 @@ control_map = dict(zip(forms, rng.choice(tags, size=len(forms), p=counts / count
 y["control"] = tuple([control_map[t["form"]] for s in d for t in s] for d in (train, test))
 
 def probe(Xtr, ytr, Xte, yte, epochs=20, return_pred=False):
-    """線形の分類器 (多クラスのロジスティック回帰) を学習し、評価データの正解率 (と予測) を返す"""
+    """線形の分類器（多クラスのロジスティック回帰）を学習し、評価データの正解率（と予測）を返す"""
     classes = {c: i for i, c in enumerate(sorted(set(ytr)))}
     ytr = torch.tensor([classes[c] for c in ytr], device=device)
     yte = torch.tensor([classes.get(c, -1) for c in yte], device=device)   # 学習データにないラベルは必ず不正解
@@ -366,7 +375,7 @@ for m, (Ftr, Fte) in feats.items():
         acc[m, task] = [probe(Ftr[l].float(), y[task][0], Fte[l].float(), y[task][1]) for l in range(Ftr.shape[0])]
         print(f"{m:12} {task:8}", " ".join(f"{a:.3f}" for a in acc[m, task]))
 
-# 参考: 文脈を見ずに「学習データでその単語に最も多く付いていたラベル」を答える (未知語は全体の最頻ラベル)
+# 参考: 文脈を見ずに「学習データでその単語に最も多く付いていたラベル」を答える（未知語は全体の最頻ラベル）
 def by_form(task):
     c = {}
     for t_, lab in zip((t["form"] for s in train for t in s), y[task][0]):
@@ -402,7 +411,7 @@ for task in ["upos", "deprel"]:
 
 ```python
 # 係り受けのラベルごとに、文脈のない層 0 と、評価データで最も良かった層を比べる
-# (層の選択に評価データを使っているので、厳密には開発データ ja_gsd-ud-dev で選ぶ)
+# （層の選択に評価データを使っているので、厳密には開発データ ja_gsd-ud-dev で選ぶ）
 best = int(np.argmax(acc["BERT", "deprel"]))
 Ftr, Fte = feats["BERT"]
 gold = np.array(y["deprel"][1])
@@ -669,7 +678,7 @@ show_top(tuned_lens("日本の首都は")[0])
 追加の学習をせずに、言語モデルの生成をポジティブな内容やです・ます調に寄せたい。対になる文（肯定的な文と否定的な文など）の隠れ状態の差の平均を「ステアリングベクトル」とし、生成のときに特定の層の出力（残差ストリーム）に足す。足す層と強さを変えて、感情分類器で効果を、パープレキシティと distinct-2 で文の崩れ方を測る。
 
 ```python
-!pip install -q matplotlib-fontja==1.1.0
+!pip install -q sentencepiece matplotlib-fontja==1.1.0
 ```
 
 ```python
@@ -941,7 +950,7 @@ for alpha in [0.25, 0.5, 1.0]:
 言語モデルが「フランスの首都は」に「パリ」と答えるとき、国名の情報がどの層のどの位置を通って答えに届くのかを、介入の実験で確かめたい。国名だけが違う 2 つの入力（きれいな入力と壊れた入力）を用意し、壊れた入力の実行のある層・ある位置の出力を、きれいな入力の実行の値に差し替えて、答えがどれだけ戻るかを層 × 位置のヒートマップにする。残差ストリーム（層の出力）全体のほか、アテンションと MLP の出力も分けて比べる。
 
 ```python
-!pip install -q matplotlib-fontja==1.1.0
+!pip install -q sentencepiece matplotlib-fontja==1.1.0
 ```
 
 ```python
@@ -993,7 +1002,7 @@ with torch.no_grad():
         a, b = token_id(capital[clean]), token_id(capital[corrupt])
         lc = model(encode(clean)).logits[0, -1].float().log_softmax(-1)
         lx = model(encode(corrupt)).logits[0, -1].float().log_softmax(-1)
-        # ロジットの差 = 対数確率の差: log P(きれいな入力の答え) − log P(壊れた入力の答え)
+        # ロジットの差 = 対数確率の差: log P（きれいな入力の答え）− log P（壊れた入力の答え）
         print(f"{clean}→{capital[clean]} / {corrupt}→{capital[corrupt]}:  P(正解) {lc[a].exp():.2f} / {lx[b].exp():.2f}   "
               f"ロジットの差  きれい {lc[a] - lc[b]:+.2f}  壊れた {lx[a] - lx[b]:+.2f}")
 ```

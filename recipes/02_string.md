@@ -17,7 +17,8 @@ text = "これは文字コードの分からない日本語のテキストファ
 for enc in ["shift_jis", "euc_jp", "utf-8", "iso2022_jp"]:
     raw = text.encode(enc)
     best = from_bytes(raw).best()
-    print(f"{enc:10} → 判定: {best.encoding:12} 復元OK: {str(best) == text}")
+    enc_name = best.encoding if best else "unknown"
+    print(f"{enc:10} → 判定: {enc_name:12} 復元OK: {str(best) == text}")
 ```
 
 ```python
@@ -26,7 +27,8 @@ from pathlib import Path
 
 Path("sjis.txt").write_bytes(text.encode("cp932"))
 raw = Path("sjis.txt").read_bytes()
-decoded = str(from_bytes(raw).best())
+best = from_bytes(raw).best()
+decoded = str(best) if best else raw.decode("utf-8", errors="replace")
 Path("utf8.txt").write_text(decoded, encoding="utf-8")
 print(decoded[:20])
 ```
@@ -486,7 +488,7 @@ def remove_invisible(text):
     out = []
     for c in text:
         cat = unicodedata.category(c)
-        if cat in ("Cc", "Cf") and c not in "\n\t":   # 制御文字・書式文字 (ゼロ幅スペース, BOM など)
+        if cat in ("Cc", "Cf") and c not in "\n\t":   # 制御文字・書式文字（ゼロ幅スペース, BOM など）
             continue
         if 0xFE00 <= ord(c) <= 0xFE0F or 0xE0100 <= ord(c) <= 0xE01EF:  # 異体字セレクタ
             continue
@@ -812,11 +814,11 @@ import unicodedata
 from kanjize import kanji2number, number2kanji
 
 KANSUJI = "〇一二三四五六七八九十百千"
-DASH = "-‐‑‒–—―−ー－"  # ハイフンに見える文字 (長音「ー」やマイナス「−」も混ざる)
+DASH = "-‐‑‒–—―−ー－"  # ハイフンに見える文字（長音「ー」やマイナス「−」も混ざる）
 
 def simple_normalize(addr):
     s = unicodedata.normalize("NFKC", addr).replace(" ", "")
-    # 漢数字は「丁目・番・号・の・ハイフン」の直前にあるものだけ変換する (「八王子」「六本木」「一番町」を守る)
+    # 漢数字は「丁目・番・号・の・ハイフン」の直前にあるものだけ変換する（「八王子」「六本木」「一番町」を守る）
     s = re.sub(rf"[{KANSUJI}]+(?=丁目|番(?!町)|号|の[\d{KANSUJI}]|[{DASH}]|$)", lambda m: str(kanji2number(m.group())), s)
     s = re.sub(rf"(?<=\d)[{DASH}](?=\d)", "-", s)
     has_chome = "丁目" in s
@@ -825,7 +827,7 @@ def simple_normalize(addr):
     m = re.match(r"(東京都|北海道|(?:京都|大阪)府|.{2,3}県)?((?:.+?郡)?.+?[市区町村](?:.+?区)?)?(\D*)([\d-]*)(.*)", s)
     pref, city, town, nums, rest = (g or "" for g in m.groups())
     nums = [n for n in nums.split("-") if n]
-    if nums and (has_chome or len(nums) >= 3):  # 丁目と書いていなくても、数字が 3 つなら先頭を丁目とみなす (推測)
+    if nums and (has_chome or len(nums) >= 3):  # 丁目と書いていなくても、数字が 3 つなら先頭を丁目とみなす（推測）
         town += number2kanji(int(nums.pop(0))) + "丁目"
     return {"pref": pref, "city": city, "town": town, "addr": "-".join(nums), "rest": rest}
 
@@ -846,9 +848,9 @@ for a in ["三重県四日市市諏訪町1-5",                 # 「四日市」
 ```
 
 ```python
-# 方法 1: normalize-japanese-addresses (Geolonia の JavaScript 版を Python に移植したもの、MIT)
+# 方法 1: normalize-japanese-addresses（Geolonia の JavaScript 版を Python に移植したもの、MIT）
 # 町丁目の一覧を Geolonia 住所データの API (https://geolonia.github.io/japanese-addresses/api/ja) から都度取得する
-# 住所データ: Geolonia 住所データ (CC BY 4.0。国土交通省の位置参照情報と日本郵便の郵便番号データをもとに作成)
+# 住所データ: Geolonia 住所データ（CC BY 4.0。国土交通省の位置参照情報と日本郵便の郵便番号データをもとに作成）
 from normalize_japanese_addresses import normalize
 
 ADDRS = ["東京都千代田区丸の内1丁目9番1号", "千代田区丸の内一丁目9-1", "東京都千代田区丸ノ内１－９－１",
@@ -860,13 +862,13 @@ for a in ADDRS:
 ```
 
 ```python
-# 方法 2: jageocoder (東京大学 CSIS のアドレスマッチングで使われている DAMS の Python 移植、MIT)
-# 住所辞書は別に入れる。ここでは街区レベルの全国版 (zip で 351MB、展開後 1.5GB 程度) を使う
-# 辞書: 株式会社情報試作室「jageocoder 用住所データベース (街区レベル)」2025-04-23 版
-#   国土交通省「位置参照情報」(令和5年)、Geolonia 住所データ、デジタル庁「アドレス・ベース・レジストリ」などを加工したもの
-#   商用・非商用とも利用可。複製するときは同梱の README.md を同じ場所に置き、成果物を公開するときは出典を書く (README.md の利用条件)
+# 方法 2: jageocoder（東京大学 CSIS のアドレスマッチングで使われている DAMS の Python 移植、MIT）
+# 住所辞書は別に入れる。ここでは街区レベルの全国版（zip で 351MB、展開後 1.5GB 程度）を使う
+# 辞書: 株式会社情報試作室「jageocoder 用住所データベース（街区レベル）」2025-04-23 版
+#   国土交通省「位置参照情報」（令和5年）、Geolonia 住所データ、デジタル庁「アドレス・ベース・レジストリ」などを加工したもの
+#   商用・非商用とも利用可。複製するときは同梱の README.md を同じ場所に置き、成果物を公開するときは出典を書く（README.md の利用条件）
 # 2026-04-17 版 (20260417/v2/) もあるが、README と latest/v2/ の一覧が指す 2025-04-23 版を使う
-# Colab で数分程度 (ダウンロードと展開)
+# Colab で数分程度（ダウンロードと展開）
 import os
 import urllib.request
 import jageocoder
@@ -881,17 +883,17 @@ print(jageocoder.installed_dictionary_readme("jageocoder_db")[:200])  # 利用�
 ```
 
 ```python
-# レベル (1: 都道府県, 2: 郡, 3: 市・特別区, 4: 政令市の区, 5: 大字・町, 6: 字・丁目, 7: 街区・地番) で要素に分ける
+# レベル（1: 都道府県, 2: 郡, 3: 市・特別区, 4: 政令市の区, 5: 大字・町, 6: 字・丁目, 7: 街区・地番）で要素に分ける
 def jageo_normalize(addr):
     results = jageocoder.searchNode(addr)
     if not results:
         return None
-    res = results[0]  # 候補が複数あるときは同点のものが並ぶが、ここでは先頭だけを使う (都道府県などで絞るとよい)
+    res = results[0]  # 候補が複数あるときは同点のものが並ぶが、ここでは先頭だけを使う（都道府県などで絞るとよい）
     parts = {"pref": "", "city": "", "town": "", "addr": ""}
     for node in res.node.get_parent_list():
         key = "pref" if node.level == 1 else "city" if node.level <= 4 else "town" if node.level <= 6 else "addr"
         parts[key] += re.sub(r"(番地|番|号)$", "", node.name) if key == "addr" else node.name
-    # 街区レベルの辞書には住居番号 (「1号」) がないので、残りの先頭の数字を足す
+    # 街区レベルの辞書には住居番号（「1号」）がないので、残りの先頭の数字を足す
     rest = unicodedata.normalize("NFKC", addr[len(res.matched):])
     if parts["addr"] and (m := re.match(r"(\d+)号?", rest)):
         parts["addr"] += "-" + m.group(1)
@@ -919,7 +921,7 @@ HARD = ["東京千代田区丸の内1-9-1",      # 「都」の抜け
         "東京都千代田区丸野内1-9-1",    # 誤字
         "東京都千代田区丸の内壱丁目9番1号",  # 「壱」のような改ざん防止用の数字
         "東京都千代田区丸の内9丁目1番",  # 存在しない丁目
-        "埼玉県浦和市高砂3-15-1",       # 合併前の市名 (現在はさいたま市浦和区)
+        "埼玉県浦和市高砂3-15-1",       # 合併前の市名（現在はさいたま市浦和区）
         "北区梅田3-1-1",                # 都道府県なしの「北区」
         "中央区本町1-1-1"]              # 都道府県なしで、候補が複数ある
 rows = []
@@ -982,7 +984,7 @@ print(char_ngrams("言語", 2, pad=True))
 # 文字 bigram の Jaccard 係数で表記ゆれに強い類似度を測る
 def jaccard(a, b, n=2):
     A, B = set(char_ngrams(a, n)), set(char_ngrams(b, n))
-    return len(A & B) / len(A | B)
+    return len(A & B) / len(A | B) if (A | B) else 0.0
 
 print(jaccard("コンピューター", "コンピュータ"))
 print(jaccard("コンピューター", "インターネット"))
@@ -1016,7 +1018,7 @@ for q in ["東京都率大学", "ひとつばし大学", "東工大"]:
 ```
 
 ```python
-# 単語単位の編集距離 (リストを渡す)
+# 単語単位の編集距離（リストを渡す）
 ref, hyp = "the cat sat on the mat".split(), "the cat sit on mat".split()
 print(Levenshtein.distance(ref, hyp), Levenshtein.editops(ref, hyp))
 ```
@@ -1029,11 +1031,11 @@ print(Levenshtein.distance(ref, hyp), Levenshtein.editops(ref, hyp))
 「株式会社さくら物産」「㈱さくら物産」「さくら物産 Co., Ltd.」のように表記の違う 2 つの名簿のレコードが、同じ会社を指しているかを判定したい。
 
 ```python
-!pip install -q rapidfuzz kanjize
+!pip install -q rapidfuzz kanjize sentence-transformers
 ```
 
 ```python
-# 架空の取引先データを作る (会社名・住所・代表者名。社名や住所は組み合わせで作ったもので、実在の会社とは関係ない)
+# 架空の取引先データを作る（会社名・住所・代表者名。社名や住所は組み合わせで作ったもので、実在の会社とは関係ない）
 # A: 社内の取引先マスタ 240 社。B: 別の部署から来た名簿 300 件で、うち 200 件は A のどれかと同じ会社、100 件は A にない会社
 import random
 import pandas as pd
@@ -1115,7 +1117,7 @@ companies = [new_company(s, b) for s, b in combos[:240]]
 A = pd.DataFrame([{"a_id": f"A{i:03d}"} | render_master(c) for i, c in enumerate(companies)])
 
 rows = [render_noisy(companies[i]) | {"true": f"A{i:03d}", "kind": "同じ会社"} for i in random.sample(range(240), 200)]
-for s, b in combos[240:270]:  # 同じ語幹の会社と同じ市区にある、名前の似た別会社 (さくら物産に対するさくら商事)
+for s, b in combos[240:270]:  # 同じ語幹の会社と同じ市区にある、名前の似た別会社（さくら物産に対するさくら商事）
     near = random.choice([c for c in companies if c["stem"] == s])
     rows.append(render_noisy(new_company(s, b, near["place"])) | {"true": None, "kind": "似た名前の別会社"})
 for s, b in combos[270:]:
@@ -1140,14 +1142,14 @@ import re
 import unicodedata
 from kanjize import kanji2number
 
-# 英語の法人格は前後が英字でないときだけ除く ("prince" の "inc" などを消さない。\b は日本語の直後で働かないので使わない)
+# 英語の法人格は前後が英字でないときだけ除く（"prince" の "inc" などを消さない。\b は日本語の直後で働かないので使わない）
 LEGAL_RE = re.compile(r"株式会社|有限会社|合同会社|\((?:株|有|同)\)|(?<![a-z])(?:co\.?,?\s*ltd|ltd|inc|llc|corporation)(?![a-z])\.?")
 ITAIJI = str.maketrans({"髙": "高", "齋": "斎", "邊": "辺", "邉": "辺", "﨑": "崎", "𠮷": "吉", "澤": "沢", "濱": "浜"})  # NFKC では揃わない
 PREF_RE = re.compile(r"^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)")
 CITY_RE = re.compile(r"^(.+?市.+?区|.+?[市区町村])")
 
-def strip_legal(s):  # 法人格を除き、空白を詰める前の社名 (埋め込みに使う)
-    s = unicodedata.normalize("NFKC", s).lower()  # ㈱ → (株)、（株） → (株)、全角英数 → 半角、半角カナ → 全角
+def strip_legal(s):  # 法人格を除き、空白を詰める前の社名（埋め込みに使う）
+    s = unicodedata.normalize("NFKC", s).lower()  # ㈱ →（株）、（株）→（株）、全角英数 → 半角、半角カナ → 全角
     return re.sub(r"\s+", " ", LEGAL_RE.sub("", s)).strip(" ,.")
 
 def norm_name(s):
@@ -1161,7 +1163,7 @@ def norm_addr(s):
     s = re.sub(r"[一二三四五六七八九十]+(?=丁目)", lambda m: str(kanji2number(m.group())), s)
     s = re.sub(r"(?<=\d)[‐−ー―](?=\d)", "-", s)
     s = re.sub(r"(?<=\d)(丁目|番地|番)(?=\d)", "-", s)
-    s = re.match(r"(.*?\d+(?:-\d+)*)", s).group(1) if re.search(r"\d", s) else s  # 番地より後ろ (建物名) を落とす
+    s = re.match(r"(.*?\d+(?:-\d+)*)", s).group(1) if re.search(r"\d", s) else s  # 番地より後ろ（建物名）を落とす
     s = PREF_RE.sub("", s)  # 都道府県は抜けていることが多いので比べない
     m = CITY_RE.match(s)
     return s, (m.group(1) if m else "")
@@ -1211,8 +1213,8 @@ pairs.groupby("label")[["name_fz", "addr_fz", "rep_fz"]].describe().T.loc[(slice
 ```
 
 ```python
-# 社名の意味的な近さを埋め込みでも求める (文埋め込みとクラスタリングの章と同じ multilingual-e5-small、MIT ライセンス)
-# Colab の CPU で数分 (ライブラリの読み込みとモデルのダウンロードを含む)
+# 社名の意味的な近さを埋め込みでも求める（文埋め込みとクラスタリングの章と同じ multilingual-e5-small、MIT ライセンス）
+# Colab の CPU で数分（ライブラリの読み込みとモデルのダウンロードを含む）
 from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer("intfloat/multilingual-e5-small", device="cpu")
@@ -1228,7 +1230,7 @@ for x, y in examples:
 ```
 
 ```python
-# 類似度を組み合わせて「同じ会社である確率」にする (ロジスティック回帰)。重みは dev の候補ペアで学習する
+# 類似度を組み合わせて「同じ会社である確率」にする（ロジスティック回帰）。重みは dev の候補ペアで学習する
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 
@@ -1289,7 +1291,7 @@ print(f"別の会社とみなす: {len(B[B.split == 'test']) - len(auto) - len(r
 ```
 
 ```python
-# test での誤りを見る (dev で F1 最大のしきい値)
+# test での誤りを見る（dev で F1 最大のしきい値）
 th = best_th[best]
 p = pairs[pairs.split_b == "test"].sort_values(best, ascending=False).drop_duplicates("b_id")
 fp = p[(p[best] >= th) & (p.a_id != p.true_b)]

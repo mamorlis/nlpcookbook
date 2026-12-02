@@ -9,8 +9,7 @@
 ```python
 import nltk
 nltk.download("wordnet", quiet=True)
-nltk.download("omw-1.4", quiet=True)  # 多言語 WordNet (NLTK のバージョンによって 1.4 か 2.0 を使う)
-nltk.download("omw-2.0", quiet=True)
+nltk.download("omw-1.4", quiet=True)  # 多言語 WordNet（NLTK のバージョンによって 1.4 か 2.0 を使う）
 from nltk.corpus import wordnet as wn
 
 for syn in wn.synsets("bank")[:4]:
@@ -26,7 +25,7 @@ print("類似度 dog-cat:", round(dog.wup_similarity(cat), 3), " dog-car:", roun
 ```
 
 ```python
-# 日本語 WordNet (Open Multilingual Wordnet 経由)
+# 日本語 WordNet（Open Multilingual Wordnet 経由）
 for syn in wn.synsets("犬", lang="jpn"):
     print(syn.name(), syn.lemma_names("jpn"), "|", syn.lemma_names()[:3])
 print(sorted({l for s in wn.synsets("美しい", lang="jpn") for l in s.lemma_names("jpn")})[:15])
@@ -48,7 +47,7 @@ from collections import Counter, defaultdict
 from datasets import load_dataset
 from fugashi import Tagger
 
-# 日本語 Wikipedia の先頭から 1.2 万記事の冒頭部分を使う (ストリーミングで必要な分だけ読む)
+# 日本語 Wikipedia の先頭から 1.2 万記事の冒頭部分を使う（ストリーミングで必要な分だけ読む）
 ds = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 articles = [ex["text"][:1500] for ex in itertools.islice(ds, 12000)]
 sentences = [s for a in articles for s in re.split(r"(?<=。)|\n", a) if 10 <= len(s) <= 150]
@@ -59,7 +58,7 @@ print(len(articles), "記事", len(sentences), "文")
 tagger = Tagger()
 
 def chunks(sentence):
-    """連続する名詞を 1 つの名詞句にまとめ、(文字列, 名詞句かどうか) の列にする"""
+    """連続する名詞を 1 つの名詞句にまとめ、（文字列, 名詞句かどうか）の列にする"""
     out = []
     for w in tagger(sentence):
         is_noun = w.feature.pos1 in ("名詞", "接尾辞") and w.feature.pos2 != "数詞" or w.feature.pos1 == "接頭辞"
@@ -69,7 +68,7 @@ def chunks(sentence):
             out.append((w.surface, is_noun))
     return out
 
-# パターン: 「A などの B」「A や C などの B」「A といった B」「A をはじめとする B」→ A (と C) は B の下位語
+# パターン: 「A などの B」「A や C などの B」「A といった B」「A をはじめとする B」→ A（と C）は B の下位語
 MARKERS = [("など", "の"), ("と", "いっ", "た"), ("を", "はじめ", "と", "する"), ("と", "いう")]
 pairs = Counter()
 for s in sentences:
@@ -130,7 +129,7 @@ ds = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming
 articles = [ex["text"][:1500] for ex in itertools.islice(ds, 12000)]
 tagger = Tagger()
 
-# (名詞句, その前後の文脈パターン) の共起を数える。パターンは「左の語 X 右の語」と「X 右の語 その次の語」の 2 種類
+# （名詞句, その前後の文脈パターン）の共起を数える。パターンは「左の語 X 右の語」と「X 右の語 その次の語」の 2 種類
 cooc = Counter()
 for a in articles:
     for s in re.split(r"(?<=。)|\n", a):
@@ -151,7 +150,7 @@ print(len(cooc), "種類の共起")
 ```
 
 ```python
-# 行がパターン、列が語 (インスタンス) の行列を作る。要素は PMI (最大値で割って 0〜1 にする)
+# 行がパターン、列が語（インスタンス）の行列を作る。要素は PMI（最大値で割って 0〜1 にする）
 n_inst, n_pat = Counter(), Counter()
 for (i, p), n in cooc.items():
     n_inst[i] += n; n_pat[p] += n
@@ -265,7 +264,7 @@ print("30 回後の順位の一致 (上位 100 語の重なり):", len(set(np.ar
 ```
 
 ```python
-# 理由: この反復は行列 A = MᵀM を繰り返し掛けること (べき乗法) と同じで、シードに関係なく A の第 1 固有ベクトルに収束する
+# 理由: この反復は行列 A = MᵀM を繰り返し掛けること（べき乗法）と同じで、シードに関係なく A の第 1 固有ベクトルに収束する
 from scipy.sparse.linalg import svds
 
 _, s, vt = svds(M, k=1)
@@ -276,7 +275,7 @@ print("収束先に多い語は、多くのパターンと共起する語:", [(i
 ```
 
 ```python
-# 対策 1: フォン・ノイマン カーネル。反復 1 回目、2 回目、... の結果を、回数が増えるほど小さい重み (α の n 乗) で足し合わせる
+# 対策 1: フォン・ノイマン カーネル。反復 1 回目、2 回目、... の結果を、回数が増えるほど小さい重み（α の n 乗）で足し合わせる
 lam = float(s[0]) ** 2                              # A の最大固有値。α / lam を掛けることで和が収束する
 
 def von_neumann(seeds, alpha, terms=50):
@@ -285,7 +284,7 @@ def von_neumann(seeds, alpha, terms=50):
         term = (alpha / lam) * (M.T @ (M @ term)); score += term
     return score
 
-# 対策 2: 正則化ラプラシアン カーネル。多くの語とつながっている語 (ハブ) のスコアを、次数で割り引く
+# 対策 2: 正則化ラプラシアン カーネル。多くの語とつながっている語（ハブ）のスコアを、次数で割り引く
 from scipy.sparse.linalg import LinearOperator, cg
 
 degree = np.asarray(M.T @ (M @ np.ones(len(instances)))).ravel()
@@ -338,7 +337,7 @@ print(len(pairs), "文対", pairs[0])
 ```
 
 ```python
-# IBM モデル 1 で単語の翻訳確率 t(英語 | 日本語) を推定する（EM アルゴリズム）
+# IBM モデル 1 で単語の翻訳確率 t（英語 | 日本語）を推定する（EM アルゴリズム）
 def ibm_model1(pairs, iterations=5):
     t = {}
     for it in range(iterations):
@@ -353,8 +352,8 @@ def ibm_model1(pairs, iterations=5):
         t = {(e, f): c / total[f] for (e, f), c in count.items() if c / total[f] > 1e-4}      # 確率の小さい組は捨てて、表を小さく保つ
     return t
 
-t_en_ja = ibm_model1(pairs)                                  # P(英語 | 日本語)
-t_ja_en = ibm_model1([(en, ja) for ja, en in pairs])         # P(日本語 | 英語)
+t_en_ja = ibm_model1(pairs)                                  # P（英語 | 日本語）
+t_ja_en = ibm_model1([(en, ja) for ja, en in pairs])         # P（日本語 | 英語）
 
 def translations(table, word, k=6):
     return sorted(((round(p, 2), a) for (a, b), p in table.items() if b == word), reverse=True)[:k]
@@ -364,7 +363,7 @@ for w in ["嬉しい", "素晴らしい", "始める", "病院", "多分"]:
 ```
 
 ```python
-# ピボット: P(言い換え | 元の語) = Σ_英語 P(言い換え | 英語) × P(英語 | 元の語)
+# ピボット: P（言い換え | 元の語）= Σ_英語 P（言い換え | 英語）× P（英語 | 元の語）
 by_ja, by_en = defaultdict(dict), defaultdict(dict)
 for (e, f), p in t_en_ja.items():
     by_ja[f][e] = p
@@ -411,6 +410,10 @@ for word, para in [("嬉しい", "幸せ"), ("話す", "言う"), ("怖い", "�
 `bank` が「銀行」なのか「土手」なのかを、文脈から自動で判定したい。WordNet の語義のどれに当たるかを選ぶ。
 
 ```python
+!pip install -q sentence-transformers
+```
+
+```python
 import nltk
 nltk.download("wordnet", quiet=True)
 nltk.download("omw-1.4", quiet=True)
@@ -430,7 +433,7 @@ for sent, word in zip(sentences, targets):
 ```
 
 ```python
-# 2. 定義文の埋め込みと文脈の埋め込みの類似度で選ぶ (単語の重なりがなくても意味が近ければ選べる)
+# 2. 定義文の埋め込みと文脈の埋め込みの類似度で選ぶ（単語の重なりがなくても意味が近ければ選べる）
 from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer("sentence-transformers/all-mpnet-base-v2")
@@ -469,7 +472,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModel.from_pretrained(name).eval()
 
 def target_vector(sentence, target):
-    """文中の target に当たるトークンの文脈化ベクトル (複数トークンなら平均) を返す"""
+    """文中の target に当たるトークンの文脈化ベクトル（複数トークンなら平均）を返す"""
     enc = tokenizer(sentence, return_tensors="pt")
     tokens = tokenizer.convert_ids_to_tokens(enc["input_ids"][0])
     pieces = tokenizer.tokenize(target)
@@ -524,7 +527,7 @@ from collections import Counter
 from datasets import load_dataset
 from fugashi import Tagger
 
-ds = load_dataset("globis-university/aozorabunko-clean", split="train")     # 青空文庫の約 1.7 万作品 (約 240MB)
+ds = load_dataset("globis-university/aozorabunko-clean", split="train")     # 青空文庫の約 1.7 万作品（約 240MB）
 print(ds[0]["meta"]["作品名"], ds[0]["meta"]["姓"], ds[0]["meta"]["生年月日"], ds[0]["meta"]["文字遣い種別"])
 
 def era(meta):
@@ -550,7 +553,7 @@ def count_words(works, max_chars=10_000_000):
     for text in random.sample(works, len(works)):
         text = text[:30000]                                   # 長編 1 作品に偏らないよう、各作品の冒頭だけを使う
         in_work = Counter(w.surface for w in tagger(text) if w.feature.pos1 == "名詞" and w.feature.pos2 == "普通名詞")
-        counts.update({w: min(c, 5) for w, c in in_work.items()})     # 1 作品の中で何度出ても 5 回までしか数えない (登場人物名などの偏りを抑える)
+        counts.update({w: min(c, 5) for w, c in in_work.items()})     # 1 作品の中で何度出ても 5 回までしか数えない（登場人物名などの偏りを抑える）
         n += len(text)
         if n > max_chars:
             break
@@ -563,7 +566,7 @@ print(total)
 
 ```python
 def log_ratio(word, smooth=5):
-    """100 万語あたりの頻度の比の対数 (正なら新しい時代に増えた)。頻度 0 で発散しないよう、少し足してから比べる"""
+    """100 万語あたりの頻度の比の対数（正なら新しい時代に増えた）。頻度 0 で発散しないよう、少し足してから比べる"""
     old = (freq["旧"][word] + smooth) / total["旧"]
     new = (freq["新"][word] + smooth) / total["新"]
     return math.log2(new / old)
@@ -630,10 +633,10 @@ print({e: len(s) for e, s in corpus.items()})
 ```
 
 ```python
-# 時代ごとに別々の word2vec を学習する (それぞれ 1 分ほど)
+# 時代ごとに別々の word2vec を学習する（それぞれ 1 分ほど）
 models = {e: Word2Vec(s, vector_size=100, window=5, min_count=30, sg=1, epochs=3, workers=4, seed=0).wv for e, s in corpus.items()}
 
-# 2 つの空間は向きがばらばらなので、そのままでは比べられない。両方に十分出てくる語を使って、回転で重ね合わせる (直交プロクラステス)
+# 2 つの空間は向きがばらばらなので、そのままでは比べられない。両方に十分出てくる語を使って、回転で重ね合わせる（直交プロクラステス）
 vocab = [w for w in models["旧"].index_to_key if w in models["新"].key_to_index
          and models["旧"].get_vecattr(w, "count") >= 100 and models["新"].get_vecattr(w, "count") >= 100]
 A = np.stack([models["旧"][w] for w in vocab]); A /= np.linalg.norm(A, axis=1, keepdims=True)
@@ -718,7 +721,7 @@ def neighbors(wv, word, k=K):
     return [w for w, _ in wv.most_similar(word, topn=k * 4) if w in shared][:k]      # 両方の時代にある語だけを近傍とする
 
 def jaccard_change(word):
-    """近傍語の集合がどれだけ入れ替わったか (1 − Jaccard 係数)"""
+    """近傍語の集合がどれだけ入れ替わったか（1 − Jaccard 係数）"""
     a, b = set(neighbors(models["旧"], word)), set(neighbors(models["新"], word))
     return 1 - len(a & b) / len(a | b)
 
@@ -734,7 +737,7 @@ for w in ["原子", "同志", "活動", "戦争", "言葉", "必要"]:
 ```
 
 ```python
-# 位置合わせによる方法 (直交プロクラステス) と、どれくらい同じ結果になるか
+# 位置合わせによる方法（直交プロクラステス）と、どれくらい同じ結果になるか
 from scipy.stats import spearmanr
 
 A = np.stack([models["旧"][w] for w in vocab]); A /= np.linalg.norm(A, axis=1, keepdims=True)
@@ -809,7 +812,7 @@ print({e: (sum(word.values()), {t: sum(pair[t].values()) for t in TARGETS[:4]}) 
 
 ```python
 def ppmi(e, target, min_count=5):
-    """PPMI(対象語, 文脈語) = max(0, log2 [P(対象語, 文脈語) / (P(対象語) P(文脈語))])"""
+    """PPMI（対象語, 文脈語）= max(0, log2 [P（対象語, 文脈語）/ (P（対象語）P（文脈語）)])"""
     pair, word = stats[e]
     total, n_target = sum(word.values()), sum(pair[target].values())
     return {c: max(0.0, math.log2((n / n_target) / (word[c] / total))) for c, n in pair[target].items() if n >= min_count}
@@ -846,7 +849,7 @@ for t in ["原子", "同志", "活動", "放送"]:
 3 つ以上の時代にわたって、ある単語の使われ方がいつ変わったのかを見たい。時代ごとのモデルの位置合わせをせずに済ませたい。
 
 ```python
-!pip install -q datasets fugashi unidic-lite gensim japanize-matplotlib
+!pip install -q datasets fugashi unidic-lite gensim matplotlib-fontja
 ```
 
 ```python
@@ -873,7 +876,7 @@ for ex in ds:
     if period(ex["meta"]) is not None:
         texts[period(ex["meta"])].append(ex["text"])
 
-# 対象語だけに時代の印を付ける (原子 → 原子_0, 原子_1, ...)。文脈語はそのままなので、全時代で共有される
+# 対象語だけに時代の印を付ける（原子 → 原子_0, 原子_1, ...）。文脈語はそのままなので、全時代で共有される
 sentences, counts = [], {}
 for p, works in enumerate(texts):
     n = 0
@@ -901,7 +904,7 @@ for w in ["原子", "同志", "言葉"]:
 ```
 
 ```python
-import japanize_matplotlib
+import matplotlib_fontja
 import matplotlib.pyplot as plt
 
 labels = [f"{a}-{b - 1}" for a, b in PERIODS]
@@ -951,7 +954,7 @@ def era(meta):
         return None
     return "旧" if 1850 <= int(year) < 1880 else "新" if 1895 <= int(year) < 1930 else None
 
-# 対象語を含む文 (用例) を、時代ごとに最大 150 件ずつ集める
+# 対象語を含む文（用例）を、時代ごとに最大 150 件ずつ集める
 usages = {(t, e): [] for t in TARGETS for e in ["旧", "新"]}
 order = list(range(len(ds))); random.shuffle(order)
 for i in order:
@@ -975,19 +978,24 @@ model = AutoModel.from_pretrained(name).eval()
 
 @torch.no_grad()
 def usage_vectors(word, sentences, batch_size=32):
-    """文の中の対象語の位置にあたるトークンのベクトル (最終層) を取り出す"""
+    """文の中の対象語の位置にあたるトークンのベクトル（最終層）と対応する文を取り出す"""
     word_ids = tokenizer(word, add_special_tokens=False)["input_ids"]
-    vectors = []
+    vectors, kept = [], []
     for i in range(0, len(sentences), batch_size):
-        enc = tokenizer(sentences[i:i + batch_size], return_tensors="pt", padding=True, truncation=True, max_length=128)
+        batch = sentences[i:i + batch_size]
+        enc = tokenizer(batch, return_tensors="pt", padding=True, truncation=True, max_length=128)
         hidden = model(**enc).last_hidden_state
-        for ids, h in zip(enc["input_ids"].tolist(), hidden):
+        for sent, ids, h in zip(batch, enc["input_ids"].tolist(), hidden):
             for j in range(len(ids) - len(word_ids) + 1):
                 if ids[j:j + len(word_ids)] == word_ids:
-                    vectors.append(h[j:j + len(word_ids)].mean(0).numpy()); break
-    return np.stack(vectors)
+                    vectors.append(h[j:j + len(word_ids)].mean(0).numpy())
+                    kept.append(sent)
+                    break
+    return np.stack(vectors), kept
 
-vectors = {k: usage_vectors(k[0], v) for k, v in usages.items()}
+res = {k: usage_vectors(k[0], v) for k, v in usages.items()}
+vectors = {k: v[0] for k, v in res.items()}
+kept_sents = {k: v[1] for k, v in res.items()}
 print({k: v.shape[0] for k, v in vectors.items()})
 ```
 
@@ -996,7 +1004,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_distances
 
 def prt(a, b):
-    """時代ごとの平均ベクトル (プロトタイプ) どうしの距離"""
+    """時代ごとの平均ベクトル（プロトタイプ）どうしの距離"""
     return float(cosine_distances(a.mean(0, keepdims=True), b.mean(0, keepdims=True))[0, 0])
 
 def apd(a, b):
@@ -1004,7 +1012,7 @@ def apd(a, b):
     return float(cosine_distances(a, b).mean())
 
 def jsd(a, b, k=4):
-    """全用例をクラスタリングして、各クラスタ (≒ 用法) の割合の分布を時代間で比べる (Jensen-Shannon 距離)"""
+    """全用例をクラスタリングして、各クラスタ（≒ 用法）の割合の分布を時代間で比べる（Jensen-Shannon 距離）"""
     labels = KMeans(k, n_init=10, random_state=0).fit_predict(np.vstack([a, b]))
     p = np.bincount(labels[:len(a)], minlength=k) / len(a); q = np.bincount(labels[len(a):], minlength=k) / len(b)
     m = (p + q) / 2
@@ -1021,7 +1029,7 @@ for t in TARGETS:
 def show_clusters(word, k=4, n=2):
     a, b = vectors[word, "旧"], vectors[word, "新"]
     _, labels, p, q = jsd(a, b, k)
-    sents = usages[word, "旧"][:len(a)] + usages[word, "新"][:len(b)]
+    sents = kept_sents[word, "旧"] + kept_sents[word, "新"]
     for c in np.argsort(q - p):
         print(f"[クラスタ {c}] 旧 {p[c]:.0%} → 新 {q[c]:.0%}")
         for s in [s for s, l in zip(sents, labels) if l == c][:n]:
@@ -1076,7 +1084,7 @@ U, _, Vt = np.linalg.svd(A.T @ B)
 index = {w: i for i, w in enumerate(vocab)}
 procrustes = {w: 1 - float((A[index[w]] @ U @ Vt) @ B[index[w]]) for w in gold}
 
-# 手法 2: 近傍語の入れ替わり (位置合わせなし)
+# 手法 2: 近傍語の入れ替わり（位置合わせなし）
 def neighbor_change(word, k=50):
     shared = set(vocab)
     near = [[w for w, _ in m.most_similar(word, topn=k * 3) if w in shared][:k] for m in models]

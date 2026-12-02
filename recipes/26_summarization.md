@@ -71,7 +71,7 @@ class MecabTokenizer:
 scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2", "rougeL"], tokenizer=MecabTokenizer())
 ref = "政府は来年度予算案を閣議決定し、一般会計の総額は過去最大となった。"
 for hyp in ["政府は来年度予算案を決定し、総額は過去最大となった。", "来年度の予算は過去最大の規模である。", "今日は天気が良い。"]:
-    s = scorer.score(ref, hyp)    # 引数の順番は (参照, 出力)
+    s = scorer.score(ref, hyp)    # 引数の順番は（参照, 出力）
     print(f"R1 {s['rouge1'].fmeasure:.3f}  R2 {s['rouge2'].fmeasure:.3f}  RL {s['rougeL'].fmeasure:.3f}  {hyp}")
 ```
 
@@ -151,7 +151,7 @@ def lexrank(sents, n=3):
     scores = nx.pagerank(nx.from_numpy_array(sim), weight="weight")
     return [sents[i] for i in sorted(sorted(scores, key=scores.get, reverse=True)[:n])]
 
-# 人手の要約がないので、記事のタイトルを「参照要約」の代わりに使う (タイトルの語をどれだけ拾えたか = ROUGE の再現率)
+# 人手の要約がないので、記事のタイトルを「参照要約」の代わりに使う（タイトルの語をどれだけ拾えたか = ROUGE の再現率）
 scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2"], tokenizer=Tok())
 rows = []
 for name, method in [("ランダムな 3 文", random_pick), ("Lead-3 (先頭 3 文)", lead), ("LexRank", lexrank)]:
@@ -747,7 +747,7 @@ with torch.no_grad():
 長い文章や会議の書き起こしを、話題が変わるところで区切りたい。単語の重なりで見る TextTiling と、文埋め込みの類似度の谷で見る方法を、正解の切れ目があるデータで Pk と WindowDiff を使って比べる。
 
 ```python
-!pip install -q fugashi==1.5.2 unidic-lite==1.0.8
+!pip install -q fugashi==1.5.2 unidic-lite==1.0.8 sentence-transformers
 ```
 
 ```python
@@ -1257,7 +1257,7 @@ print(f"# 議事録: リリース準備会議\n参加者: {'、'.join(speakers)}
 利用規約や契約書の新旧 2 つの版を比べて、追加・削除・変更された条項を一覧にし、変更の要点を短くまとめたい。条番号がずれても正しく対応づけ、「できる」が「しなければならない」に変わるような小さな変更も見落とさないようにしたい。
 
 ```python
-!pip install -q fugashi unidic-lite
+!pip install -q fugashi unidic-lite sentence-transformers
 ```
 
 ```python
@@ -1569,7 +1569,7 @@ for col, label in [("generated", "LLM の見出し"), ("lead", "本文の先頭 
 記事の本文から見出しを作るような「文から文へ」の課題を、数千件の正解例で系列変換モデル（エンコーダ・デコーダ型の T5）に学習させたい。LLM にプロンプトで頼むより小さく速いモデルで、データの書き方（見出しの文体）に合わせた出力を得たい。
 
 ```python
-!pip install -q rouge-score fugashi unidic-lite
+!pip install -q rouge-score fugashi unidic-lite datasets
 ```
 
 ```python
@@ -1894,7 +1894,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForMaskedLM.from_pretrained(name).eval()
 
 def complex_words(sentence, threshold=4.0):
-    """1. 難しい語の特定: 内容語のうち、頻度 (Zipf 尺度) がしきい値より低いものを難しい語とする"""
+    """1. 難しい語の特定: 内容語のうち、頻度（Zipf 尺度）がしきい値より低いものを難しい語とする"""
     out = []
     for w in tagger(sentence):
         if w.feature.pos1 in ("名詞", "動詞", "形容詞", "形状詞", "副詞") and w.feature.pos2 not in ("固有名詞", "数詞", "非自立可能"):
@@ -1910,7 +1910,7 @@ print(complex_words(sentence))
 ```python
 @torch.no_grad()
 def candidates(sentence, target, k=30):
-    """2. 言い換え候補の生成: 「元の文 [SEP] 対象語をマスクした文」を与え、マスクに入る語を予測させる (元の文を見せると、意味の近い語が出やすい)"""
+    """2. 言い換え候補の生成: 「元の文 [SEP] 対象語をマスクした文」を与え、マスクに入る語を予測させる（元の文を見せると、意味の近い語が出やすい）"""
     masked = sentence.replace(target, tokenizer.mask_token, 1)
     enc = tokenizer(sentence, masked, return_tensors="pt")
     pos = (enc["input_ids"][0] == tokenizer.mask_token_id).nonzero()[0, 0]
@@ -1919,7 +1919,7 @@ def candidates(sentence, target, k=30):
     return [(tokenizer.convert_ids_to_tokens(int(i)), float(p)) for p, i in zip(top.values, top.indices)]
 
 def simplify_word(sentence, target, k=30, min_prob=0.02):
-    """3. 候補の選別と順位付け: 元の語と同じ品詞で、元の語より頻度が高く (やさしく)、文脈に合う確率が一定以上の語だけを残す"""
+    """3. 候補の選別と順位付け: 元の語と同じ品詞で、元の語より頻度が高く（やさしく）、文脈に合う確率が一定以上の語だけを残す"""
     target_word = next(w for w in tagger(target))
     target_pos, target_zipf = target_word.feature.pos1, zipf_frequency(target_word.feature.lemma or target, "ja")
     ranked = []

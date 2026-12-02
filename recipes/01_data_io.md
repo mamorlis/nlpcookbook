@@ -10,11 +10,11 @@
 import io, re, urllib.request, zipfile
 
 def aozora(url):
-    """青空文庫の「テキストファイル (ルビあり)」の zip の URL から、本文だけを取り出す"""
-    with urllib.request.urlopen(url) as r:
+    """青空文庫の「テキストファイル（ルビあり）」の zip の URL から、本文だけを取り出す"""
+    with urllib.request.urlopen(url, timeout=30) as r:
         z = zipfile.ZipFile(io.BytesIO(r.read()))
     raw = z.read(z.namelist()[0]).decode("cp932")           # 青空文庫のテキストは Shift_JIS
-    header, _, body = re.split(r"-{50,}", raw)[:3]           # 冒頭の「テキスト中に現れる記号について」を除く
+    header, _, body = re.split(r"-{50,}", raw, maxsplit=2)   # 冒頭の「テキスト中に現れる記号について」を除く
     body = body.split("底本：")[0]                            # 末尾の底本情報を除く
     body = re.sub(r"《.+?》", "", body)                       # ルビ: 吾輩《わがはい》
     body = re.sub(r"［＃.+?］", "", body)                     # 入力者注: ［＃「言＋墟のつくり」、第4水準2-88-74］
@@ -125,14 +125,14 @@ print(page.get_text()[:400])
 ```python
 import re
 
-# ブロック (段落) 単位で取り出すと、位置情報が得られ、読み順の制御やヘッダ・フッタの除去ができる
-blocks = doc[1].get_text("blocks")     # (x0, y0, x1, y1, テキスト, ブロック番号, 種類)
+# ブロック（段落）単位で取り出すと、位置情報が得られ、読み順の制御やヘッダ・フッタの除去ができる
+blocks = doc[1].get_text("blocks")     # （x0, y0, x1, y1, テキスト, ブロック番号, 種類）
 for x0, y0, x1, y1, text, *_ in blocks[:4]:
     print(f"({x0:5.0f}, {y0:5.0f})  {text[:70]!r}")
 
 def clean(text):
     text = re.sub(r"-\n(\w)", r"\1", text)      # 行末のハイフネーションをつなぐ
-    text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)   # 段落内の改行を空白に (日本語の場合は空文字に)
+    text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)   # 段落内の改行を空白に（日本語の場合は空文字に）
     return re.sub(r"[ \t]+", " ", text).strip()
 
 full = "\n\n".join(clean(b[4]) for p in doc for b in p.get_text("blocks", sort=True) if b[6] == 0)
@@ -418,7 +418,7 @@ raw = ["今日は良い天気です。", "今日は良い天気です。", "今�
 df = pd.DataFrame({"text": raw})
 
 def normalize_key(s):
-    """重複判定用のキー: 正規化して空白と記号を除く (原文は書き換えない)"""
+    """重複判定用のキー: 正規化して空白と記号を除く（原文は書き換えない）"""
     s = unicodedata.normalize("NFKC", s).lower()
     return re.sub(r"[\s\W_]+", "", s)
 
@@ -722,7 +722,7 @@ n = 1000
 df = pd.DataFrame({
     "text": [f"文 {i}" for i in range(n)],
     "label": rng.choice(["pos", "neg", "neu"], n, p=[0.6, 0.3, 0.1]),
-    "author": rng.integers(0, 50, n),          # 同じ書き手の文が複数ある (学習者コーパス、レビュー、対話など)
+    "author": rng.integers(0, 50, n),          # 同じ書き手の文が複数ある（学習者コーパス、レビュー、対話など）
 })
 
 # 1. 層化分割: クラスの比率を各分割で保つ (8:1:1)
@@ -745,7 +745,7 @@ for fold, (tr, te) in enumerate(cv.split(df, df["label"], groups=df["author"])):
 ```
 
 ```python
-# 分割結果は ID で保存して固定する (毎回ランダムに分け直さない)
+# 分割結果は ID で保存して固定する（毎回ランダムに分け直さない）
 df["split"] = "train"
 df.loc[df.index[test_idx], "split"] = "test"
 df[["text", "split"]].head(3)

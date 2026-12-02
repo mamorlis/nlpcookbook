@@ -23,7 +23,7 @@ displacy.render(doc, style="ent", jupyter=True)
 ```
 
 ```python
-# GiNZA のラベルは関根の拡張固有表現階層 (約 200 種類) で細かいので、必要に応じて粗いラベルにまとめる
+# GiNZA のラベルは関根の拡張固有表現階層（約 200 種類）で細かいので、必要に応じて粗いラベルにまとめる
 COARSE = {"Person": "PERSON", "Company": "ORG", "City": "LOC", "Province": "LOC", "Country": "LOC",
           "Date": "DATE", "Money": "MONEY"}
 print([(ent.text, COARSE.get(ent.label_, "MISC")) for ent in doc.ents])
@@ -86,7 +86,7 @@ for e in ner(text):
 ```
 
 ```python
-# aggregation_strategy を指定しないとサブワード単位の生の予測 (BIO タグ) が返る
+# aggregation_strategy を指定しないとサブワード単位の生の予測（BIO タグ）が返る
 raw = pipeline("token-classification", model="llm-book/bert-base-japanese-v3-ner-wikipedia-dataset")
 print([(e["word"], e["entity"]) for e in raw("鈴木一郎は愛知県で生まれた。")])
 ```
@@ -111,7 +111,7 @@ from sentencepiece import sentencepiece_model_pb2
 from tokenizers import Regex, normalizers
 
 model = GLiNER.from_pretrained("urchade/gliner_multi-v2.1")
-# 中身は mDeBERTa。transformers 5 系の DebertaV2Tokenizer は文字の正規化 (全角→半角など) を組み込まずに作られ、
+# 中身は mDeBERTa。transformers 5 系の DebertaV2Tokenizer は文字の正規化（全角→半角など）を組み込まずに作られ、
 # 全角の記号や英数字を [UNK] にしてしまう (issue #49622)。GLiNER の中のトークナイザーに、元の spm.model にある正規化の規則を戻す
 proto = sentencepiece_model_pb2.ModelProto()
 proto.ParseFromString(open(hf_hub_download(model.config.model_name, "spm.model"), "rb").read())
@@ -236,7 +236,7 @@ def tokenize_with_offsets(text):
     return out
 
 def spans_to_bio(text, spans):
-    """spans: [(開始文字位置, 終了文字位置, ラベル), ...]"""
+    """spans: [（開始文字位置, 終了文字位置, ラベル）, ...]"""
     tokens = tokenize_with_offsets(text)
     tags = ["O"] * len(tokens)
     for s, e, label in spans:
@@ -270,7 +270,7 @@ print(list(zip(tokens, tags)))
 
 ```python
 def bio_to_spans(tags):
-    """[(開始トークン位置, 終了トークン位置 (含まない), ラベル), ...] を返す。B- なしで始まる I- は新しいスパンの開始とみなす"""
+    """[(開始トークン位置, 終了トークン位置（含まない）, ラベル), ...] を返す。B- なしで始まる I- は新しいスパンの開始とみなす"""
     spans, start, label = [], None, None
     for i, tag in enumerate(list(tags) + ["O"]):
         prefix, _, lab = tag.partition("-")
@@ -329,7 +329,7 @@ print(classification_report(y_true, y_pred, digits=3))
 ```
 
 ```python
-# 厳密モード: 不正な系列 (B- なしの I-) をエンティティとして数えない
+# 厳密モード: 不正な系列（B- なしの I-）をエンティティとして数えない
 bad_pred = [["I-PER", "I-PER", "O", "B-ORG", "I-ORG", "O", "O"], ["B-LOC", "O", "O", "B-PER", "O"], ["O", "O", "B-ORG", "I-ORG", "I-ORG"]]
 print("default:", f1_score(y_true, bad_pred), " strict:", f1_score(y_true, bad_pred, mode="strict", scheme=IOB2))
 ```
@@ -351,7 +351,7 @@ import nltk
 nltk.download("conll2002", quiet=True)
 from nltk.corpus import conll2002
 
-train = list(conll2002.iob_sents("esp.train"))   # スペイン語の固有表現データ: (単語, 品詞, BIO タグ)
+train = list(conll2002.iob_sents("esp.train"))   # スペイン語の固有表現データ:（単語, 品詞, BIO タグ）
 test = list(conll2002.iob_sents("esp.testb"))
 print(len(train), len(test), train[0][:6])
 
@@ -522,7 +522,7 @@ def mask(text):
     spans.sort(key=lambda s: (s[0], -(s[1] - s[0])))
     out, pos = [], 0
     for start, end, label in spans:
-        if start < pos:      # 重なりは先に始まる (長い) ほうを優先
+        if start < pos:      # 重なりは先に始まる（長い）ほうを優先
             continue
         out += [text[pos:start], f"<{label}>"]
         pos = end
@@ -542,13 +542,13 @@ print(mask(text))
 
 ```python
 !pip install -q gTTS ginza ja-ginza jiwer
-!apt-get install -y -q ffmpeg > /dev/null 2>&1
+!apt-get update -qq && apt-get install -y -q ffmpeg > /dev/null 2>&1
 ```
 
 ```python
 from gtts import gTTS
 
-# 手元に音声がないので、ここでは合成音声で試す (実際には録音した音声ファイルを使う)
+# 手元に音声がないので、ここでは合成音声で試す（実際には録音した音声ファイルを使う）
 texts = [
     "山田太郎さんは来週の月曜日に大阪の本社で開かれる会議に出席します。",
     "京都大学の研究チームは、理化学研究所と共同で新しい実験を行いました。",
@@ -589,12 +589,12 @@ for ref, hyp in zip(texts, transcripts):
     tp += len(gold & pred); fp += len(pred - gold); fn += len(gold - pred)
     if gold != pred:
         print(f"書き起こしから: {sorted(gold - pred)}\n認識結果から  : {sorted(pred - gold)}")
-p, r = tp / (tp + fp), tp / (tp + fn)
-print(f"固有表現の一致: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / (p + r):.2f}")
+p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+print(f"固有表現の一致: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / max(p + r, 1e-12):.2f}")
 ```
 
 ```python
-# 表記のゆれを吸収して比べる: 読み (カタカナ) が同じなら一致と見なす
+# 表記のゆれを吸収して比べる: 読み（カタカナ）が同じなら一致と見なす
 def readings(text):
     doc = nlp(text)
     return {("".join(t.morph.get("Reading")[0] if t.morph.get("Reading") else t.text for t in e), e.label_) for e in doc.ents}
@@ -603,8 +603,8 @@ tp = fp = fn = 0
 for ref, hyp in zip(texts, transcripts):
     gold, pred = readings(ref), readings(hyp)
     tp += len(gold & pred); fp += len(pred - gold); fn += len(gold - pred)
-p, r = tp / (tp + fp), tp / (tp + fn)
-print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / (p + r):.2f}")
+p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / max(p + r, 1e-12):.2f}")
 ```
 
 - 音声認識の結果には、句読点がない（またはモデルが推定したもの）、同音異義語の誤り（人名の漢字が違う）、数字や英字の表記のゆれ、といった書き言葉との違いがある。書き言葉で学習した固有表現抽出器は、その分だけ精度が落ちる。
@@ -617,6 +617,10 @@ print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 
 ## EC の商品名からブランド・色・サイズ・素材・容量を取り出す（辞書と正規表現、BERT、LLM） {product_attribute_extraction gpu}
 
 通販サイトの商品名から、ブランド・色・サイズ・素材・容量といった属性の値を取り出し、「Mサイズ」と「M」、「ブラック」と「黒」のような表記の違いをそろえて、商品マスタの値と突き合わせたい。辞書と正規表現、BERT のトークン分類、LLM による JSON 抽出を、属性ごとの適合率・再現率で比べる。
+
+```python
+!pip install -q datasets accelerate
+```
 
 ```python
 import random, re, unicodedata
@@ -692,7 +696,7 @@ USB-C ハブ 7in1 [スペースグレー|color=灰] [アルミ|material]
 MARK = re.compile(r"\[([^\[\]|]+)\|(\w+)(?:=([^\]]+))?\]")
 
 def parse(line):
-    """[表記|属性=値] の印を外して、(本文, [(開始, 終了, 属性, 正規化した値), ...]) を返す"""
+    """[表記|属性=値] の印を外して、(本文, [（開始, 終了, 属性, 正規化した値）, ...]) を返す"""
     text, spans, pos = "", [], 0
     for m in MARK.finditer(line):
         text += line[pos:m.start()]
@@ -752,8 +756,8 @@ for attr, v in [("size", "Mサイズ"), ("size", "Ｍ"), ("size", "3L"), ("size"
 
 ```python
 def evaluate(preds, name, use_norm=True):
-    """preds: 商品ごとの [(属性, 値), ...]。(属性, 正規化した値) の集合で正解と比べ、属性ごとの適合率・再現率・F1 を返す"""
-    counts = {a: np.zeros((len(test), 3)) for a in ATTRS}      # 商品ごとの (正しい予測, 誤った予測, 見落とし)
+    """preds: 商品ごとの [（属性, 値）, ...]。（属性, 正規化した値）の集合で正解と比べ、属性ごとの適合率・再現率・F1 を返す"""
+    counts = {a: np.zeros((len(test), 3)) for a in ATTRS}      # 商品ごとの（正しい予測, 誤った予測, 見落とし）
     for i, ((text, gold), pred) in enumerate(zip(test, preds)):
         g = {(a, c) for *_, a, c in gold}
         p = {(a, normalize(a, v) if use_norm else str(v)) for a, v in pred if a in ATTRS and str(v).strip()}

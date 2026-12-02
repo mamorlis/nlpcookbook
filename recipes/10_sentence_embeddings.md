@@ -47,7 +47,7 @@ sentences = ["query: 今日は天気が良いので散歩に行きます。", "q
              "query: 明日の会議は午後 3 時から 5 階の大会議室で行いますので、資料を 10 部印刷して持ってきてください。"]
 batch = tokenizer(sentences, padding=True, truncation=True, return_tensors="pt")
 with torch.no_grad():
-    hidden = model(**batch).last_hidden_state            # (文数, トークン数, 次元)
+    hidden = model(**batch).last_hidden_state            # （文数, トークン数, 次元）
 print(hidden.shape)
 
 mask = batch["attention_mask"].unsqueeze(-1).float()      # パディング部分を 0 にするマスク
@@ -200,7 +200,7 @@ plt.tight_layout(); plt.show()
 ```
 
 ```python
-# 2 次元に落としたあとも、元の空間での近傍が保たれているかを数値で比べる (trustworthiness: 1 に近いほど良い)
+# 2 次元に落としたあとも、元の空間での近傍が保たれているかを数値で比べる（trustworthiness: 1 に近いほど良い）
 from sklearn.manifold import trustworthiness
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.model_selection import cross_val_score
@@ -288,7 +288,7 @@ print(len(jsts_valid), "組 /", len(jsts_test), "組", jsts_test[1])
 ```python
 from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer
-from sentence_transformers.sentence_transformer.evaluation import EmbeddingSimilarityEvaluator   # 5.7 より前の版では sentence_transformers.evaluation
+from sentence_transformers.evaluation import EmbeddingSimilarityEvaluator
 
 name = "tohoku-nlp/bert-base-japanese-v3"   # 東北大の日本語 BERT (Apache 2.0)。MLM で事前学習しただけで、文埋め込み用の学習はしていない
 
@@ -314,8 +314,8 @@ print(f"学習前の BERT (平均プーリング): JSTS 検証の Spearman = {de
 import shutil
 from transformers import PrinterCallback
 from sentence_transformers import SentenceTransformerTrainer, SentenceTransformerTrainingArguments
-from sentence_transformers.sentence_transformer.training_args import BatchSamplers   # 5.7 より前の版では sentence_transformers.training_args
-from sentence_transformers.sentence_transformer.losses import MultipleNegativesRankingLoss, CachedMultipleNegativesRankingLoss   # 5.7 より前の版では sentence_transformers.losses
+from sentence_transformers.training_args import BatchSamplers
+from sentence_transformers.losses import MultipleNegativesRankingLoss, CachedMultipleNegativesRankingLoss
 
 def train(train_ds, batch_size=64, scale=20.0, lr=3e-5, seed=0, eval_steps=50):
     """train_ds の 1 列目と 2 列目の同じ行が正例、バッチ内の他の行の 2 列目（と 3 列目）が負例。scale は 1 / 温度"""

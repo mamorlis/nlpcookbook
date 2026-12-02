@@ -9,7 +9,7 @@ API キーを用意せずに、Colab の中から手軽に Gemini を使いた�
 ```python
 from google.colab import ai
 
-# 使えるモデルの一覧 (時期によって変わるので、まず確認する)
+# 使えるモデルの一覧（時期によって変わるので、まず確認する）
 models = ai.list_models()
 print(models)
 ```
@@ -52,11 +52,11 @@ Gemini を API で使いたい。システムプロンプト、温度、対話�
 from google import genai
 from google.colab import userdata
 
-# Google AI Studio (aistudio.google.com) で API キーを作り、左の 🔑 (シークレット) に GOOGLE_API_KEY として登録し、
-# 「ノートブックからのアクセス」を有効にしておく (シークレットの画面の「Gemini API キーをインポート」からも登録できる)
+# Google AI Studio (aistudio.google.com) で API キーを作り、左の 🔑（シークレット）に GOOGLE_API_KEY として登録し、
+# 「ノートブックからのアクセス」を有効にしておく（シークレットの画面の「Gemini API キーをインポート」からも登録できる）
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
 
-# 使えるモデルを確認する (モデル名の入れ替わりが早いので、決め打ちせずに一覧から選ぶ)
+# 使えるモデルを確認する（モデル名の入れ替わりが早いので、決め打ちせずに一覧から選ぶ）
 for m in client.models.list():
     if "generateContent" in (m.supported_actions or []) and "flash" in m.name:
         print(m.name, m.input_token_limit, m.output_token_limit)
@@ -65,7 +65,7 @@ for m in client.models.list():
 ```python
 from google.genai import types
 
-MODEL = "gemini-flash-latest"      # 最新の Flash モデルを指す別名。上の一覧の名前 (models/ を除いた部分) を直接指定してもよい
+MODEL = "gemini-flash-latest"      # 最新の Flash モデルを指す別名。上の一覧の名前（models/ を除いた部分）を直接指定してもよい
 
 response = client.models.generate_content(
     model=MODEL,
@@ -159,10 +159,13 @@ response = client.models.generate_content(
     contents=f"次の文から固有表現を抽出し、1 文で要約してください。\n\n{text}",
     config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=Extraction),
 )
-result: Extraction = response.parsed          # スキーマに沿って検証済みの Pydantic オブジェクト
-for e in result.entities:
-    print(e.label, e.text, "(原文にある)" if e.text in text else "(原文にない!)")
-print(result.summary)
+result: Extraction | None = response.parsed   # スキーマに沿って検証済みの Pydantic オブジェクト
+if result is not None:
+    for e in result.entities:
+        print(e.label, e.text, "(原文にある)" if e.text in text else "(原文にない!)")
+    print(result.summary)
+else:
+    print("パース失敗:", response.text)
 ```
 
 ```python
@@ -174,7 +177,10 @@ class Sentiment(BaseModel):
 for review in ["画面がきれいで操作も軽快。買ってよかった。", "届いてすぐ壊れた。サポートの対応も遅い。"]:
     r = client.models.generate_content(model=MODEL, contents=f"次のレビューの感情を判定してください。\n\n{review}",
                                        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=Sentiment))
-    print(r.parsed.label, "|", r.parsed.reason)
+    if r.parsed is not None:
+        print(r.parsed.label, "|", r.parsed.reason)
+    else:
+        print("パース失敗:", r.text)
 ```
 
 - `response_mime_type="application/json"` と `response_schema` を指定すると、スキーマに従う JSON だけが生成されるように制約される。`response.parsed` で Pydantic のオブジェクトとして受け取れる。
@@ -207,7 +213,7 @@ for lang, s in samples.items():
 ```
 
 ```python
-# 実際に生成したときの使用量 (入力・出力・思考) を記録する
+# 実際に生成したときの使用量（入力・出力・思考）を記録する
 response = client.models.generate_content(model=MODEL, contents="上の 2 つの文の違いを 1 文で説明してください。\n" + "\n".join(samples.values()))
 u = response.usage_metadata
 print({"入力": u.prompt_token_count, "出力": u.candidates_token_count, "思考": u.thoughts_token_count, "合計": u.total_token_count})
@@ -248,7 +254,7 @@ print(job.name, job.state.name)          # ジョブ名を控えておけば、�
 ```
 
 ```python
-# 完了を待つ (数分〜最大 24 時間)
+# 完了を待つ（数分〜最大 24 時間）
 while True:
     job = client.batches.get(name=job.name)
     if job.state.name in ("JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"):
@@ -258,8 +264,13 @@ print(job.state.name)
 ```
 
 ```python
-for review, r in zip(reviews, job.dest.inlined_responses):
-    print((r.response.text.strip() if r.response else f"エラー: {r.error}"), "|", review)
+if job.state.name != "JOB_STATE_SUCCEEDED":
+    raise RuntimeError(f"バッチが失敗しました: {job.state.name} ({job.error})")
+by_key = {r.metadata["key"]: r for r in (job.dest.inlined_responses or []) if r.metadata}
+for i, review in enumerate(reviews):
+    r = by_key.get(str(i))
+    out = (r.response.text or "").strip() if r and r.response else (f"エラー: {r.error}" if r else "応答なし")
+    print(out, "|", review)
 ```
 
 - バッチは非同期で処理される代わりに、料金が通常の約半額になる。急がない大量の処理（データのラベル付け、評価、翻訳など）に向く。
@@ -279,7 +290,7 @@ Claude を API 経由で使いたい（有料。無料で試すなら前の Gemi
 import anthropic
 from google.colab import userdata
 
-# 左の 🔑 (シークレット) に ANTHROPIC_API_KEY を登録し、「ノートブックからのアクセス」を有効にしておく
+# 左の 🔑（シークレット）に ANTHROPIC_API_KEY を登録し、「ノートブックからのアクセス」を有効にしておく
 client = anthropic.Anthropic(api_key=userdata.get("ANTHROPIC_API_KEY"))
 
 response = client.beta.messages.create(

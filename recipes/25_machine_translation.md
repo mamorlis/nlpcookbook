@@ -13,7 +13,7 @@
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("Helsinki-NLP/opus-100", "en-ja")     # OPUS から抽出した 100 言語の対訳 (日英は 100 万文対)
+ds = load_dataset("Helsinki-NLP/opus-100", "en-ja")     # OPUS から抽出した 100 言語の対訳（日英は 100 万文対）
 print(ds)
 for ex in ds["train"].select(range(5)):
     print(ex["translation"]["ja"], "|", ex["translation"]["en"])
@@ -44,6 +44,10 @@ print(df[~ok].sample(5, random_state=0)[["ja", "en"]].to_string(index=False))
 日本語と英語の文集合から、互いに翻訳になっている文のペアを見つけたい（対訳コーパスの構築）。
 
 ```python
+!pip install -q sentence-transformers
+```
+
+```python
 from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer("sentence-transformers/LaBSE")
@@ -59,7 +63,7 @@ for i, row in enumerate(sim):
 ```
 
 ```python
-# 相互最近傍 (双方向で互いに 1 位) かつしきい値以上のペアだけを採用すると、誤対応が減る
+# 相互最近傍（双方向で互いに 1 位）かつしきい値以上のペアだけを採用すると、誤対応が減る
 best_en, best_ja = sim.argmax(axis=1), sim.argmax(axis=0)
 pairs = [(ja[i], en[j], sim[i, j]) for i, j in enumerate(best_en) if best_ja[j] == i and sim[i, j] > 0.6]
 print(len(pairs), "ペア")
@@ -119,7 +123,7 @@ hyps = ["猫がマットの上に座っている。", "彼は昨日東京へ行�
 refs = ["猫はマットの上に座っています。", "彼は昨日、東京に行きました。", "この本は非常に面白い。"]
 
 bleu = BLEU(tokenize="ja-mecab")           # 日本語は MeCab で分割してから n-gram を数える
-result = bleu.corpus_score(hyps, [refs])   # 参照は「参照セットのリスト」で渡す (複数参照に対応するため)
+result = bleu.corpus_score(hyps, [refs])   # 参照は「参照セットのリスト」で渡す（複数参照に対応するため）
 print(result)
 print(bleu.get_signature())                # 論文にはこの署名を載せる
 ```
@@ -129,14 +133,14 @@ print(bleu.get_signature())                # 論文にはこの署名を載せ�
 for tok in ["ja-mecab", "char", "13a"]:
     print(f"{tok:10} {BLEU(tokenize=tok).corpus_score(hyps, [refs]).score:.2f}")
 
-# 英語 (デフォルトの 13a トークナイザ)。参照訳が 2 セットある場合
+# 英語（デフォルトの 13a トークナイザ）。参照訳が 2 セットある場合
 hyps_en = ["The cat sat on the mat.", "He went to Tokyo yesterday."]
 refs_en = [["The cat is sitting on the mat.", "He went to Tokyo yesterday."], ["A cat sat on the mat.", "Yesterday he traveled to Tokyo."]]
 print(BLEU().corpus_score(hyps_en, refs_en))
 ```
 
 ```python
-# 文単位の BLEU (平滑化が必要。コーパス単位の値とは性質が違う)
+# 文単位の BLEU（平滑化が必要。コーパス単位の値とは性質が違う）
 sent_bleu = BLEU(tokenize="ja-mecab", effective_order=True)
 for h, r in zip(hyps, refs):
     print(f"{sent_bleu.sentence_score(h, [r]).score:5.1f}  {h}")
@@ -161,9 +165,9 @@ from sacrebleu.metrics import BLEU, CHRF, TER
 hyps = ["猫がマットの上に座っている。", "彼は昨日東京へ行った。", "この本はとても面白いです。"]
 refs = ["猫はマットの上に座っています。", "彼は昨日、東京に行きました。", "この本は非常に面白い。"]
 
-chrf = CHRF()                 # 文字 n-gram の F スコア (既定は 6-gram まで、β=2)
+chrf = CHRF()                 # 文字 n-gram の F スコア（既定は 6-gram まで、β=2）
 chrfpp = CHRF(word_order=2)   # chrF++: 単語 1-gram, 2-gram も加える
-ter = TER(asian_support=True, normalized=True)   # 翻訳編集率: 参照に直すための編集回数 (低いほど良い)
+ter = TER(asian_support=True, normalized=True)   # 翻訳編集率: 参照に直すための編集回数（低いほど良い）
 
 print(chrf.corpus_score(hyps, [refs]), "|", chrf.get_signature())
 print(chrfpp.corpus_score(hyps, [refs]))
@@ -193,14 +197,14 @@ warnings.filterwarnings("ignore", module="torchmetrics|pytorch_lightning")   # �
 from comet import download_model, load_from_checkpoint
 logging.getLogger("pytorch_lightning").setLevel(logging.WARNING)   # PyTorch Lightning の動作ログ (INFO) を隠す
 
-model = load_from_checkpoint(download_model("Unbabel/wmt22-comet-da"))   # 原文・訳文・参照訳を使うモデル (約 2.3GB)
+model = load_from_checkpoint(download_model("Unbabel/wmt22-comet-da"))   # 原文・訳文・参照訳を使うモデル（約 2.3GB）
 
 data = [
     {"src": "吾輩は猫である。名前はまだ無い。", "mt": "I am a cat. I don't have a name yet.", "ref": "I am a cat. As yet I have no name."},
     {"src": "吾輩は猫である。名前はまだ無い。", "mt": "I am a dog. My name is not here.", "ref": "I am a cat. As yet I have no name."},
     {"src": "彼は昨日東京に行った。", "mt": "He went to Tokyo yesterday.", "ref": "Yesterday he went to Tokyo."},
 ]
-out = model.predict(data, batch_size=8, gpus=1, progress_bar=False)
+out = model.predict(data, batch_size=8, gpus=1 if torch.cuda.is_available() else 0, progress_bar=False)
 for d, s in zip(data, out.scores):
     print(f"{s:.3f}  {d['mt']}")
 print("システムスコア:", round(out.system_score, 4))
@@ -210,7 +214,7 @@ print("システムスコア:", round(out.system_score, 4))
 # 参照訳なしで評価する品質推定 (QE) モデル。利用規約への同意と Hugging Face へのログインが必要（ライセンスは非商用の CC BY-NC-SA 4.0）
 # from huggingface_hub import login; login()
 # qe = load_from_checkpoint(download_model("Unbabel/wmt22-cometkiwi-da"))
-# print(qe.predict([{"src": "彼は昨日東京に行った。", "mt": "He went to Tokyo yesterday."}], batch_size=8, gpus=1).scores)
+# print(qe.predict([{"src": "彼は昨日東京に行った。", "mt": "He went to Tokyo yesterday."}], batch_size=8, gpus=1 if torch.cuda.is_available() else 0).scores)
 ```
 
 - BLEU と違い、原文も入力に使う。意味が合っていれば表現が違っても高く評価され、人手評価との相関が高い。上の例でも、参照訳と言い回しや語順が違う 1 行目と 3 行目は 0.93 以上、意味を取り違えた 2 行目 (dog) は 0.77 になる。
@@ -222,7 +226,7 @@ print("システムスコア:", round(out.system_score, 4))
 正解の訳（参照訳）がない状況で、機械翻訳の出力がどれくらい良いかを見積もりたい。
 
 ```python
-!pip install -q datasets sentence-transformers
+!pip install -q datasets sentence-transformers sentencepiece
 ```
 
 ```python
@@ -323,13 +327,13 @@ for label, corrupted in [("別の文の訳にすり替え", swapped), ("後半�
 - 専用のモデルとしては、人手評価で学習された CometKiwi が代表的（利用にはライセンスへの同意が必要）。大量の文を安定して評価するなら、まずこれを検討する。
 - 文単位の人手評価はそもそも雑音が大きい。相関係数は 0.3〜0.5 程度でも「使える」とされることが多く、高い値を期待しすぎない。
 
-## Moses で統計的機械翻訳システムを作る {moses_smt}
+## Moses で統計的機械翻訳システムを作る {moses_smt norun}
 
 ニューラル以前の主流だったフレーズベース統計的機械翻訳 (SMT) を、対訳コーパスから自分で組み立てたい。単語アライメント、フレーズテーブル、言語モデル、デコードまでを一通り動かす。
 
 ```python
-# Moses 本体と、単語アライメントの fast_align をビルドする (Colab で 15 分ほどかかる)
-!apt-get install -y -q build-essential cmake libboost-all-dev zlib1g-dev libbz2-dev liblzma-dev > /dev/null 2>&1
+# Moses 本体と、単語アライメントの fast_align をビルドする（Colab で 15 分ほどかかる）
+!apt-get update -qq && apt-get install -y -q build-essential cmake libboost-all-dev zlib1g-dev libbz2-dev liblzma-dev > /dev/null 2>&1
 !git clone -q --depth 1 https://github.com/moses-smt/mosesdecoder
 !cd mosesdecoder && ./bjam -j4 -q > ../bjam.log 2>&1; tail -n 1 ../bjam.log
 !git clone -q --depth 1 https://github.com/clab/fast_align
@@ -387,13 +391,13 @@ write("test", 500, "test")
 !fast_align/build/atools -i data/fwd.align -j data/rev.align -c grow-diag-final-and > data/aligned.grow-diag-final-and
 !head -n 3 data/aligned.grow-diag-final-and
 
-# 2. 言語モデル: 訳文側 (英語) の 3-gram を KenLM で学習する
+# 2. 言語モデル: 訳文側（英語）の 3-gram を KenLM で学習する
 !mosesdecoder/bin/lmplz -o 3 --discount_fallback < data/train.en > data/lm.arpa 2> /dev/null
 !mosesdecoder/bin/build_binary data/lm.arpa data/lm.blm > /dev/null 2>&1
 ```
 
 ```python
-# 3. 翻訳モデル: アライメントからフレーズ対を抽出し、翻訳確率と並べ替えモデルを推定する (手順 4〜9)
+# 3. 翻訳モデル: アライメントからフレーズ対を抽出し、翻訳確率と並べ替えモデルを推定する（手順 4〜9）
 !mkdir -p train/model && cp data/aligned.grow-diag-final-and train/model/
 !mosesdecoder/scripts/training/train-model.perl --root-dir train --corpus data/train --f ja --e en \
     --alignment grow-diag-final-and --reordering msd-bidirectional-fe --lm 0:3:$PWD/data/lm.blm:8 \
@@ -409,7 +413,7 @@ with gzip.open("train/model/phrase-table.gz", "rt") as f:
     for line in f:
         src, tgt, scores = line.split(" ||| ")[:3]
         if src in ("ありがとう", "分から ない", "お 願い"):
-            table[src].append((float(scores.split()[2]), tgt))      # 3 番目のスコアが P(英語 | 日本語)
+            table[src].append((float(scores.split()[2]), tgt))      # 3 番目のスコアが P（英語 | 日本語）
 for src, cands in table.items():
     print(src, "→", [(tgt, round(p, 3)) for p, tgt in sorted(cands, reverse=True)[:6]])
 ```
@@ -430,7 +434,7 @@ for src, hyp, ref in list(zip(open("data/test.ja"), hyps, refs))[:8]:
 ```
 
 ```python
-# 翻訳の過程を見る: どのフレーズ対を使って訳したか (-t でフレーズの対応を出力する)
+# 翻訳の過程を見る: どのフレーズ対を使って訳したか（-t でフレーズの対応を出力する）
 !echo "ありがとう 。 本当 に 助かり まし た 。" | mosesdecoder/bin/moses -f train/model/moses.ini -t 2> /dev/null
 !echo "彼 は どこ に 行っ た の か 分から ない 。" | mosesdecoder/bin/moses -f train/model/moses.ini -t 2> /dev/null
 ```
@@ -457,11 +461,11 @@ import random
 import re
 import urllib.request
 
-# 田中コーパス (EDRDG 配布版、CC BY)。Tatoeba の日英対訳で、"A: 日本語<TAB>English#ID=..." の行が 1 対
+# 田中コーパス（EDRDG 配布版、CC BY）。Tatoeba の日英対訳で、"A: 日本語<TAB>English#ID=..." の行が 1 対
 raw = gzip.decompress(urllib.request.urlopen("https://www.edrdg.org/pub/Nihongo/examples.utf.gz").read()).decode("utf-8")
 pairs = [m.groups() for m in re.finditer(r"^A: (.+?)\t(.+?)#ID=", raw, re.M)]
 
-# 日本語・英語のどちらかが同じ対は 1 つだけ残す (学習とテストに同じ文が入るのを防ぐ)
+# 日本語・英語のどちらかが同じ対は 1 つだけ残す（学習とテストに同じ文が入るのを防ぐ）
 seen_ja, seen_en, uniq = set(), set(), []
 for ja, en in sorted(pairs):
     if ja not in seen_ja and en not in seen_en:
@@ -589,11 +593,11 @@ import urllib.request
 from datasets import Dataset
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-model_name = "Helsinki-NLP/opus-mt-ja-en"        # 日英の Marian モデル (約 300MB)
+model_name = "Helsinki-NLP/opus-mt-ja-en"        # 日英の Marian モデル（約 300MB）
 tokenizer = AutoTokenizer.from_pretrained(model_name)
 model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
 
-# 田中コーパス (EDRDG 配布版、CC BY)。日本語・英語のどちらかが同じ対は 1 つだけ残してから分ける
+# 田中コーパス（EDRDG 配布版、CC BY）。日本語・英語のどちらかが同じ対は 1 つだけ残してから分ける
 raw = gzip.decompress(urllib.request.urlopen("https://www.edrdg.org/pub/Nihongo/examples.utf.gz").read()).decode("utf-8")
 pairs = [m.groups() for m in re.finditer(r"^A: (.+?)\t(.+?)#ID=", raw, re.M)]
 seen_ja, seen_en, uniq = set(), set(), []
@@ -606,7 +610,7 @@ test = Dataset.from_list([{"ja": ja, "en": en} for ja, en in uniq[:500]])
 train = Dataset.from_list([{"ja": ja, "en": en} for ja, en in uniq[1500:31500]])   # 3 万文対だけ使う
 
 def preprocess(batch):
-    return tokenizer(batch["ja"], text_target=batch["en"], truncation=True, max_length=64)   # text_target が訳文側 (labels になる)
+    return tokenizer(batch["ja"], text_target=batch["en"], truncation=True, max_length=64)   # text_target が訳文側（labels になる）
 
 train_enc = train.map(preprocess, batched=True, remove_columns=["ja", "en"])
 test_enc = test.map(preprocess, batched=True, remove_columns=["ja", "en"])
@@ -636,7 +640,7 @@ from transformers import DataCollatorForSeq2Seq, Seq2SeqTrainer, Seq2SeqTraining
 
 args = Seq2SeqTrainingArguments(
     output_dir="mt-finetuned", num_train_epochs=1, learning_rate=3e-5, warmup_steps=100, weight_decay=0.01,
-    per_device_train_batch_size=32, fp16=True, logging_steps=100, save_strategy="no", report_to="none", seed=0,
+    per_device_train_batch_size=32, fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="no", report_to="none", seed=0,
 )
 trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=train_enc, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model))
 trainer.train()
@@ -672,7 +676,7 @@ model.save_pretrained("mt-finetuned"); tokenizer.save_pretrained("mt-finetuned")
 import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-# 英日翻訳モデルを強化したい場合: 日本語の単言語データを「日 → 英」のモデルで英語に訳し、(機械訳の英語, 人が書いた日本語) の組を作る
+# 英日翻訳モデルを強化したい場合: 日本語の単言語データを「日 → 英」のモデルで英語に訳し、（機械訳の英語, 人が書いた日本語）の組を作る
 name = "Helsinki-NLP/opus-mt-ja-en"
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForSeq2SeqLM.from_pretrained(name).eval()
@@ -694,7 +698,7 @@ for en, ja in zip(pseudo_src, mono):
 ```
 
 ```python
-# 逆翻訳の作り方を変える: ビームサーチ (最も確からしい訳) / サンプリング (多様だが雑音が多い)
+# 逆翻訳の作り方を変える: ビームサーチ（最も確からしい訳）/ サンプリング（多様だが雑音が多い）
 torch.manual_seed(0)
 for ja in mono[2:5]:
     print(ja)
@@ -704,7 +708,7 @@ for ja in mono[2:5]:
 ```
 
 ```python
-# まとまった量を作って保存する。擬似データであることが分かる印 (タグ) を原言語側の先頭に付けておく
+# まとまった量を作って保存する。擬似データであることが分かる印（タグ）を原言語側の先頭に付けておく
 from datasets import load_dataset
 
 ds = load_dataset("Helsinki-NLP/opus-100", "en-ja", split="test")
@@ -728,7 +732,7 @@ print(sacrebleu.corpus_bleu(bt_en, [refs]))
 - データが大量にあるときは、ビームサーチよりサンプリングで作った逆翻訳のほうが効果が高いと報告されている。原文側が多様になり、学習の信号が増えるため。データが少ないときは、ビームサーチのほうが安全。
 - 逆翻訳に使うモデル自体の質が低いと、効果は小さい。次項のフィルタリングで質の低い組を捨てる方法がある。
 
-## 擬似対訳データを往復翻訳の一致度でふるいにかける {pseudo_parallel_filter}
+## 擬似対訳データを往復翻訳の一致度でふるいにかける {pseudo_parallel_filter gpu}
 
 逆翻訳で作った擬似対訳には、誤訳や意味の抜けが混ざる。質の低い組を自動的に取り除きたい。
 
@@ -744,8 +748,8 @@ from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 def load(name, **kwargs):
     return AutoTokenizer.from_pretrained(name, **kwargs), AutoModelForSeq2SeqLM.from_pretrained(name).eval()
 
-ja_en = load("Helsinki-NLP/opus-mt-ja-en")                                       # 逆翻訳用 (日 → 英)
-en_ja = load("facebook/nllb-200-distilled-600M", src_lang="eng_Latn")            # 訳し戻し用 (英 → 日)
+ja_en = load("Helsinki-NLP/opus-mt-ja-en")                                       # 逆翻訳用（日 → 英）
+en_ja = load("facebook/nllb-200-distilled-600M", src_lang="eng_Latn")            # 訳し戻し用（英 → 日）
 
 @torch.no_grad()
 def translate(pair, sentences, batch_size=16, **kwargs):
@@ -768,10 +772,10 @@ import pandas as pd
 import sacrebleu
 from sentence_transformers import SentenceTransformer
 
-# 指標 1: 元の日本語と、往復翻訳して戻ってきた日本語の一致度 (文単位の chrF)
+# 指標 1: 元の日本語と、往復翻訳して戻ってきた日本語の一致度（文単位の chrF）
 chrf = [sacrebleu.sentence_chrf(rt, [ja]).score for rt, ja in zip(round_trip, mono_ja)]
 
-# 指標 2: 日本語と、逆翻訳した英語の、多言語埋め込みによる類似度 (翻訳し直す必要がない)
+# 指標 2: 日本語と、逆翻訳した英語の、多言語埋め込みによる類似度（翻訳し直す必要がない）
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 e_ja = embedder.encode(["query: " + s for s in mono_ja], normalize_embeddings=True)
 e_en = embedder.encode(["query: " + s for s in pseudo_en], normalize_embeddings=True)
@@ -795,7 +799,7 @@ for metric in ["chrF", "cos"]:
     ranked = df.sort_values(metric, ascending=False)
     print(metric, {f"上位 {int(r * 100)}%": round(float(ranked.head(int(len(df) * r))["quality"].mean()), 1) for r in [0.25, 0.5, 0.75, 1.0]})
 
-# 埋め込みの類似度が高すぎる組は、訳されずに原文がそのまま残っている (コピー) ことが多い
+# 埋め込みの類似度が高すぎる組は、訳されずに原文がそのまま残っている（コピー）ことが多い
 print(df[df["cos"] > 0.97][["ja", "pseudo_en", "cos"]].head(5).to_string(index=False))
 ```
 
@@ -818,7 +822,7 @@ print(df[df["cos"] > 0.97][["ja", "pseudo_en", "cos"]].head(5).to_string(index=F
 ```python
 import re
 
-# IDS (漢字構成記述列): 漢字を「構成の型を表す記号 (⿰ 左右、⿱ 上下など) + 部品」で表したデータ
+# IDS（漢字構成記述列）: 漢字を「構成の型を表す記号（⿰ 左右、⿱ 上下など）+ 部品」で表したデータ
 ids = {}
 for line in open("ids.txt", encoding="utf-8"):
     if line.startswith("U+"):
@@ -834,7 +838,7 @@ from functools import lru_cache
 
 @lru_cache(maxsize=None)
 def decompose(char, depth=1):
-    """depth 段だけ分解する。分解できない字 (それ自体が部品) はそのまま返す"""
+    """depth 段だけ分解する。分解できない字（それ自体が部品）はそのまま返す"""
     d = ids.get(char, char)
     if depth == 0 or d == char:
         return char
@@ -848,7 +852,7 @@ for word in ["経験", "言語", "機械翻訳"]:
 ```
 
 ```python
-# 日本語の字体と中国語 (簡体字) の字体で、共有される部品がどれだけ増えるか
+# 日本語の字体と中国語（簡体字）の字体で、共有される部品がどれだけ増えるか
 STRUCTURE = set("⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻")
 pairs = [("経験", "经验"), ("図書館", "图书馆"), ("機械", "机械"), ("発音", "发音"), ("説明", "说明"), ("電話", "电话"), ("銀行", "银行"), ("読書", "读书")]
 
@@ -866,7 +870,7 @@ for ja, zh in pairs:
 import sentencepiece as spm
 from datasets import load_dataset
 
-# 日本語と中国語のテキスト (対訳である必要はない)
+# 日本語と中国語のテキスト（対訳である必要はない）
 ja = [ex["translation"]["ja"] for ex in load_dataset("Helsinki-NLP/opus-100", "en-ja", split="train").select(range(30000))]
 zh = [ex["translation"]["zh"] for ex in load_dataset("Helsinki-NLP/opus-100", "en-zh", split="train").select(range(30000))]
 for name, depth in [("char", 0), ("ideograph", 2)]:
@@ -957,7 +961,7 @@ from transformers import DataCollatorForSeq2Seq, Seq2SeqTrainer, Seq2SeqTraining
 
 enc = train.map(lambda b: tokenizer(b["en"], text_target=b["ja"], truncation=True, max_length=64), batched=True, remove_columns=["en", "ja", "style"])
 args = Seq2SeqTrainingArguments(output_dir="mt-style", num_train_epochs=1, learning_rate=5e-5, warmup_steps=20,
-                                per_device_train_batch_size=32, fp16=True, logging_steps=50, save_strategy="no", report_to="none", seed=0)
+                                per_device_train_batch_size=32, fp16=torch.cuda.is_available(), logging_steps=50, save_strategy="no", report_to="none", seed=0)
 Seq2SeqTrainer(model=model, args=args, train_dataset=enc, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model)).train()
 ```
 
@@ -979,7 +983,7 @@ for tag in ["<polite>", "<plain>"]:
 - 文体を変えると、訳の内容まで変わってしまうことがある。制御の成功率だけでなく、BLEU などで翻訳の質が落ちていないかも確かめる。
 - LLM による翻訳なら、プロンプトで「です・ます調で」と指示するだけで同じことができる。専用の翻訳モデルを使う場面（速度、コスト、機密性）では、タグによる制御が今も有効。
 
-## 1 つの原文から多様な訳を複数出す {diverse_translation}
+## 1 つの原文から多様な訳を複数出す {diverse_translation gpu}
 
 1 つの原文に対して、言い回しの違う訳を複数出したい。ビームサーチの上位候補が似たものばかりになる問題にも対処したい。
 
@@ -1005,7 +1009,7 @@ def generate(text, n=5, **kwargs):
     return tokenizer.batch_decode(out, skip_special_tokens=True)
 
 def diversity(candidates):
-    """候補どうしの似ていなさ: 1 − (候補の組の文字 n-gram 一致度の平均)。大きいほど多様"""
+    """候補どうしの似ていなさ: 1 −（候補の組の文字 n-gram 一致度の平均）。大きいほど多様"""
     pairs = list(itertools.combinations(candidates, 2))
     return 1 - sum(sacrebleu.sentence_chrf(a, [b]).score for a, b in pairs) / len(pairs) / 100
 
@@ -1026,7 +1030,7 @@ for name_, kwargs in methods.items():
 ```
 
 ```python
-# 訳の先頭を指定して、違う出だしの訳を作る (デコーダの入力を途中まで与える)
+# 訳の先頭を指定して、違う出だしの訳を作る（デコーダの入力を途中まで与える）
 @torch.no_grad()
 def translate_with_prefix(text, prefix):
     enc = tokenizer(text, return_tensors="pt")
@@ -1040,7 +1044,7 @@ for prefix in ["申し訳", "すみません", "明日", "病院", "医者"]:
 ```
 
 ```python
-# 多様性と質の両方を測る: 多様にするほど、訳の質 (参照訳との一致) は下がりやすい
+# 多様性と質の両方を測る: 多様にするほど、訳の質（参照訳との一致）は下がりやすい
 from datasets import load_dataset
 
 ds = load_dataset("Helsinki-NLP/opus-100", "en-ja", split="test")
@@ -1066,7 +1070,7 @@ for name_, kwargs in methods.items():
 古文を現代語に訳したい。LLM に訳させ、訳の例を示したり、誤訳しやすい語の語釈を与えたりすると訳が良くなるかも試す。
 
 ```python
-!pip install -q sacrebleu
+!pip install -q sacrebleu sentencepiece
 ```
 
 ```python
@@ -1344,7 +1348,7 @@ def clean(text):
 
 @torch.no_grad()
 def chat(prompts, example=None, batch_size=16, max_new_tokens=160):
-    """example=(入力, 出力) を 1 往復の会話として前に置く (1-shot)"""
+    """example=（入力, 出力）を 1 往復の会話として前に置く (1-shot)"""
     shot = [{"role": "user", "content": example[0]}, {"role": "assistant", "content": example[1]}] if example else []
     out = []
     for i in range(0, len(prompts), batch_size):

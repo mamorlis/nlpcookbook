@@ -164,7 +164,7 @@ pd.DataFrame(top)
 ```
 
 ```python
-# 1 つの文書について、どの語がどれだけ寄与したか (tf-idf 値 × 係数)
+# 1 つの文書について、どの語がどれだけ寄与したか（tf-idf 値 × 係数）
 i = 0
 row = X[i].toarray().ravel()
 c = list(clf.classes_).index(df["label"][i])
@@ -209,7 +209,7 @@ for word, weight in exp.as_list():
 ```python
 from IPython.display import HTML
 
-HTML(exp.as_html(text=False))   # 棒グラフで表示 (text=True にすると原文の色付き表示も付く)
+HTML(exp.as_html(text=False))   # 棒グラフで表示（text=True にすると原文の色付き表示も付く）
 ```
 
 - LIME は、単語をランダムに消した文を多数作って予測の変化を調べ、局所的な線形モデルで近似する。分類器が何であっても（BERT でも）使える。
@@ -440,7 +440,7 @@ print(len(train_ids), len(test_ids), "カテゴリ数:", len(reuters.categories(
 print(reuters.categories(train_ids[1]), reuters.raw(train_ids[1])[:80].replace("\n", " "))
 
 mlb = MultiLabelBinarizer()
-Y_train = mlb.fit_transform([reuters.categories(i) for i in train_ids])   # 0/1 の行列 (文書数 × ラベル数)
+Y_train = mlb.fit_transform([reuters.categories(i) for i in train_ids])   # 0/1 の行列（文書数 × ラベル数）
 Y_test = mlb.transform([reuters.categories(i) for i in test_ids])
 vec = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=2)
 X_train, X_test = vec.fit_transform(reuters.raw(i) for i in train_ids), vec.transform(reuters.raw(i) for i in test_ids)
@@ -509,7 +509,7 @@ import pandas as pd
 from datasets import load_dataset
 from fugashi import Tagger
 
-# 青空文庫を整形したデータセット (GLOBIS 大学、CC BY 4.0。収録作品はパブリックドメイン)。約 240MB、初回はダウンロードに 1〜2 分
+# 青空文庫を整形したデータセット（GLOBIS 大学、CC BY 4.0。収録作品はパブリックドメイン）。約 240MB、初回はダウンロードに 1〜2 分
 ds = load_dataset("globis-university/aozorabunko-clean", split="train")
 
 AUTHORS = ["夏目漱石", "森鴎外", "芥川竜之介", "太宰治", "宮沢賢治", "坂口安吾"]
@@ -517,18 +517,18 @@ MAX_WORKS, MAX_FRAGS, FRAG_CHARS = 24, 4, 2000
 random.seed(0)
 
 def series(title):
-    """版違い (「（初稿）」) や続き物 (「彼　第二」) を同じ作品として扱うための名前"""
+    """版違い（「（初稿）」）や続き物（「彼　第二」）を同じ作品として扱うための名前"""
     return re.sub(r"[（(].*?[）)]|[\s　]*第[一二三四五六七八九十]+$", "", title).strip()
 
 works = {a: {} for a in AUTHORS}
 for ex in ds:
     m = ex["meta"]
     name = m["姓"] + m["名"]
-    # 表記をそろえるため新字新仮名、ジャンルをそろえるため小説・物語 (NDC 913。児童書の K913 も含む) に限る。
-    # 随筆や序文を兼ねるもの (「NDC 913 914」など) と短すぎる作品は除く
+    # 表記をそろえるため新字新仮名、ジャンルをそろえるため小説・物語（NDC 913。児童書の K913 も含む）に限る。
+    # 随筆や序文を兼ねるもの（「NDC 913 914」など）と短すぎる作品は除く
     if (name in works and m["役割フラグ"] == "著者" and m["文字遣い種別"] == "新字新仮名"
             and m["分類番号"] in ("NDC 913", "NDC K913") and len(ex["text"]) >= 2 * FRAG_CHARS):
-        # 連作 (「明治開化　安吾捕物」の各回など) は作品名が同じで作品 ID が別。登場人物が共通なので 1 本だけ残す
+        # 連作（「明治開化　安吾捕物」の各回など）は作品名が同じで作品 ID が別。登場人物が共通なので 1 本だけ残す
         works[name].setdefault(series(m["作品名"]), ex["text"])
 
 def fragments(text):
@@ -544,14 +544,14 @@ def fragments(text):
 rows = []
 for author, ws in works.items():
     for title, text in random.sample(list(ws.items()), min(MAX_WORKS, len(ws))):
-        # 作品名は作家をまたいで重なる (「手紙」「母」など) ので、作家名と組にしてグループの ID にする
+        # 作品名は作家をまたいで重なる（「手紙」「母」など）ので、作家名と組にしてグループの ID にする
         rows += [{"author": author, "work_id": f"{author}/{title}", "text": f} for f in fragments(text)]
 df = pd.DataFrame(rows)
 print(df.groupby("author").agg(作品数=("work_id", "nunique"), 断片数=("text", "size")))
 ```
 
 ```python
-# 形態素解析して、文体の特徴量を作るための列を用意する (Colab の CPU で 10〜20 秒)
+# 形態素解析して、文体の特徴量を作るための列を用意する（Colab の CPU で 10〜20 秒）
 tagger = Tagger()
 FUNC = {"助詞", "助動詞"}          # 機能語として扱う品詞
 KEEP = FUNC | {"補助記号"}          # 内容語を伏せるときに残す品詞
@@ -562,7 +562,7 @@ def analyze(text):
     n_chars = len(re.sub(r"\s", "", text))
     talk = sum(len(t) for t in re.findall(r"「[^」]*」", text))
     return {
-        # 1. 文体の基本統計 (文の長さ、読点の多さ、字種の割合、会話文の割合)
+        # 1. 文体の基本統計（文の長さ、読点の多さ、字種の割合、会話文の割合）
         "文の長さ (平均)": np.mean([len(s) for s in sents]),
         "文の長さ (標準偏差)": np.std([len(s) for s in sents]),
         "1 文あたりの読点": text.count("、") / len(sents),
@@ -570,17 +570,17 @@ def analyze(text):
         "ひらがなの割合": len(re.findall(r"[ぁ-ん]", text)) / n_chars,
         "カタカナの割合": len(re.findall(r"[ァ-ヶー]", text)) / n_chars,
         "会話文の割合": talk / n_chars,
-        # 2. 読点の直前の品詞 (どこで読点を打つか)
+        # 2. 読点の直前の品詞（どこで読点を打つか）
         "comma_pos": " ".join(f"{p1}-{p2}" for (s, p1, p2), nxt in zip(toks, toks[1:]) if nxt[0] == "、"),
         "comma_char": " ".join(text[i - 1] for i in range(1, len(text)) if text[i] == "、"),   # 読点の直前の文字
         # 3. 助詞・助動詞の並び
         "func": " ".join(s for s, p1, _ in toks if p1 in FUNC),
         # 4. 品詞の並び
         "pos": " ".join(p1 for _, p1, _ in toks),
-        # 5. 内容語を品詞名に置き換えた文 (助詞・助動詞・記号だけが残る)
+        # 5. 内容語を品詞名に置き換えた文（助詞・助動詞・記号だけが残る）
         "masked": " ".join(s if p1 in KEEP else f"[{p1}]" for s, p1, _ in toks),
         "masked_np": " ".join(s if p1 in FUNC else f"[{p1}]" for s, p1, _ in toks if p1 != "補助記号"),  # 記号も除く
-        # 6. 内容語だけ (話題の手がかり。比較用)
+        # 6. 内容語だけ（話題の手がかり。比較用）
         "content": " ".join(s for s, p1, p2 in toks if p1 in ("名詞", "動詞", "形容詞") and p2 != "非自立可能"),
     }
 
@@ -600,7 +600,7 @@ from sklearn.preprocessing import StandardScaler
 def words(ngram=(1, 1)):   # 空白区切りのトークン列を n-gram の TF-IDF にする
     return TfidfVectorizer(token_pattern=r"\S+", lowercase=False, ngram_range=ngram, min_df=2, sublinear_tf=True)
 
-SETS = {   # 名前: (使う列, 特徴量の作り方)
+SETS = {   # 名前:（使う列, 特徴量の作り方）
     "文体の基本統計":            (STATS, StandardScaler()),
     "読点の直前の文字":          ("comma_char", words()),
     "読点の直前の品詞":          ("comma_pos", words()),
@@ -656,7 +656,7 @@ for a, b in [("内容語 (比較用)", M), ("文字 (1〜3-gram、全部入り)"
 # Burrows の Delta: 頻出語の相対頻度を z 得点にし、各作家の平均との差の絶対値の平均が最も小さい作家を答える
 from sklearn.feature_extraction.text import CountVectorizer
 
-n_tok = data["masked"].str.split().str.len().values[:, None]   # 断片の全トークン数 (相対頻度の分母)
+n_tok = data["masked"].str.split().str.len().values[:, None]   # 断片の全トークン数（相対頻度の分母）
 
 def delta_predict(col, n_mfw):
     pred = np.empty(len(y), dtype=object)
@@ -679,10 +679,10 @@ for col, label in [("func", "助詞・助動詞"), ("masked", "内容語を伏�
 ```
 
 ```python
-# 間違え方を見る (内容語を伏せた文の分類器)
+# 間違え方を見る（内容語を伏せた文の分類器）
 print(pd.crosstab(pd.Series(y, name="正解"), pd.Series(preds["内容語を伏せた文 (1〜3-gram)"], name="予測")))
 
-# 作家ごとに特に多い・少ない助詞・助動詞 (相対頻度の z 得点の平均)
+# 作家ごとに特に多い・少ない助詞・助動詞（相対頻度の z 得点の平均）
 cnt = CountVectorizer(token_pattern=r"\S+", lowercase=False, max_features=40).fit(data["func"])
 X = cnt.transform(data["func"]).toarray() / n_tok
 Z = pd.DataFrame((X - X.mean(0)) / X.std(0), columns=cnt.get_feature_names_out()).groupby(y).mean()
@@ -690,7 +690,7 @@ for a in AUTHORS:
     z = Z.loc[a].sort_values()
     print(f"{a}: 多い {list(z.index[::-1][:5])}  少ない {list(z.index[:3])}")
 
-# 比較用: 内容語の分類器は何を手がかりにしているか (手がかりを見るために全データで学習し、係数の大きい語を出す)
+# 比較用: 内容語の分類器は何を手がかりにしているか（手がかりを見るために全データで学習し、係数の大きい語を出す）
 clf = make_pipeline(words(), LogisticRegression(C=10, max_iter=5000)).fit(data["content"], y)
 vocab = clf[0].get_feature_names_out()
 for a, coef in zip(clf[1].classes_, clf[1].coef_):
@@ -760,7 +760,7 @@ print(emb.shape)
 
 ```python
 pool_idx, test_idx = train_test_split(df.index, test_size=600, stratify=df["label"], random_state=0)
-tfidf = TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True).fit(df["title"])
+tfidf = TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True).fit(df["title"].iloc[pool_idx])
 X_tfidf = tfidf.transform(df["title"])
 
 for n_per_class in [4, 16, 64]:
@@ -797,7 +797,7 @@ for text in texts:
 ```
 
 ```python
-# 複数ラベルが同時に成り立つ場合 (各ラベルを独立に判定)
+# 複数ラベルが同時に成り立つ場合（各ラベルを独立に判定）
 r = clf("新型スマートフォンの販売が好調で、アップルの株価が上昇した。", labels,
         hypothesis_template="この文は{}に関するものです。", multi_label=True)
 print([(l, round(s, 2)) for l, s in zip(r["labels"], r["scores"])])
@@ -1366,7 +1366,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.model_selection import train_test_split
 
 def load_livedoor():
-    """livedoor ニュースコーパス (株式会社ロンウイット配布、記事は CC BY-ND 2.1 JP) を DataFrame にする"""
+    """livedoor ニュースコーパス（株式会社ロンウイット配布、記事は CC BY-ND 2.1 JP）を DataFrame にする"""
     url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
     with urllib.request.urlopen(url) as r:
         tar = tarfile.open(fileobj=io.BytesIO(r.read()), mode="r:gz")
@@ -1397,7 +1397,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.multiclass import OneVsRestClassifier
 
 def make_clf():
-    # 何百回も学習し直すので、速い liblinear (クラスごとの 2 値分類 = one-vs-rest) を使う
+    # 何百回も学習し直すので、速い liblinear（クラスごとの 2 値分類 = one-vs-rest）を使う
     return OneVsRestClassifier(LogisticRegression(C=10, solver="liblinear"))
 
 def uncertainty(proba, strategy):
@@ -1432,7 +1432,7 @@ strategies = ["random", "least_confident", "margin", "entropy"]
 seeds = range(10)
 sizes = np.arange(20, 421, 40)   # 20, 60, ..., 420 件
 at = {n: i for i, n in enumerate(sizes)}
-# 2 特徴量 × 4 方法 × 10 種で、分類器を 880 回学習し直す。2 コアで 1〜4 分 (Colab でも数分以内)
+# 2 特徴量 × 4 方法 × 10 種で、分類器を 880 回学習し直す。2 コアで 1〜4 分（Colab でも数分以内）
 res = {(f, s): np.array([simulate(X, s, seed)[0] for seed in seeds])
        for f, X in [("emb", X_emb), ("tfidf", X_tfidf)] for s in strategies}
 
@@ -1455,7 +1455,7 @@ for ax, f in zip(axes, ["emb", "tfidf"]):
     ax.set_title(f); ax.set_xlabel("labeled examples"); ax.grid(alpha=0.3)
 axes[0].set_ylabel("test accuracy"); axes[0].legend(); plt.show()
 
-# 同じ種 (= 同じ最初の 20 件) どうしで、ランダムとの差を取る
+# 同じ種（= 同じ最初の 20 件）どうしで、ランダムとの差を取る
 for f in ["emb", "tfidf"]:
     for s in strategies[1:]:
         d = res[f, s] - res[f, "random"]
@@ -1469,7 +1469,7 @@ from sklearn.neighbors import NearestNeighbors
 # どんな文書が選ばれたか: 種 0 で 420 件まで選んだ集合を比べる
 nn = NearestNeighbors(n_neighbors=11, metric="cosine").fit(X_emb[pool_idx])
 def typicality(idx):
-    """近い 10 件との平均コサイン類似度。低いほど周りに似た文書がない (外れ値寄り)"""
+    """近い 10 件との平均コサイン類似度。低いほど周りに似た文書がない（外れ値寄り）"""
     dist, _ = nn.kneighbors(X_emb[idx])
     return 1 - dist[:, 1:].mean(axis=1)
 
@@ -1530,9 +1530,9 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-# livedoor ニュースコーパス (株式会社ロンウイット配布、CC BY-ND 2.1 JP: 改変禁止)。記事は読み込んで使うだけで、改変したものを配布しない
+# livedoor ニュースコーパス（株式会社ロンウイット配布、CC BY-ND 2.1 JP: 改変禁止）。記事は読み込んで使うだけで、改変したものを配布しない
 CATS = ["sports-watch", "movie-enter", "smax", "dokujo-tsushin"]
-ABSTAIN, SPORTS, MOVIE, SMAX, DOKUJO = -1, 0, 1, 2, 3   # -1 は「判断しない (棄権)」
+ABSTAIN, SPORTS, MOVIE, SMAX, DOKUJO = -1, 0, 1, 2, 3   # -1 は「判断しない（棄権）」
 
 url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
 with urllib.request.urlopen(url) as r:
@@ -1564,14 +1564,14 @@ def keyword_lf(name, pattern, label):
 
 lfs = [
     keyword_lf("sports_kw", r"試合|選手|五輪|サッカー|野球|ゴール|優勝", SPORTS),
-    keyword_lf("coach", r"監督", SPORTS),                    # わざと入れた質の悪い関数 (映画の「監督」にも当たる)
+    keyword_lf("coach", r"監督", SPORTS),                    # わざと入れた質の悪い関数（映画の「監督」にも当たる）
     keyword_lf("movie_kw", r"映画|上映|公開|主演|劇場", MOVIE),
     keyword_lf("smax_kw", r"Android|スマホ|スマートフォン|ドコモ|NTT|au|ソフトバンク|アプリ", SMAX),   # au は "beautiful" などの英単語の一部にも当たる
-    keyword_lf("dokujo_kw", r"独女|結婚|彼氏|婚活|アラサー|女性", DOKUJO),   # 「独女」は配信元のサイト名 (独女通信) なので、ほぼ答えの漏れ
+    keyword_lf("dokujo_kw", r"独女|結婚|彼氏|婚活|アラサー|女性", DOKUJO),   # 「独女」は配信元のサイト名（独女通信）なので、ほぼ答えの漏れ
     keyword_lf("title_bracket", r"^[^\n]*『", MOVIE),        # タイトルに『』があれば作品名とみなす
 ]
 
-# 既存のモデルもラベル付け関数にできる: タイトルとラベルの説明文の埋め込みの類似度 (ゼロショット)。1 位と 2 位の差が小さいときは棄権
+# 既存のモデルもラベル付け関数にできる: タイトルとラベルの説明文の埋め込みの類似度（ゼロショット）。1 位と 2 位の差が小さいときは棄権
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")   # MIT ライセンス
 desc = ["野球やサッカーなどスポーツの試合や選手に関する話題", "映画の公開、俳優、監督など映画に関する話題",
         "スマートフォンや携帯電話、モバイル通信に関する話題", "独身女性の恋愛、結婚、仕事、生活に関する話題"]
@@ -1600,7 +1600,7 @@ from snorkel.labeling.model import LabelModel, MajorityLabelVoter
 
 # 方法 1: 多数決。同票なら棄権
 mv = MajorityLabelVoter(cardinality=4)
-# 方法 2: ラベルモデル。関数どうしの一致・不一致のパターンだけから各関数の正解率を推定し、重み付きでまとめる (正解ラベルは使わない)
+# 方法 2: ラベルモデル。関数どうしの一致・不一致のパターンだけから各関数の正解率を推定し、重み付きでまとめる（正解ラベルは使わない）
 label_model = LabelModel(cardinality=4, verbose=False)
 label_model.fit(L_train, n_epochs=500, lr=0.01, seed=0, progress_bar=False)
 print(pd.DataFrame({"推定した正解率": label_model.get_weights(), "実際の正解率": summary["Emp. Acc."]}).round(3))
@@ -1625,10 +1625,10 @@ X_train, X_test = vec.transform(train["text"]), vec.transform(test["text"])
 y_test = test["y"].values
 
 def test_pred(mask, labels):   # このセルは Colab の CPU で 1〜2 分
-    # 簡単のため、確率的なラベルではなく最も確からしいラベル (棄権しなかった文書だけ) で学習する
+    # 簡単のため、確率的なラベルではなく最も確からしいラベル（棄権しなかった文書だけ）で学習する
     return LogisticRegression(C=10, max_iter=1000).fit(X_train[mask], labels[mask]).predict(X_test)
 
-pred_test_lm = label_model.predict(L_test, tie_break_policy="random")   # 参考: ラベル付け関数だけでテストを分類 (全関数が棄権した文書は当て推量)
+pred_test_lm = label_model.predict(L_test, tie_break_policy="random")   # 参考: ラベル付け関数だけでテストを分類（全関数が棄権した文書は当て推量）
 hit = (L_test != ABSTAIN).any(axis=1)
 print(f"ラベル付け関数 + ラベルモデルでそのまま分類: {(pred_test_lm == y_test).mean():.3f}"
       f"  (どれかの関数が当たった {hit.sum()} 件: {(pred_test_lm[hit] == y_test[hit]).mean():.3f} / 全関数が棄権した {(~hit).sum()} 件: {(pred_test_lm[~hit] == y_test[~hit]).mean():.3f})")
@@ -1745,8 +1745,8 @@ for kind, y in noisy.items():
     thr = np.array([p[y == j, j].mean() for j in range(len(names))])
     over = p >= thr
     cj_offdiag = np.flatnonzero(over.any(axis=1) & (np.where(over, p, -1).argmax(axis=1) != y))
-    # (3) cleanlab の既定 (prune by noise rate): confident joint から (付いたラベル, 本当のラベル) の組ごとの誤りの件数を推定し、
-    #     組ごとに margin（p(本当のラベル) - p(付いたラベル)）の大きい順にその件数を選ぶ。結果は自信度の低い順に並べる
+    # (3) cleanlab の既定 (prune by noise rate): confident joint から（付いたラベル, 本当のラベル）の組ごとの誤りの件数を推定し、
+    #     組ごとに margin（p（本当のラベル）- p（付いたラベル））の大きい順にその件数を選ぶ。結果は自信度の低い順に並べる
     issues[kind] = find_label_issues(y, p, filter_by="prune_by_noise_rate", return_indices_ranked_by="self_confidence")
     for method, idx in [("予測 ≠ 付いたラベル (C_confusion)", c_confusion), ("confident joint の非対角 (自作)", cj_offdiag),
                         ("prune by noise rate (cleanlab)", issues[kind])]:
@@ -2044,7 +2044,7 @@ for a, pred in zip(articles, clf(articles)):
 ファインチューニングした大きな BERT は精度が高いが、CPU で大量の文書をさばくには重い。小さなモデル（生徒）を学習するときに、大きな BERT（教師）が出す各クラスの確率（ソフトラベル）も手本にして（知識蒸留）、生徒の精度を上げたい。livedoor ニュースコーパスの記事の見出しだけから 9 カテゴリを当てる課題で、生徒を普通に学習した場合と比べ、パラメータ数と推論の速さ、温度と混合の重みの影響も調べる。
 
 ```python
-!pip install -q fugashi unidic-lite   # 教師（東北大 BERT）のトークナイザーが MeCab を使う
+!pip install -q fugashi unidic-lite datasets   # 教師（東北大 BERT）のトークナイザーが MeCab を使う
 ```
 
 ```python
@@ -2096,7 +2096,7 @@ def encode(name):
     return tok, enc
 
 class DistillTrainer(Trainer):
-    """損失 = alpha × (温度 T の KL ダイバージェンス × T²) + (1 − alpha) × 正解ラベルとの交差エントロピー"""
+    """損失 = alpha ×（温度 T の KL ダイバージェンス × T²）+ (1 − alpha) × 正解ラベルとの交差エントロピー"""
     def __init__(self, *args, T=2.0, alpha=0.5, **kwargs):
         super().__init__(*args, **kwargs)
         self.T, self.alpha = T, alpha
@@ -2256,6 +2256,10 @@ for title in ["新型スマートフォン、有機 EL と高性能カメラを�
 ## 英語のデータだけで学習して日本語を分類する（ゼロショットの言語間転移） {crosslingual_transfer gpu}
 
 日本語のラベル付きデータがないが、同じタスクの英語のデータならたくさんある。多言語モデルを英語のデータだけで微調整して、日本語の分類にそのまま使いたい。自然言語推論（NLI、含意・中立・矛盾の 3 クラス）を例に、英語のデータを機械翻訳して学習した場合 (translate-train)、日本語のデータで学習した場合、日本語のデータを少しだけ足した場合 (few-shot) と比べる。
+
+```python
+!pip install -q datasets
+```
 
 ```python
 import csv, io, urllib.request, zipfile
@@ -2641,14 +2645,14 @@ explain("このラーメン、マジで神ってる。")
 import numpy as np
 import pandas as pd
 
-# WRIME Ver.1 (梶原ら, NAACL 2021, https://github.com/ids-cv/wrime): SNS の投稿 43,200 件に、Plutchik の 8 感情の強度
-# (0:無 1:弱 2:中 3:強) を書き手本人 1 人と読み手 3 人が付けたもの。CC BY-NC-ND 4.0 (非商用・改変禁止)
+# WRIME Ver.1（梶原ら, NAACL 2021, https://github.com/ids-cv/wrime）: SNS の投稿 43,200 件に、Plutchik の 8 感情の強度
+# （0:無 1:弱 2:中 3:強）を書き手本人 1 人と読み手 3 人が付けたもの。CC BY-NC-ND 4.0（非商用・改変禁止）
 url = "https://raw.githubusercontent.com/ids-cv/wrime/master/wrime-ver1.tsv"
 df = pd.read_csv(url, sep="\t")
 EMO = ["Joy", "Sadness", "Anticipation", "Surprise", "Anger", "Fear", "Disgust", "Trust"]
 JA = ["喜び", "悲しみ", "期待", "驚き", "怒り", "恐れ", "嫌悪", "信頼"]
-W = [f"Writer_{e}" for e in EMO]   # 書き手 (主観)
-# 読み手 (客観) は 3 人の強度の平均 (実数)。TSV の「Avg. Readers_*」列は平均を四捨五入した整数なので使わない
+W = [f"Writer_{e}" for e in EMO]   # 書き手（主観）
+# 読み手（客観）は 3 人の強度の平均（実数）。TSV の「Avg. Readers_*」列は平均を四捨五入した整数なので使わない
 for e in EMO:
     df[f"Readers_{e}"] = df[[f"Reader{i}_{e}" for i in (1, 2, 3)]].mean(axis=1)
 R = [f"Readers_{e}" for e in EMO]
@@ -2657,7 +2661,7 @@ print(len(df), "件", df["Train/Dev/Test"].value_counts().to_dict())
 print("書き手の人数:", df.groupby("Train/Dev/Test")["UserID"].nunique().to_dict(),
       " 学習とテストで書き手が重ならない:", set(train["UserID"]).isdisjoint(test["UserID"]))
 
-def mean_over_readers(f):   # 読み手 3 人 (または 3 組) について平均する
+def mean_over_readers(f):   # 読み手 3 人（または 3 組）について平均する
     return lambda e: np.mean([f(e, i) for i in (1, 2, 3)])
 
 pd.DataFrame({
@@ -2670,7 +2674,7 @@ pd.DataFrame({
 
 ```python
 # 書き手は強い感情 (3) を付けたのに、読み手 3 人が全員 0 を付けた投稿
-# 本文の出典: WRIME Ver.1 (梶原ら, NAACL 2021, https://github.com/ids-cv/wrime)、
+# 本文の出典: WRIME Ver.1（梶原ら, NAACL 2021, https://github.com/ids-cv/wrime）、
 # CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/)。先頭 60 字の抜粋
 for e, ja in [("Anger", "怒り"), ("Trust", "信頼")]:
     strong = df[df[f"Writer_{e}"] == 3]
@@ -2695,14 +2699,14 @@ print(X_train.shape, X_test.shape)
 from sklearn.linear_model import RidgeCV
 from sklearn.metrics import roc_auc_score
 
-# 8 感情の強度をまとめて回帰する (出力 8 次元のリッジ回帰。正則化の強さは学習データ内の一個抜き交差検証で選ぶ)
+# 8 感情の強度をまとめて回帰する（出力 8 次元のリッジ回帰。正則化の強さは学習データ内の一個抜き交差検証で選ぶ）
 alphas = [0.1, 0.3, 1, 3, 10]
 ridge_w = RidgeCV(alphas=alphas).fit(X_train, sub[W])   # 書き手の強度を予測
 ridge_r = RidgeCV(alphas=alphas).fit(X_train, sub[R])   # 読み手 3 人の平均強度を予測
 pred_emb = {"書き手": ridge_w.predict(X_test), "読み手": ridge_r.predict(X_test)}
 
 def evaluate(pred):
-    """感情ごとに、強度との相関 r と、「強度 ≥1 (その感情あり)」を当てる ROC-AUC を求める"""
+    """感情ごとに、強度との相関 r と、「強度 ≥1（その感情あり）」を当てる ROC-AUC を求める"""
     rows = []
     for who, cols in [("書き手", W), ("読み手", R)]:
         for i, ja in enumerate(JA):
@@ -2735,7 +2739,7 @@ def bert_predict(texts, bs=64):
             out[idx] = bert(**batch).logits.numpy()
     return out
 
-# Colab の CPU で、テスト 2,000 件の予測に約 3〜5 分 (モデルのダウンロード約 450MB は別)
+# Colab の CPU で、テスト 2,000 件の予測に約 3〜5 分（モデルのダウンロード約 450MB は別）
 logits = bert_predict(test["Sentence"].tolist())
 pred_bert = {"書き手": logits[:, :8], "読み手": logits[:, 8:]}
 res_bert = evaluate(pred_bert)
@@ -2744,7 +2748,7 @@ pd.concat({"埋め込み + リッジ": res_emb["相関 r"], "BERT (WRIME で学�
 
 ```python
 # 8 感情の平均の相関と、その 95% 信頼区間。テストは 10 人の投稿なので、投稿ではなく書き手を単位に
-# リサンプリングする (同じ人の投稿どうしは似ているので、投稿単位だと区間が狭く出すぎる)
+# リサンプリングする（同じ人の投稿どうしは似ているので、投稿単位だと区間が狭く出すぎる）
 rng = np.random.default_rng(0)
 users = test["UserID"].to_numpy()
 rows_of = {u: np.flatnonzero(users == u) for u in np.unique(users)}
@@ -2784,7 +2788,7 @@ for who, sl in [("書き手", slice(0, 8)), ("読み手", slice(8, 16))]:
 「売上は伸びたが利益は減った」のような文で、文全体ではなく観点（アスペクト）ごとに、売上=ポジ、利益=ネガと判定したい。有価証券報告書の ABSA データセット chABSA を使う。
 
 ```python
-!pip install -q fugashi unidic-lite
+!pip install -q fugashi unidic-lite datasets
 ```
 
 ```python
@@ -2942,11 +2946,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
-# 方法 1: 禁止語のリスト (最も単純なベースライン)
+# 方法 1: 禁止語のリスト（最も単純なベースライン）
 NG_WORDS = ["死ね", "殺", "バカ", "馬鹿", "クソ", "糞", "カス", "ゴミ", "キモ", "うざ", "消えろ", "アホ", "ブス", "デブ", "ガイジ"]
 keyword = df["text"].apply(lambda t: float(any(w in t for w in NG_WORDS)))
 
-# 方法 2: 文埋め込み + ロジスティック回帰 (5 分割交差検証)
+# 方法 2: 文埋め込み + ロジスティック回帰（5 分割交差検証）
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 X = embedder.encode(["query: " + t for t in df["text"]], normalize_embeddings=True, batch_size=64)
 cv = StratifiedKFold(5, shuffle=True, random_state=0)

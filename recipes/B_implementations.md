@@ -21,7 +21,7 @@ def aozora(url):
     text = re.split(r"-{50,}", text)[2].split("底本：")[0]
     return re.sub(r"《.+?》|［＃.+?］|｜", "", text).replace("\r\n", "\n").strip()
 
-# MeCab の分割結果を正解とみなす (本来は人手で分割したコーパスを使う)
+# MeCab の分割結果を正解とみなす（本来は人手で分割したコーパスを使う）
 tagger = Tagger()
 text = aozora("https://www.aozora.gr.jp/cards/000148/files/752_ruby_2438.zip")
 sents = [[w.surface for w in tagger(s)] for s in re.split(r"(?<=。)|\n", text) if s and s.strip()]
@@ -80,8 +80,8 @@ def word_f1(gold_sents, pred_sents):
         spans = lambda ws: {(sum(map(len, ws[:i])), sum(map(len, ws[:i + 1]))) for i in range(len(ws))}
         g, p = spans(gold), spans(pred)
         tp += len(g & p); n_gold += len(g); n_pred += len(p)
-    prec, rec = tp / n_pred, tp / n_gold
-    return 2 * prec * rec / (prec + rec)
+    prec, rec = tp / max(n_pred, 1), tp / max(n_gold, 1)
+    return 2 * prec * rec / max(prec + rec, 1e-12)
 
 pred = [segment("".join(ws)) for ws in test]
 print("単語 F1:", round(word_f1(test, pred), 4))
@@ -192,7 +192,7 @@ print("総当たり:", [labels[i] for i in brute], round(float(total(brute)), 3)
 ```
 
 - 「が」は単独で見ると名詞（蛾）の確率が高いので、貪欲法は「猫/名詞 が/名詞」と誤る。ビタビは「名詞 → 名詞」の遷移が起こりにくいことも考えて「が/助詞」を選び、スコアも高くなる。
-- 計算量は O(系列長 × ラベル数²)。総当たりの O(ラベル数^系列長) を動的計画法で避けている。
+- 計算量は O（系列長 × ラベル数²）。総当たりの O（ラベル数^系列長）を動的計画法で避けている。
 - 遷移スコアに「O → I- は −∞」のような制約を入れれば、ニューラルモデルの出力に対しても正しい BIO 系列だけを出力させられる。
 
 ## BPE を 30 行で自作して仕組みを理解する {bpe_scratch}
@@ -560,7 +560,7 @@ for label, kw in [("貪欲法", dict(do_sample=False)), ("貪欲法 + no_repeat_
 文埋め込み用に学習されていない素の BERT から、ラベルなしの文だけで文埋め込みモデルを作りたい。同じ文をドロップアウトの違う 2 回で埋め込んで正例にする対照学習（教師なし SimCSE）を、損失から自分で書く。
 
 ```python
-!pip install -q fugashi unidic-lite datasets
+!pip install -q fugashi unidic-lite datasets sentence-transformers
 ```
 
 ```python
@@ -1058,7 +1058,7 @@ print(f"GPU メモリの最大使用量: {torch.cuda.max_memory_allocated() / 1e
 
 ```python
 def oracle(words, heads):
-    """正解の木 (heads[i] = i 番目の語の主辞。0 が ROOT、語は 1 始まり) を作るための遷移の列を求める"""
+    """正解の木（heads[i] = i 番目の語の主辞。0 が ROOT、語は 1 始まり）を作るための遷移の列を求める"""
     n = len(words)
     n_children = [sum(1 for h in heads if h == i) for i in range(n + 1)]   # まだ付けていない子の数
     stack, buffer, steps, arcs = [0], list(range(1, n + 1)), [], []
@@ -1091,7 +1091,7 @@ print("作られた係り受け (主辞 → 従属語):", arcs)
 ```
 
 ```python
-# 交差する係り受け (非交差性の違反) があるかを調べる
+# 交差する係り受け（非交差性の違反）があるかを調べる
 def is_projective(heads):
     arcs = [(min(i, h), max(i, h)) for i, h in enumerate(heads, 1)]
     return not any(a < c < b < d for a, b in arcs for c, d in arcs)
@@ -1120,7 +1120,7 @@ except ValueError as e:
 import numpy as np
 
 words = ["ROOT", "John", "saw", "Mary"]
-# score[h, d] = 語 h が語 d の主辞である、というスコア (実際のパーザではニューラルネットが出力する)
+# score[h, d] = 語 h が語 d の主辞である、というスコア（実際のパーザではニューラルネットが出力する）
 score = np.array([
     [-np.inf,  9, 10,  9],    # ROOT → John / saw / Mary
     [-np.inf, -np.inf, 20,  3],    # John →
@@ -1137,7 +1137,7 @@ print("貪欲法:", greedy)   # John → saw → John の循環ができて、�
 import networkx as nx
 
 def mst(score):
-    """Chu-Liu/Edmonds のアルゴリズムで、ROOT (0 番) を根とする最大全域有向木を求める"""
+    """Chu-Liu/Edmonds のアルゴリズムで、ROOT（0 番）を根とする最大全域有向木を求める"""
     G = nx.DiGraph()
     n = len(score)
     for h in range(n):
@@ -1244,7 +1244,7 @@ lex = lexicon.fromstring(r"""
     and => var\.,var/.,var
 """)
 
-# 関数適用だけを使う: X/Y Y → X (前方適用 >)、Y X\Y → X (後方適用 <)
+# 関数適用だけを使う: X/Y Y → X（前方適用 >）、Y X\Y → X（後方適用 <）
 parser = chart.CCGChartParser(lex, chart.ApplicationRuleSet)
 chart.printCCGDerivation(next(parser.parse("I saw the man".split())))
 ```
@@ -1279,7 +1279,7 @@ chart.printCCGDerivation(parses[0])
 import nltk
 nltk.download("book_grammars", quiet=True)
 
-# 各規則に意味表現 (ラムダ式) が付いた素性文法。構文木を下から合成して、文全体の論理式を得る
+# 各規則に意味表現（ラムダ式）が付いた素性文法。構文木を下から合成して、文全体の論理式を得る
 parser = nltk.load_parser("grammars/book_grammars/simple-sem.fcfg", trace=0)
 for sent in ["Irene walks", "a dog barks", "Angus chases a dog", "every girl chases a dog", "Angus sees Irene"]:
     for tree in parser.parse(sent.split()):
@@ -1292,7 +1292,7 @@ print(nltk.data.load("grammars/book_grammars/simple-sem.fcfg", format="text")[43
 ```
 
 ```python
-# モデル (個体の集合と、述語の解釈) を定義して、式の真偽を評価する
+# モデル（個体の集合と、述語の解釈）を定義して、式の真偽を評価する
 val = nltk.Valuation.fromstring("""
     angus => a
     irene => i
@@ -1313,13 +1313,13 @@ for sent in ["Irene walks", "every girl chases a dog", "every girl walks", "a do
 ```
 
 ```python
-# 量化子のスコープの曖昧性: 「どの少女も (それぞれ別の) 犬を追う」と「ある 1 匹の犬を全員が追う」
+# 量化子のスコープの曖昧性: 「どの少女も（それぞれ別の）犬を追う」と「ある 1 匹の犬を全員が追う」
 read = nltk.sem.Expression.fromstring
 wide_every = read("all x.(girl(x) -> exists y.(dog(y) & chase(x,y)))")
 wide_some = read("exists y.(dog(y) & all x.(girl(x) -> chase(x,y)))")
 print("∀ が広いスコープ:", model.evaluate(str(wide_every), g), " ∃ が広いスコープ:", model.evaluate(str(wide_some), g))
 
-# 定理証明器で含意関係を確かめる (モデルによらず、論理的に必ず成り立つか)
+# 定理証明器で含意関係を確かめる（モデルによらず、論理的に必ず成り立つか）
 prover = nltk.ResolutionProver()
 print("∃∀ ならば ∀∃:", prover.prove(wide_every, [wide_some]))
 print("∀∃ ならば ∃∀:", prover.prove(wide_some, [wide_every]))
@@ -1372,7 +1372,7 @@ from sklearn.metrics import precision_recall_fscore_support
 p, r, f, _ = precision_recall_fscore_support(gold, pred, average="macro", zero_division=0)
 print("scikit-learn の macro:", round(p, 3), round(r, 3), round(f, 3))
 
-# 抽出タスク (固有表現抽出など、正解と予測が「集合」の場合) の F1
+# 抽出タスク（固有表現抽出など、正解と予測が「集合」の場合）の F1
 gold_set, pred_set = {("山田", "PER"), ("京都", "LOC"), ("ソニー", "ORG")}, {("山田", "PER"), ("京都", "ORG"), ("東京", "LOC")}
 n = len(gold_set & pred_set)
 print("抽出の P/R/F1:", [round(x, 3) for x in prf(n, len(pred_set) - n, len(gold_set) - n)])
@@ -1507,7 +1507,7 @@ for k1, b in [(1.5, 0.75), (0.0, 0.75), (10.0, 0.75), (1.5, 0.0), (1.5, 1.0)]:
 ```
 
 ```python
-# ライブラリの実装と順位が一致することを確かめる (IDF の式に細かい違いがあるので値は少し違う)
+# ライブラリの実装と順位が一致することを確かめる（IDF の式に細かい違いがあるので値は少し違う）
 from rank_bm25 import BM25Okapi
 
 lib = BM25Okapi(tokenized, k1=1.5, b=0.75).get_scores(tok("猫 ペット"))
@@ -1605,7 +1605,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
-# 人手のスコアを予測する回帰モデル (RBF カーネルのサポートベクター回帰)。線形の回帰とも比べる
+# 人手のスコアを予測する回帰モデル（RBF カーネルのサポートベクター回帰）。線形の回帰とも比べる
 regressor = make_pipeline(StandardScaler(), SVR(C=10, epsilon=1.0)).fit(X_train, train["score"])
 learned = regressor.predict(X_test)
 linear = make_pipeline(StandardScaler(), Ridge(alpha=100.0)).fit(X_train, train["score"]).predict(X_test)
@@ -1653,7 +1653,7 @@ TOTAL = sum(WORDS.values())
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 
 def edits1(word):
-    """編集距離 1 の文字列をすべて作る (削除・隣接文字の入れ替え・置換・挿入)"""
+    """編集距離 1 の文字列をすべて作る（削除・隣接文字の入れ替え・置換・挿入）"""
     splits = [(word[:i], word[i:]) for i in range(len(word) + 1)]
     deletes = [a + b[1:] for a, b in splits if b]
     transposes = [a + b[1] + b[0] + b[2:] for a, b in splits if len(b) > 1]
@@ -1689,7 +1689,7 @@ print("誤りの例 (入力, 出力, 正解):", errors)
 ```
 
 ```python
-# 高速なライブラリ: SymSpell (削除だけで候補を引く索引を作っておくので、非常に速い)
+# 高速なライブラリ: SymSpell（削除だけで候補を引く索引を作っておくので、非常に速い）
 import time
 from symspellpy import SymSpell, Verbosity
 
@@ -1707,7 +1707,7 @@ for name, f in [("自作", correct), ("SymSpell", correct_symspell)]:
 ```
 
 ```python
-# 文脈を使う: 候補のうち、マスク言語モデルが文脈に合うと判断したものを選ぶ (辞書にある語への打ち間違いにも対応できる)
+# 文脈を使う: 候補のうち、マスク言語モデルが文脈に合うと判断したものを選ぶ（辞書にある語への打ち間違いにも対応できる）
 import math
 import torch
 from transformers import AutoModelForMaskedLM, AutoTokenizer

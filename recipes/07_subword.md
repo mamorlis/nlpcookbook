@@ -58,7 +58,7 @@ import sentencepiece as spm
 
 import io, re, urllib.request, zipfile
 
-# 青空文庫「吾輩は猫である」でモデルを学習 (前のレシピと同じ)
+# 青空文庫「吾輩は猫である」でモデルを学習（前のレシピと同じ）
 url = "https://www.aozora.gr.jp/cards/000148/files/789_ruby_5639.zip"
 with urllib.request.urlopen(url) as r:
     z = zipfile.ZipFile(io.BytesIO(r.read()))
@@ -225,7 +225,7 @@ print(enc["token_type_ids"])  # 0 = 1 文目, 1 = 2 文目
 ```
 
 ```python
-# バッチの場合は 1 文目のリストと 2 文目のリストを渡す。長い方 (ここでは文書側) だけを切り詰める
+# バッチの場合は 1 文目のリストと 2 文目のリストを渡す。長い方（ここでは文書側）だけを切り詰める
 questions = ["日本の首都は？", "富士山の高さは？"]
 contexts = ["日本の首都は東京である。" * 20, "富士山は標高 3776 メートルの山である。" * 20]
 batch = tokenizer(questions, contexts, truncation="only_second", max_length=32, padding=True)
@@ -251,7 +251,7 @@ for tok, (s, e) in zip(enc.tokens(), enc["offset_mapping"]):
 ```
 
 ```python
-# 文字位置 → トークン位置 (例: 「東京都立大学」= 5〜11 文字目のトークン範囲)
+# 文字位置 → トークン位置（例: 「東京都立大学」= 5〜11 文字目のトークン範囲）
 start_char, end_char = text.index("東京都立大学"), text.index("東京都立大学") + 6
 start_tok, end_tok = enc.char_to_token(start_char), enc.char_to_token(end_char - 1)
 print(start_tok, end_tok, enc.tokens()[start_tok:end_tok + 1])
@@ -277,7 +277,7 @@ print(enc.word_ids())
 ```
 
 ```python
-# 各単語の先頭サブワードにだけラベルを付け、残りと特殊トークンは -100 (損失計算で無視される)
+# 各単語の先頭サブワードにだけラベルを付け、残りと特殊トークンは -100（損失計算で無視される）
 label2id = {l: i for i, l in enumerate(sorted(set(labels)))}
 aligned, prev = [], None
 for wid in enc.word_ids():
@@ -313,7 +313,7 @@ n2 = tokenizer.add_tokens(["covid19"])                                          
 print("追加数:", n1, n2, "語彙サイズ:", len(tokenizer))
 print(tokenizer.tokenize(text))
 
-model.resize_token_embeddings(len(tokenizer))  # 埋め込み行列を広げる (忘れると範囲外アクセスで落ちる)
+model.resize_token_embeddings(len(tokenizer))  # 埋め込み行列を広げる（忘れると範囲外アクセスで落ちる）
 print(model.get_input_embeddings().weight.shape)
 ```
 

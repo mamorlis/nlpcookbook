@@ -240,7 +240,7 @@ from sklearn.feature_extraction.text import CountVectorizer
 vec = CountVectorizer(token_pattern=r"\S+", min_df=5, max_df=0.3)   # LDA には TF-IDF ではなく単語の出現回数を渡す
 X = vec.fit_transform(df["nouns"])
 lda = LatentDirichletAllocation(n_components=9, learning_method="batch", max_iter=30, random_state=0)
-doc_topic = lda.fit_transform(X)        # 文書 × トピックの分布 (各行の和は 1)
+doc_topic = lda.fit_transform(X)        # 文書 × トピックの分布（各行の和は 1）
 
 vocab = vec.get_feature_names_out()
 for k, weights in enumerate(lda.components_):
@@ -248,7 +248,7 @@ for k, weights in enumerate(lda.components_):
 ```
 
 ```python
-# 各トピックと元のカテゴリの対応を見る (答え合わせ)
+# 各トピックと元のカテゴリの対応を見る（答え合わせ）
 df["topic"] = doc_topic.argmax(axis=1)
 pd.crosstab(df["label"], df["topic"])
 ```
@@ -341,7 +341,7 @@ from fugashi import Tagger
 from sklearn.cluster import KMeans
 from sklearn.feature_extraction.text import CountVectorizer
 
-# 1. 次元削減してからクラスタリング (高次元のままだと距離が効きにくい)
+# 1. 次元削減してからクラスタリング（高次元のままだと距離が効きにくい）
 reduced = umap.UMAP(n_neighbors=15, n_components=5, metric="cosine", random_state=0).fit_transform(emb)
 df["cluster"] = KMeans(n_clusters=12, n_init=10, random_state=0).fit_predict(reduced)
 
@@ -716,7 +716,7 @@ for _, r in ans[ans["true"].map(lambda ts: ts[0] in ("バリアフリー", "外�
 import io, tarfile, urllib.request
 import pandas as pd
 
-# livedoor ニュースコーパス (株式会社ロンウイット配布)。記事は CC BY-ND 2.1 JP (表示・改変禁止)
+# livedoor ニュースコーパス（株式会社ロンウイット配布）。記事は CC BY-ND 2.1 JP（表示・改変禁止）
 def load_livedoor():
     url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
     with urllib.request.urlopen(url) as r:
@@ -732,7 +732,7 @@ def load_livedoor():
 df = load_livedoor()
 df["date"] = pd.to_datetime(df["date"].str[:10])
 # カテゴリごとに収録の時期が違うので、毎月の記事がある「Sports Watch」だけを使う。
-# 収録の最初と最後の月 (2010-02 は 12 件、2012-09 は 3 件) は記事が少ないので除く
+# 収録の最初と最後の月（2010-02 は 12 件、2012-09 は 3 件）は記事が少ないので除く
 df = df[(df.label == "sports-watch") & (df.date >= "2010-03-01") & (df.date < "2012-09-01")].reset_index(drop=True)
 df["month"] = df["date"].dt.to_period("M")
 print(len(df), "件")
@@ -747,7 +747,7 @@ from fugashi import Tagger
 tagger = Tagger()
 
 def clean(title, text):
-    """時期によって書式が変わる定型部分 (見出しの【Sports Watch】、関連リンクの一覧) を除く"""
+    """時期によって書式が変わる定型部分（見出しの【Sports Watch】、関連リンクの一覧）を除く"""
     title = re.sub(r"^【[^】]*】\s*", "", title)
     text = text.split("関連リンク")[0]
     return title + "\n" + "\n".join(l for l in text.split("\n") if not l.startswith(("・", "■", "【")))
@@ -756,7 +756,7 @@ def nouns(text):
     return {w.surface for w in tagger(text) if w.feature.pos1 == "名詞" and w.feature.pos2 in ("普通名詞", "固有名詞")
             and len(w.surface) > 1}
 
-df["words"] = [nouns(clean(a, b)) for a, b in zip(df["title"], df["text"])]   # 1 記事に何回出ても 1 と数える (文書頻度)
+df["words"] = [nouns(clean(a, b)) for a, b in zip(df["title"], df["text"])]   # 1 記事に何回出ても 1 と数える（文書頻度）
 
 months = pd.period_range(df["month"].min(), df["month"].max(), freq="M")
 d = df.groupby("month").size().reindex(months, fill_value=0).to_numpy()          # 各月の記事数
@@ -789,9 +789,9 @@ ratio.head(15)
 import numpy as np
 from scipy.stats import binom
 
-# 方法 2: Kleinberg (2002) のバースト検出 (バッチのデータ用の 2 状態モデル)。
-# 各月の記事数 d_t のうち語を含む記事数 r_t が、通常状態 (出現率 p0) と
-# バースト状態 (出現率 p1 = s * p0) のどちらで説明しやすいかを、状態を上げるコスト gamma * log(n) と合わせて
+# 方法 2: Kleinberg (2002) のバースト検出（バッチのデータ用の 2 状態モデル）。
+# 各月の記事数 d_t のうち語を含む記事数 r_t が、通常状態（出現率 p0）と
+# バースト状態（出現率 p1 = s * p0）のどちらで説明しやすいかを、状態を上げるコスト gamma * log(n) と合わせて
 # ビタビアルゴリズムで決める
 def kleinberg_bursts(r, d, s=2.0, gamma=1.0):
     r, d = np.asarray(r), np.asarray(d)

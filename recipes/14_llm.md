@@ -350,7 +350,7 @@ name = "Qwen/Qwen2.5-7B-Instruct"
 quant = BitsAndBytesConfig(
     load_in_4bit=True,
     bnb_4bit_quant_type="nf4",               # 正規分布を仮定した 4bit 量子化
-    bnb_4bit_compute_dtype=torch.float16,    # 計算は 16bit で行う (T4 は bfloat16 に非対応なので float16)
+    bnb_4bit_compute_dtype=torch.float16,    # 計算は 16bit で行う（T4 は bfloat16 に非対応なので float16）
     bnb_4bit_use_double_quant=True,          # 量子化の定数も量子化して、さらに節約
 )
 tokenizer = AutoTokenizer.from_pretrained(name)
@@ -386,7 +386,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -435,7 +435,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -465,7 +465,7 @@ for text in texts:
 ```
 
 ```python
-# 較正: 中身のない入力に対するスコア (= モデルがもともと持っているラベルの偏り) を差し引く
+# 較正: 中身のない入力に対するスコア（= モデルがもともと持っているラベルの偏り）を差し引く
 prior = loglik(ask("（なし）"), labels)
 print("偏り:", dict(zip(labels, [round(p, 3) for p in prior.softmax(0).tolist()])))
 for text in texts:
@@ -550,7 +550,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -628,8 +628,8 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 torch.manual_seed(0)
 # MGSM (Shi et al., 2022): GSM8K (Cobbe et al., 2021) の小学校レベルの算数の文章題 250 問を、人手で 10 言語に訳したもの。
-# 元のリポジトリ (google-research/url-nlp の mgsm/) のライセンスは CC BY 4.0、元の GSM8K は MIT ライセンス
-# (Hugging Face のデータセットカードのメタデータは CC BY-SA 4.0。注意書きを参照)
+# 元のリポジトリ（google-research/url-nlp の mgsm/）のライセンスは CC BY 4.0、元の GSM8K は MIT ライセンス
+# （Hugging Face のデータセットカードのメタデータは CC BY-SA 4.0。注意書きを参照）
 N = 100                                                    # 時間の都合で 250 問のうち先頭の 100 問を使う
 mgsm = load_dataset("juletxara/mgsm", "ja", split="test").select(range(N))
 print(mgsm[0]["question"], "→", mgsm[0]["answer_number"])
@@ -637,7 +637,7 @@ print(mgsm[0]["question"], "→", mgsm[0]["answer_number"])
 name = "sbintuitions/sarashina2.2-1b-instruct-v0.1"       # MIT ライセンス
 tokenizer = AutoTokenizer.from_pretrained(name, padding_side="left")
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -648,7 +648,7 @@ print(model.generation_config)      # 開発元の既定値: 温度 0.7、top_p 
 
 ```python
 # few-shot の例: MGSM に付いている、人手で訳した 8 問の例 (train) の先頭 2 問。答えの部分だけを変えて「直接」と「CoT」の 2 通りにする
-# (2 問目の問題文の「難題のコンピューター」は「何台の」の誤りで、元のデータのまま使っている)
+# （2 問目の問題文の「難題のコンピューター」は「何台の」の誤りで、元のデータのまま使っている）
 exemplars = load_dataset("juletxara/mgsm", "ja", split="train").select(range(2))
 INSTRUCTION = {
     "直接": "次の問題に答えてください。答えの数値だけを出力し、途中の考えや説明は書かないでください。",
@@ -657,7 +657,7 @@ INSTRUCTION = {
 def shot_answer(style, ex):
     if style == "直接":
         return f"答えは{ex['answer_number']}です。"
-    return ex["answer"].removeprefix("ステップごとの答え：")      # 例に付いている推論の過程 (「…。答えは11です。」で終わる)
+    return ex["answer"].removeprefix("ステップごとの答え：")      # 例に付いている推論の過程（「…。答えは11です。」で終わる）
 
 def messages(style, n_shots, question):
     msgs = []
@@ -697,7 +697,7 @@ print([extract(s) for s in ["答えは65,000ドルです。", "よって \\boxed
 ```
 
 ```python
-# 貪欲法で 1 回ずつ解かせる。「直接」は 16 トークン、CoT は 400 トークンまで (Colab の T4 で 3〜4 分程度)
+# 貪欲法で 1 回ずつ解かせる。「直接」は 16 トークン、CoT は 400 トークンまで（Colab の T4 で 3〜4 分程度）
 CONDITIONS = {"直接 (0-shot)": ("直接", 0, 16), "直接 (2-shot)": ("直接", 2, 16), "CoT (0-shot)": ("CoT", 0, 400), "CoT (2-shot)": ("CoT", 2, 400)}
 runs = {c: solve(*args) for c, args in CONDITIONS.items()}
 
@@ -706,7 +706,7 @@ def summary(run, answers):
             "出力のトークン数 (平均)": run["tokens"].mean(), "上限で打ち切られた割合": (run["tokens"] >= run["max_new_tokens"]).mean(),
             "1 問あたりの秒数": run["sec"] / N}
 
-greedy = {c: np.array([extract(t) for t in r["text"][:, 0]], dtype=float) for c, r in runs.items()}   # 取り出せなければ nan (不正解)
+greedy = {c: np.array([extract(t) for t in r["text"][:, 0]], dtype=float) for c, r in runs.items()}   # 取り出せなければ nan（不正解）
 pd.set_option("display.width", 200)
 print(pd.DataFrame({c: summary(runs[c], greedy[c]) for c in runs}).round(3).to_string())
 print(f"GPU メモリ最大 {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
@@ -716,7 +716,7 @@ print("--- 直接 (2-shot) で数値を取り出せなかった出力:", [t for 
 ```
 
 ```python
-# self-consistency: 温度 0.7 でサンプリングして 5 回ずつ解かせ、取り出した答えの多数決をとる (Colab の T4 で 6〜7 分程度)
+# self-consistency: 温度 0.7 でサンプリングして 5 回ずつ解かせ、取り出した答えの多数決をとる（Colab の T4 で 6〜7 分程度）
 K = 5
 torch.manual_seed(0)
 samples = {c: solve(*CONDITIONS[c], n_samples=K) for c in ["直接 (2-shot)", "CoT (0-shot)"]}
@@ -728,7 +728,7 @@ def vote(row):
     return Counter(row).most_common(1)[0][0] if row else None
 
 def sc_accuracy(c, k):
-    """K 個から k 個を選ぶすべての組み合わせで多数決をとり、正解率を平均する (どの k 個を使うかによるばらつきをならす)"""
+    """K 個から k 個を選ぶすべての組み合わせで多数決をとり、正解率を平均する（どの k 個を使うかによるばらつきをならす）"""
     combos = list(itertools.combinations(range(K), k))
     return np.mean([[vote([row[j] for j in combo]) == g for combo in combos] for row, g in zip(answers[c], gold)])
 
@@ -743,7 +743,7 @@ print({c: f"5 回で 1 問あたり {r['tokens'].sum(1).mean():.0f} トークン
 rng = np.random.default_rng(0)
 correct = {c: greedy[c] == gold for c in runs}
 correct["CoT (0-shot) 5 回の多数決"] = np.array([vote(row) == g for row, g in zip(answers["CoT (0-shot)"], gold)])
-# サンプリング 1 回の正解は、5 個の標本の正解の平均 (問題ごとに 0〜1 の値) にする。多数決の表の 1 回の行と同じ基準
+# サンプリング 1 回の正解は、5 個の標本の正解の平均（問題ごとに 0〜1 の値）にする。多数決の表の 1 回の行と同じ基準
 correct["CoT (0-shot) サンプリング 1 回"] = np.array([np.mean([a == g for a in row]) for row, g in zip(answers["CoT (0-shot)"], gold)])
 
 def diff_ci(a, b, n_boot=2000):
@@ -777,7 +777,7 @@ print(pd.DataFrame({"問題数": pd.Series(top).value_counts().sort_index(),
 答える前に長く考える (thinking) LLM で、思考をオンにするかオフにするか、思考を何トークンで打ち切るかによって、算数の文章題の正解率と、生成するトークン数・時間がどう変わるかを確かめ、コストに見合う設定を選びたい。
 
 ```python
-!pip install -q matplotlib-fontja==1.1.0
+!pip install -q datasets matplotlib-fontja==1.1.0
 ```
 
 ```python
@@ -1024,7 +1024,7 @@ def extract_json(text):
     start = text.find("{")
     if start < 0:
         raise ValueError("JSON が見つかりません")
-    obj, _ = json.JSONDecoder().raw_decode(text[start:])   # 最初のオブジェクトだけ読む (後ろに文が続いていてもよい)
+    obj, _ = json.JSONDecoder().raw_decode(text[start:])   # 最初のオブジェクトだけ読む（後ろに文が続いていてもよい）
     return obj
 
 outputs = [
@@ -1042,7 +1042,7 @@ for out in outputs:
 ```
 
 ```python
-# 失敗したらエラー内容を伝えて再生成させるループ (llm は「メッセージ列 → 文字列」の関数なら何でもよい)
+# 失敗したらエラー内容を伝えて再生成させるループ（llm は「メッセージ列 → 文字列」の関数なら何でもよい）
 def generate_validated(llm, messages, schema, max_retries=2):
     for _ in range(max_retries + 1):
         out = llm(messages)
@@ -1318,7 +1318,7 @@ torch.manual_seed(0)
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"       # MIT ライセンス
 tokenizer = AutoTokenizer.from_pretrained(name, padding_side="left")
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -1337,7 +1337,7 @@ def prompt(kw, desc, shots=()):
     return tokenizer.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False)
 
 def clean(text):
-    """1 行目だけを取り、前後の記号 (かぎかっこ、箇条書きの印、番号) を除く"""
+    """1 行目だけを取り、前後の記号（かぎかっこ、箇条書きの印、番号）を除く"""
     line = text.strip().split("\n")[0].strip()
     line = re.sub(r"^(?:[-・*●]|\d+[.．)）])\s*", "", line)
     line = re.sub(r"[（(\[［【][^）)\]］】]*文字[^）)\]］】]*[）)\]］】]", "", line).strip()   # 「（全角15文字）」のような注記を除く
@@ -1345,7 +1345,7 @@ def clean(text):
 
 @torch.no_grad()
 def generate(prompts, n=1, bs=32, max_new_tokens=32):
-    """プロンプトごとに n 本の見出しを返す。n=1 なら貪欲法、n>1 ならサンプリング (左パディングのバッチ生成は、この章の「複数のプロンプトをまとめてバッチ生成する」と同じ)"""
+    """プロンプトごとに n 本の見出しを返す。n=1 なら貪欲法、n>1 ならサンプリング（左パディングのバッチ生成は、この章の「複数のプロンプトをまとめてバッチ生成する」と同じ）"""
     outs, step = [], max(1, bs // n)
     for i in range(0, len(prompts), step):
         enc = tokenizer(prompts[i:i + step], return_tensors="pt", padding=True, add_special_tokens=False).to(llm.device)
@@ -1355,11 +1355,11 @@ def generate(prompts, n=1, bs=32, max_new_tokens=32):
     return [outs[j * n:(j + 1) * n] for j in range(len(prompts))]
 
 def width(s):
-    """全角 (East Asian Width が F か W) を 2、それ以外を 1 と数える。Google 広告の見出しの上限は 30"""
+    """全角（East Asian Width が F か W）を 2、それ以外を 1 と数える。Google 広告の見出しの上限は 30"""
     return sum(2 if unicodedata.east_asian_width(c) in "FW" else 1 for c in s)
 
 def shorten(cands, limit=30, rounds=3):
-    """上限を超えた見出しだけを、今の長さを伝えて LLM に短く言い換えさせる (貪欲法)。最大 rounds 回くり返す"""
+    """上限を超えた見出しだけを、今の長さを伝えて LLM に短く言い換えさせる（貪欲法）。最大 rounds 回くり返す"""
     cands = list(cands)
     for _ in range(rounds):
         long = [i for i, c in enumerate(cands) if width(c) > limit]
@@ -1375,10 +1375,10 @@ def shorten(cands, limit=30, rounds=3):
 ```
 
 ```python
-# チェックの関数: キーワード、説明にない数値、誇大になりやすい表現、重複 (文字幅の width は前のセル)
+# チェックの関数: キーワード、説明にない数値、誇大になりやすい表現、重複（文字幅の width は前のセル）
 norm = lambda s: unicodedata.normalize("NFKC", s).lower().replace(",", "")
 def kw_coverage(text, kw):
-    """検索キーワードの語 (空白で区切る) のうち、見出しに含まれる割合"""
+    """検索キーワードの語（空白で区切る）のうち、見出しに含まれる割合"""
     words = norm(kw).split()
     return sum(w in norm(text) for w in words) / len(words) if words else 0.0
 
@@ -1388,7 +1388,7 @@ def unsupported_numbers(text, source):
 
 HYPE = r"no\.?1|ナンバーワン|日本一|業界一|世界一|日本初|業界初|世界初|最安|最高|最大|最短|唯一|絶対|必ず|完全|100%|永久|誰でも"
 def hype_words(text, source):
-    """誇大になりやすい表現のうち、説明に出てこないもの (使ってよいかは根拠しだいなので、人が確かめる印として使う)"""
+    """誇大になりやすい表現のうち、説明に出てこないもの（使ってよいかは根拠しだいなので、人が確かめる印として使う）"""
     return [w for w in re.findall(HYPE, norm(text)) if w not in norm(source)]
 
 def bigrams(s):
@@ -1405,13 +1405,13 @@ def check(cands, kw, source, limit=30):
                      "説明にない数値": unsupported_numbers(c, source), "誇大表現": hype_words(c, source)})
     df = pd.DataFrame(rows)
     df["要確認"] = df["説明にない数値"].map(bool) | df["誇大表現"].map(bool)
-    # 合格した候補どうしの類似度の平均 (多くの候補と内容が共通する、無難な候補ほど高い。最小ベイズリスク復号の考え方)
+    # 合格した候補どうしの類似度の平均（多くの候補と内容が共通する、無難な候補ほど高い。最小ベイズリスク復号の考え方）
     ok = df["幅OK"] & ~df["要確認"]
     df["合意"] = [np.mean([similar(c, d) for j, d in enumerate(df["見出し"]) if j != i and ok[j]] or [0]) for i, c in enumerate(df["見出し"])]
     return df
 
 def select(df, k=3, max_sim=0.5):
-    """合格した候補を KW の割合 → 合意の順に並べ、すでに選んだものと似すぎるもの (重複) を飛ばして k 本選ぶ"""
+    """合格した候補を KW の割合 → 合意の順に並べ、すでに選んだものと似すぎるもの（重複）を飛ばして k 本選ぶ"""
     picked = []
     for _, r in df[df["幅OK"] & ~df["要確認"]].sort_values(["KW", "合意"], ascending=False).iterrows():
         if all(similar(r["見出し"], p) < max_sim for p in picked):
@@ -1434,31 +1434,31 @@ print("選んだ見出し:", select(table))
 ```
 
 ```python
-# CAMERA (CyberAgent): 実際の検索広告から作った日本語の広告文生成のデータセット (Mita et al., 2024)。CC BY-NC-SA 4.0 (非商用に限る)
-# 入力は検索キーワード (kw) と LP (広告のリンク先のページ) の説明文 (lp_meta_description)。
-# テストデータは 1 件に 4 本の参照の見出しがある (title_org は実際の広告、title_ne1〜3 は全角 15 文字以内で人が書き足したもの)
+# CAMERA (CyberAgent): 実際の検索広告から作った日本語の広告文生成のデータセット (Mita et al., 2024)。CC BY-NC-SA 4.0（非商用に限る）
+# 入力は検索キーワード (kw) と LP（広告のリンク先のページ）の説明文 (lp_meta_description)。
+# テストデータは 1 件に 4 本の参照の見出しがある（title_org は実際の広告、title_ne1〜3 は全角 15 文字以内で人が書き足したもの）
 def camera(split):
     path = hf_hub_download("cyberagent/camera", f"without-lp-images/{split}-00000-of-00001.parquet", repo_type="dataset")
     return pd.read_parquet(path).drop(columns="parsed_full_text_annotation")
 
 test = camera("test").sample(120, random_state=0).reset_index(drop=True)      # 時間の都合で 872 件から 120 件
-# few-shot の例は架空のものを自分で書く (CAMERA の学習・開発データには、キーワードと LP の内容が合わない組も混じるため)
+# few-shot の例は架空のものを自分で書く（CAMERA の学習・開発データには、キーワードと LP の内容が合わない組も混じるため）
 shots = [("家計簿 アプリ 無料", "レシートを撮るだけで自動で記帳できる家計簿アプリ「マネノート」。基本機能は無料。銀行口座やカードと連携でき、グラフで支出を確認できる。",
           "レシート撮影で家計簿が自動に"),
          ("渋谷 ヨガ 体験", "渋谷駅から徒歩 3 分のヨガスタジオ「アサナ渋谷」。初心者向けのクラスが中心で、体験レッスンは 1,000 円。マットやウェアは無料で借りられる。",
           "渋谷駅3分のヨガ 体験1000円")]
 print([(t, width(t)) for *_, t in shots])
 
-# 貪欲法で 1 本と、サンプリングで 8 本ずつ。上限を超えた候補は短くさせる (Colab の T4 で 10 分程度)
+# 貪欲法で 1 本と、サンプリングで 8 本ずつ。上限を超えた候補は短くさせる（Colab の T4 で 10 分程度）
 prompts = [prompt(k, d, shots) for k, d in zip(test["kw"], test["lp_meta_description"])]
 greedy = [c[0] for c in generate(prompts)]
 torch.manual_seed(0)
 samples = generate(prompts, n=8)
-flat = shorten([c for cs in samples for c in cs])                  # 全候補をまとめて短くさせる (バッチにするため)
+flat = shorten([c for cs in samples for c in cs])                  # 全候補をまとめて短くさせる（バッチにするため）
 shortened = [flat[j * 8:(j + 1) * 8] for j in range(len(samples))]
 def pick(cands_list):
     checked = [check(c, k, d) for c, k, d in zip(cands_list, test["kw"], test["lp_meta_description"])]
-    # 合格がなければ、幅OK → KW の順で最上位のもの (実際には人が書くか、生成し直す)
+    # 合格がなければ、幅OK → KW の順で最上位のもの（実際には人が書くか、生成し直す）
     return checked, [(select(t, k=1) or [t.sort_values(["幅OK", "KW"], ascending=False)["見出し"].iloc[0]])[0] for t in checked]
 checked0, picked0 = pick(samples)
 checked, picked = pick(shortened)
@@ -1535,7 +1535,7 @@ diff_ci("8 本を短くしてから選ぶ", "実際の広告 (title_org)", "ROUG
 指示チューニング前のベースモデルは、質問を渡しても答えて止まるとは限らない。公開の日本語の指示データで、LoRA により少ないメモリで指示チューニング (SFT) を行い、学習前・学習後・公式の指示チューニング版の応答を同じ指示で比べたい。
 
 ```python
-!pip install -q trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
+!pip install -q datasets trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
 ```
 
 ```python
@@ -1783,7 +1783,7 @@ print(f"LoRA の重みのファイル: {size / 1e6:.0f} MB")
 「良い応答」と「悪い応答」の組（選好データ）から、LLM がより好まれる応答を出すように調整したい。報酬モデルを別に作らずに済む DPO を、LoRA と組み合わせて行う。
 
 ```python
-!pip install -q trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
+!pip install -q datasets trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
 ```
 
 ```python
@@ -1837,7 +1837,7 @@ print("\n学習データで chosen のほうが長い組の割合:", np.mean([le
 ```
 
 ```python
-# 応答の対数尤度 log p(応答 | 質問) を、応答部分のトークンについて合計する
+# 応答の対数尤度 log p（応答 | 質問）を、応答部分のトークンについて合計する
 def response_logps(model, examples, key, batch_size=16):
     tokenizer.padding_side = "right"
     out = []
@@ -1900,7 +1900,7 @@ print(f"GPU メモリの最大使用量: {torch.cuda.max_memory_allocated() / 1e
 ```
 
 ```python
-# 評価データでの選好の正解率。DPO の暗黙の報酬 r = β (log π(応答) − log π_ref(応答)) で、chosen と rejected を比べる
+# 評価データでの選好の正解率。DPO の暗黙の報酬 r = β (log π（応答）− log π_ref（応答）) で、chosen と rejected を比べる
 model = trainer.model.eval()
 pol_c, pol_r = response_logps(model, test, "chosen"), response_logps(model, test, "rejected")
 margin = args.beta * ((pol_c - ref_c) - (pol_r - ref_r))
@@ -1970,6 +1970,10 @@ print(f"GPU メモリの最大使用量: {torch.cuda.max_memory_allocated() / 1e
 ## 報酬モデルで N 個の応答を採点して最良を選ぶ (Best-of-N) {reward_best_of_n gpu}
 
 LLM に同じ質問への応答を N 個サンプリングさせ、公開の報酬モデルで採点して最も点の高いものを選びたい (Best-of-N)。N を増やすと品質がどれだけ上がるかを、正解のある課題と別の判定役で確かめ、報酬モデルの偏り（報酬ハッキング）も調べる。選んだ最良と最悪の組を DPO の選好データにしたい。
+
+```python
+!pip install -q datasets
+```
 
 ```python
 import itertools, json, random, re, time, unicodedata
@@ -2219,7 +2223,7 @@ print("\n質問:", p["prompt"][0]["content"], "\n[chosen]", p["chosen"][0]["cont
 算数の文章題のように正解を機械的に判定できる課題で、正解なら報酬を与える関数を書き、LLM が自分で生成した答えから強化学習 (GRPO) で学ばせたい。学習の前後で、学習に使っていない問題の正解率を比べる。
 
 ```python
-!pip install -q trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
+!pip install -q datasets trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
 ```
 
 ```python
@@ -2373,6 +2377,8 @@ print(pd.crosstab(pd.Series(b_loose, name="学習前"), pd.Series(a_loose, name=
 
 # 出力の例: 学習前は形を守らずに正解していた問題と、学習前は正解で学習後に間違えた問題
 for label, hits in [("形が直った", ~b_strict & b_loose & a_strict), ("学習後に間違えた", b_loose & ~a_loose)]:
+    if not hits.any():
+        continue
     i = int(np.flatnonzero(hits)[0])
     print(f"\n=== {label}例: 問題 {i}（正解 {gold[i]:g}）\n[前] {before[i][-250:]}\n[後] {after[i][-250:]}")
 ```

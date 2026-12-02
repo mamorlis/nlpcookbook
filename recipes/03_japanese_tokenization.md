@@ -100,7 +100,7 @@ import regex
 tagger = Tagger()
 text = "吾輩は猫である。名前はまだ無い。"
 print("".join(w.feature.kana or w.surface for w in tagger(text)))                 # 書字形の読み
-print("".join(w.feature.pron or w.surface for w in tagger(text)))                 # 発音 (ワガハイワ…)
+print("".join(w.feature.pron or w.surface for w in tagger(text)))                 # 発音（ワガハイワ…）
 print(jaconv.kata2hira("".join(w.feature.kana or w.surface for w in tagger(text))))
 ```
 
@@ -201,7 +201,7 @@ tagger = Tagger("-Owakati")
 
 def nbest(text, n=20):
     # 品詞だけが違う解は分かち書きでは同じになるので、重複を除く
-    return list(dict.fromkeys(s.strip() for s in tagger.nbest(text, n).split("\n")))
+    return list(dict.fromkeys(s.strip() for s in tagger.nbest(text, n).split("\n") if s.strip()))
 
 for text in ["くるまでまつ", "ここではきものを脱ぐ"]:
     for i, cand in enumerate(nbest(text), 1):
@@ -279,7 +279,7 @@ print(Counter(compound_nouns(text)).most_common())
 
 ```python
 from fugashi import Tagger
-from spacy.lang.ja.stop_words import STOP_WORDS  # spaCy 同梱のリスト (モデル不要)
+from spacy.lang.ja.stop_words import STOP_WORDS  # spaCy 同梱のリスト（モデル不要）
 
 print(len(STOP_WORDS), sorted(STOP_WORDS)[:30])
 ```
@@ -351,7 +351,7 @@ def reading(word):
     return jaconv.kata2hira(kana)
 
 words = ["機械翻訳", "形態素解析", "言語モデル", "アテンション", "構文解析", "埋め込み", "要約", "分かち書き"]
-print(sorted(words))  # 文字コード順 (漢字が読みと無関係に並ぶ)
+print(sorted(words))  # 文字コード順（漢字が読みと無関係に並ぶ）
 for w in sorted(words, key=reading):
     print(reading(w), w, sep="\t")
 ```
@@ -372,7 +372,7 @@ from fugashi import Tagger
 from tqdm.auto import tqdm
 
 df = pd.DataFrame({"text": ["今日は良い天気ですね。", "自然言語処理を勉強しています。", "明日は雨が降るらしい。"] * 10000})
-tagger = Tagger("-Owakati")  # Tagger は 1 回だけ作って使い回す (毎回作ると非常に遅い)
+tagger = Tagger("-Owakati")  # Tagger は 1 回だけ作って使い回す（毎回作ると非常に遅い）
 
 tqdm.pandas()
 df["wakati"] = df["text"].progress_apply(lambda s: tagger.parse(s).strip())
@@ -380,7 +380,7 @@ df.head(3)
 ```
 
 ```python
-# 複数コアで並列化 (プロセスごとに Tagger を作る)
+# 複数コアで並列化（プロセスごとに Tagger を作る）
 from joblib import Parallel, delayed
 import numpy as np
 
@@ -423,7 +423,7 @@ for w in tagger("国境の長いトンネルを抜けると雪国であった。
 人名・作品名・組織名や新語が IPA 辞書では細かく切れてしまうので、1 語として扱いたい。ウェブ上の語彙から新語・固有表現を IPA 辞書に追加した MeCab 用のシステム辞書 mecab-ipadic-NEologd を使う。
 
 ```python
-!apt-get install -y -q mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
+!apt-get update -qq && apt-get install -y -q mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
 !pip install -q fugashi
 ```
 
@@ -719,7 +719,7 @@ s = "太郎は図書館で借りた本を花子に渡した。"
 print(" ".join(kytea.getWS(s)))      # 単語分割だけ
 print(kytea.getTagsToString(s))      # 単語/品詞/読み
 
-# getTags は単語ごとに [品詞の候補, 読みの候補] を返す（各候補は (タグ, スコア)）
+# getTags は単語ごとに [品詞の候補, 読みの候補] を返す（各候補は（タグ, スコア））
 for w in kytea.getTags(s):
     (pos, pos_score), = w.tag[0]
     (yomi, yomi_score), = w.tag[1]
@@ -1207,7 +1207,7 @@ def hira2kata(s):
     return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in s)
 
 def span_reading(tokens, sent, target):
-    """(表層, 読み) の列から、target の文字範囲に重なる単語の読みをつなげる"""
+    """（表層, 読み）の列から、target の文字範囲に重なる単語の読みをつなげる"""
     # 表層をつなぐと元の文になると仮定している。pyopenjtalk は表層を書き換えることがあり
     # （「く」→「九」など）、長さが変わると文字位置がずれるので、写して使うときは注意する
     i = sent.index(target)
@@ -1223,7 +1223,7 @@ readers = {
     "KyTea": lambda s: [(w.surface, hira2kata(w.tag[1][0][0])) for w in kytea.getTags(s)],
     "pyopenjtalk": lambda s: [(f["string"], f["read"]) for f in pyopenjtalk.run_frontend(s)],
 }
-cases = [  # (文, 対象の語, 正しい読み)
+cases = [  # （文, 対象の語, 正しい読み）
     ("今日は朝から雨が降っている。", "今日", "キョウ"),
     ("今日では誰もがスマートフォンを持っている。", "今日", "コンニチ"),
     ("魚を市場で買って帰った。", "市場", "イチバ"),
@@ -1382,7 +1382,7 @@ from ja_sentence_segmenter.split.simple_splitter import split_newline, split_pun
 def split_regex(text):
     return [s for s in re.split(r"(?<=[。！？!?])|\n", text) if s and s.strip()]
 
-# 2. ja-sentence-segmenter: 正規化 → 改行で分割 → 句読点で分割 (括弧内は分割しない) → 分割しすぎた箇所を連結、を組み合わせる
+# 2. ja-sentence-segmenter: 正規化 → 改行で分割 → 句読点で分割（括弧内は分割しない）→ 分割しすぎた箇所を連結、を組み合わせる
 split_punc = functools.partial(split_punctuation, punctuations=r"。!?")
 concat_tail = functools.partial(concatenate_matching, former_matching_rule=r"^(?P<result>.+)(て)$", remove_former_matched=False)
 jss = make_pipeline(normalize, split_newline, concat_tail, split_punc)
@@ -1432,7 +1432,7 @@ for name, f in splitters.items():
 音声認識の書き起こしのように句読点のない日本語の文章に、読点「、」と句点「。」を付けたい。句読点を消した文章から学習データを作り、文字単位の BERT で「各文字の後ろに何が来るか」を当てる。
 
 ```python
-!pip install -q fugashi unidic-lite
+!pip install -q fugashi unidic-lite datasets
 ```
 
 ```python

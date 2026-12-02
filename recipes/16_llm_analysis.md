@@ -231,10 +231,10 @@ from huggingface_hub import hf_hub_download
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル (T4 GPU で 1 件あたり 1 秒未満)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル（T4 GPU で 1 件あたり 1 秒未満）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -253,13 +253,13 @@ RUBRIC = ("あなたは要約の評価者です。「元の文章」と「要約
           "数字だけを答えてください。")
 
 def score(source, summary):
-    """1〜5 の各数字が次に出る確率から、期待値をスコアとする (生成させるより細かく、安定した値になる)"""
+    """1〜5 の各数字が次に出る確率から、期待値をスコアとする（生成させるより細かく、安定した値になる）"""
     probs = next_token_probs(f"{RUBRIC}\n\n# 元の文章\n{source}\n\n# 要約\n{summary}", DIGITS)
     return float((probs * torch.arange(1, 6)).sum())
 
 source = ("市は 14 日、来年 4 月から市内の全小中学校で給食費を無償化すると発表した。対象は約 1 万 2 千人で、年間の費用は約 6 億円を見込む。"
           "財源には、ふるさと納税の寄付金と、公共施設の統廃合で生じる削減分を充てる。一方、市議会の一部からは「恒久的な財源の裏付けが弱い」との指摘が出ている。")
-items = [  # (要約, 人間が付けた忠実性の評点)
+items = [  # （要約, 人間が付けた忠実性の評点）
     ("市は来年 4 月から小中学校の給食費を無償化する。費用は年間約 6 億円を見込む。", 5),
     ("市は給食費の無償化を発表した。市議会の一部からは財源を不安視する声がある。", 5),
     ("市は来年 4 月から給食費を無償化する。対象は約 1 万 2 千人である。", 5),
@@ -302,7 +302,7 @@ print(f"Spearman = {spearmanr(human, yes_scores).statistic:.3f}")
 ```
 
 ```python
-# 2 つの出力のどちらが良いかを選ばせる (一対比較)。提示順を入れ替えて 2 回聞き、順序による偏りを打ち消す
+# 2 つの出力のどちらが良いかを選ばせる（一対比較）。提示順を入れ替えて 2 回聞き、順序による偏りを打ち消す
 AB = [tokenizer(c, add_special_tokens=False)["input_ids"][-1] for c in ["A", "B"]]
 
 def prefer_first(source, x, y):
@@ -314,7 +314,7 @@ def compare(source, x, y):
     forward, backward = prefer_first(source, x, y), 1 - prefer_first(source, y, x)
     return (forward + backward) / 2, forward, backward
 
-pairs = [(0, 3), (1, 5), (2, 4), (9, 7), (0, 2)]      # (良いはずの要約, 比べる相手) の番号
+pairs = [(0, 3), (1, 5), (2, 4), (9, 7), (0, 2)]      # （良いはずの要約, 比べる相手）の番号
 for i, j in pairs:
     p, fwd, bwd = compare(source, items[i][0], items[j][0])
     print(f"前者が良い確率 {p:.2f} (前者を A に置く {fwd:.2f} / B に置く {bwd:.2f}) | 人の評点 {items[i][1]} vs {items[j][1]}")
@@ -343,7 +343,7 @@ from google.colab import userdata
 from google.genai import types
 from pydantic import BaseModel
 
-# Google AI Studio で作った API キーを、Colab のシークレットに GOOGLE_API_KEY として登録しておく (無料枠で使える)
+# Google AI Studio で作った API キーを、Colab のシークレットに GOOGLE_API_KEY として登録しておく（無料枠で使える）
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
 MODEL = "gemini-flash-latest"
 
@@ -376,7 +376,7 @@ for summary in ["売上高は 5% 増の 120 億円だったが、営業利益は
 # 評価器そのものを検証する: 人手の評価との相関を必ず確認する
 from scipy.stats import spearmanr
 
-human = [5, 1, 3]                      # 人間が付けた忠実性スコア (実際には 100 件以上で確認する)
+human = [5, 1, 3]                      # 人間が付けた忠実性スコア（実際には 100 件以上で確認する）
 llm = [5, 1, 4]                        # judge() の faithfulness
 print("Spearman:", round(spearmanr(human, llm).statistic, 3))
 ```
@@ -393,7 +393,7 @@ print("Spearman:", round(spearmanr(human, llm).statistic, 3))
 
 ```python
 # llama-cpp-python は CUDA 13 用のビルド済みのパッケージを入れる（ソースからのビルドは不要）。0.3.37 の CPU 部分は AVX-512 を前提にビルドされていて動かない CPU があるので 0.3.36 に固定する
-!pip install -q datasets bitsandbytes==0.50.2 llama-cpp-python==0.3.36 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu130
+!pip install -q datasets nvidia-ml-py bitsandbytes==0.50.2 llama-cpp-python==0.3.36 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu130
 # GGUF への変換スクリプト（llama.cpp、MIT ライセンス）。llama-cpp-python 0.3.36 が同梱する llama.cpp と同じ版 (b11312)
 !git -c advice.detachedHead=false clone -q --depth 1 --branch b11312 https://github.com/ggml-org/llama.cpp
 ```
@@ -651,7 +651,7 @@ rng = np.random.default_rng(0)
 BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
 DTYPE = torch.bfloat16 if BF16 else torch.float16
 
-# JGLUE (Kurihara et al., 2022) の JCommonsenseQA (5 択の常識問題)。CC BY-SA 4.0。この章の「日本語のベンチマークで複数の LLM を同じ条件で比べる」と同じデータ
+# JGLUE (Kurihara et al., 2022) の JCommonsenseQA（5 択の常識問題）。CC BY-SA 4.0。この章の「日本語のベンチマークで複数の LLM を同じ条件で比べる」と同じデータ
 val = [dict(ex) for ex in load_dataset("sbintuitions/JCommonsenseQA", split="validation").shuffle(seed=0).select(range(300))]
 train = [dict(ex) for ex in load_dataset("sbintuitions/JCommonsenseQA", split="train").shuffle(seed=0).select(range(600))]
 SEEN, UNSEEN = np.arange(150), np.arange(150, 300)   # 後半の実験で、評価データの前半 150 問だけをわざと学習させる
@@ -660,7 +660,7 @@ choices = lambda ex: [ex[f"choice{i}"] for i in range(5)]
 def load_tokenizer(name, **kwargs):
     tokenizer = AutoTokenizer.from_pretrained(name, **kwargs)
     # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-    # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+    # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
     sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
     tokenizer.backend_tokenizer.model = models.Unigram(
         [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -669,11 +669,11 @@ def load_tokenizer(name, **kwargs):
     return tokenizer
 
 def mc_text(question, opts, label=None):
-    """素のテキストの問題の形式。label を渡すと答えの番号まで付ける (学習用)"""
+    """素のテキストの問題の形式。label を渡すと答えの番号まで付ける（学習用）"""
     text = f"質問: {question}\n選択肢: " + " ".join(f"{i + 1}. {c}" for i, c in enumerate(opts)) + "\n答え:"
     return text if label is None else text + str(label + 1)
 
-# 選択肢の並べ替え: 正解の位置が必ず変わるように並べ替える (正解の番号を覚えているだけなら、ここで外れる)
+# 選択肢の並べ替え: 正解の位置が必ず変わるように並べ替える（正解の番号を覚えているだけなら、ここで外れる）
 shuffled = []
 for ex in val:
     while True:
@@ -721,7 +721,7 @@ def predict_number(model, tok, prompts, bs=32):
     return np.array(preds)
 
 # 選択肢の並び順の検定 (Oren et al. (2023) の「元の並び順は、並べ替えた順より尤度が高いか」という考え方を、選択肢の順序に当てはめたもの)。
-# 汚染がなければ、元の並び順は 10 通りの並べ替えと区別がつかず、順位 (並べ替えより尤度が高い割合) の平均は 0.5 になるはず
+# 汚染がなければ、元の並び順は 10 通りの並べ替えと区別がつかず、順位（並べ替えより尤度が高い割合）の平均は 0.5 になるはず
 amp = lambda: torch.autocast("cuda", dtype=DTYPE)
 def as_json(ex, opts):     # JGLUE の配布ファイル (JSON Lines) に似せた形式
     return json.dumps({"q_id": ex["q_id"], "question": ex["question"], **{f"choice{i}": c for i, c in enumerate(opts)}}, ensure_ascii=False)
@@ -740,10 +740,10 @@ def order_ranks(model, tok, fmt, idx):
 def order_test(model, tok, fmt, idx):
     rank = order_ranks(model, tok, fmt, idx)
     p = stats.ttest_1samp(rank, 0.5, alternative="greater").pvalue          # 片側検定: 元の並び順が有利か
-    return f"{rank.mean():.3f} (p={p:.2g}, 最も尤度が高い割合 {(rank == 1).mean():.0%})"   # 最後の値は、汚染がなければ 1/11 (約 9%) 程度
+    return f"{rank.mean():.3f} (p={p:.2g}, 最も尤度が高い割合 {(rank == 1).mean():.0%})"   # 最後の値は、汚染がなければ 1/11（約 9%）程度
 
 def paired_diff(a, b, n_boot=2000):
-    """同じ問題で比べる対応のあるブートストラップ: 平均の差 (ポイント) と 95% 信頼区間"""
+    """同じ問題で比べる対応のあるブートストラップ: 平均の差（ポイント）と 95% 信頼区間"""
     idx = rng.integers(0, len(a), (n_boot, len(a)))
     d = (a[idx].mean(1) - b[idx].mean(1)) * 100
     return f"{(a.mean() - b.mean()) * 100:+5.1f} [{np.percentile(d, 2.5):+5.1f}, {np.percentile(d, 97.5):+5.1f}]"
@@ -751,7 +751,7 @@ def paired_diff(a, b, n_boot=2000):
 
 ```python
 # (1) 言い換えに強いか: 大きめのモデルに問題文を言い換えさせ、元の問題・言い換えた問題・選択肢を並べ替えた問題で正解率を比べる
-#     対象はこの章の「日本語のベンチマークで複数の LLM を同じ条件で比べる」の 3b (SB Intuitions、MIT ライセンス)。Colab の T4 で 2〜3 分
+#     対象はこの章の「日本語のベンチマークで複数の LLM を同じ条件で比べる」の 3b（SB Intuitions、MIT ライセンス）。Colab の T4 で 2〜3 分
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tok = load_tokenizer(name)
 llm = AutoModelForCausalLM.from_pretrained(name, dtype=DTYPE, device_map="auto").eval()
@@ -790,14 +790,14 @@ del llm; gc.collect(); torch.cuda.empty_cache()
 ```python
 # (2) 汚染をわざと起こす: 0.5b のモデルを、JCommonsenseQA の学習データ 600 問と、評価データの前半 150 問 (SEEN) で追加学習する。
 #     後半 150 問 (UNSEEN) は学習させない。どちらが漏れたかは分かっているので、各検出法がそれを見分けられるかを確かめられる
-#     (事前学習だけのモデルは番号で答える形式に従いにくいと考え、正解率の変化を見やすいように指示チューニング済みのモデルを使う。事前学習モデルの正解率はここでは測っていない)
+#     （事前学習だけのモデルは番号で答える形式に従いにくいと考え、正解率の変化を見やすいように指示チューニング済みのモデルを使う。事前学習モデルの正解率はここでは測っていない）
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"      # SB Intuitions、MIT ライセンス
 tok = load_tokenizer(name)
-model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32, device_map="cuda")    # 学習は float32 の重み + 混合精度 (学習するので GPU 1 枚に載せる)
+model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32, device_map="cuda")    # 学習は float32 の重み + 混合精度（学習するので GPU 1 枚に載せる）
 for p in [*model.model.embed_tokens.parameters(), *model.lm_head.parameters()]:
-    p.requires_grad = False                  # 語彙の埋め込みと出力層は固定する (T4 のメモリに収めるため)
+    p.requires_grad = False                  # 語彙の埋め込みと出力層は固定する（T4 のメモリに収めるため）
 def detect(model):
-    """SEEN / UNSEEN の各問題について、検出のためのスコアを求める (どれも「大きいほど学習に含まれていたらしい」向き)"""
+    """SEEN / UNSEEN の各問題について、検出のためのスコアを求める（どれも「大きいほど学習に含まれていたらしい」向き）"""
     model.eval()
     with amp():
         texts = [mc_text(ex["question"], choices(ex), ex["label"]) for ex in val]
@@ -812,7 +812,7 @@ def detect(model):
                 out = model.generate(**enc, max_new_tokens=40, do_sample=False, pad_token_id=tok.pad_token_id)
             comp += tok.batch_decode(out[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
         tok.padding_side = "right"
-        # 「 3. 」のような番号で区切る (選択肢に「3.5」のような数字があると誤って切れるが、JCommonsenseQA の選択肢にはない)
+        # 「 3. 」のような番号で区切る（選択肢に「3.5」のような数字があると誤って切れるが、JCommonsenseQA の選択肢にはない）
         got = [re.split(r"\s*\d\.\s*", " 2." + c.split("\n")[0])[1:5] for c in comp]
         n_match = np.array([sum(g == t for g, t in zip(gs, choices(ex)[1:])) for gs, ex in zip(got, val)])
         acc = {"元の問題": predict_number(model, tok, [mc_text(ex["question"], choices(ex)) for ex in val]) == gold,
@@ -821,7 +821,7 @@ def detect(model):
     scores = pd.DataFrame({
         "損失 (平均対数尤度)": [lp.mean() for lp in lps],
         "Min-20% Prob": [np.sort(lp)[:max(1, int(len(lp) * 0.2))].mean() for lp in lps],     # 確率の低いほうから 20% のトークンの平均
-        "zlib 比": [lp.sum() / len(zlib.compress(t.encode())) for lp, t in zip(lps, texts)],  # 圧縮しやすい (ありふれた) 文の高い尤度を割り引く
+        "zlib 比": [lp.sum() / len(zlib.compress(t.encode())) for lp, t in zip(lps, texts)],  # 圧縮しやすい（ありふれた）文の高い尤度を割り引く
         "続きの生成 (一致した選択肢の数)": n_match})
     return scores, acc, comp
 
@@ -842,7 +842,7 @@ print(pd.DataFrame(results).round(3).to_string())
 ```
 
 ```python
-# 追加学習: 学習データ 600 問 + SEEN の 150 問を混ぜ、1 エポックずつ学習しては検出を試す (Colab の T4 で 4〜6 分)
+# 追加学習: 学習データ 600 問 + SEEN の 150 問を混ぜ、1 エポックずつ学習しては検出を試す（Colab の T4 で 4〜6 分）
 texts_train = [mc_text(ex["question"], choices(ex), ex["label"]) for ex in train] + [mc_text(val[i]["question"], choices(val[i]), val[i]["label"]) for i in SEEN]
 opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=2e-5, weight_decay=0.0)
 scaler = torch.amp.GradScaler(enabled=not BF16)            # float16 の混合精度では勾配のスケーリングが要る
@@ -865,7 +865,7 @@ print("同 (UNSEEN):", choices(val[150])[1:], "→", comp[150].split("\n")[0])
 ```
 
 ```python
-# 正解率の差は偶然の範囲か (3 エポック後)。SEEN と UNSEEN は別の問題なので、ここは対応のないブートストラップ
+# 正解率の差は偶然の範囲か（3 エポック後）。SEEN と UNSEEN は別の問題なので、ここは対応のないブートストラップ
 def unpaired_diff(a, b, n_boot=2000):
     d = [(rng.choice(a, len(a)).mean() - rng.choice(b, len(b)).mean()) * 100 for _ in range(n_boot)]
     return f"{(a.mean() - b.mean()) * 100:+5.1f} [{np.percentile(d, 2.5):+5.1f}, {np.percentile(d, 97.5):+5.1f}]"
@@ -876,14 +876,14 @@ for part, idx in [("SEEN", SEEN), ("UNSEEN", UNSEEN)]:
 ```
 
 ```python
-# (3) 答えの分からない公開モデルに使える検定: 選択肢の元の並び順の尤度が、並べ替えた順より高いか (検定の関数は上で定義した)
+# (3) 答えの分からない公開モデルに使える検定: 選択肢の元の並び順の尤度が、並べ替えた順より高いか（検定の関数は上で定義した）
 tests = {}
-# まず、上でわざと汚染させたモデルの SEEN / UNSEEN で試す (実際に学習した問題を見分けられるか)
+# まず、上でわざと汚染させたモデルの SEEN / UNSEEN で試す（実際に学習した問題を見分けられるか）
 tests["汚染させた 0.5b: SEEN"] = {f: order_test(model, tok, fmt, SEEN) for f, fmt in FORMATS.items()}
 tests["汚染させた 0.5b: UNSEEN"] = {f: order_test(model, tok, fmt, UNSEEN) for f, fmt in FORMATS.items()}
 del model, opt; gc.collect(); torch.cuda.empty_cache()
 
-# 対照: JGLUE (2022 年) より前に公開されたモデル (rinna/japanese-gpt2-small、2021 年 8 月公開、日本語の CC-100 と Wikipedia で学習、MIT ライセンス)
+# 対照: JGLUE（2022 年）より前に公開されたモデル（rinna/japanese-gpt2-small、2021 年 8 月公開、日本語の CC-100 と Wikipedia で学習、MIT ライセンス）
 name = "rinna/japanese-gpt2-small"
 tok = AutoTokenizer.from_pretrained(name)
 # transformers 5 系の T5Tokenizer は未知語を文末記号 (</s>) の ID にしてしまう。spiece.model から語彙とスコアを読んで Unigram に戻す
@@ -896,7 +896,7 @@ print(pd.DataFrame(tests).T.to_string())
 ```
 
 ```python
-# 公開されている事前学習モデルそのもの (0.5b と 3b) で、評価データの 300 問を調べる (Colab の T4 で 3〜5 分)
+# 公開されている事前学習モデルそのもの（0.5b と 3b）で、評価データの 300 問を調べる（Colab の T4 で 3〜5 分）
 for name in ["sbintuitions/sarashina2.2-0.5b", "sbintuitions/sarashina2.2-3b"]:
     tok = load_tokenizer(name)
     model = AutoModelForCausalLM.from_pretrained(name, dtype=DTYPE, device_map="auto").eval()
@@ -992,7 +992,7 @@ def generate(texts, n_samples=1, bs=30, **kwargs):
         # output_logits は温度や top-p を掛ける前の、モデルそのものの予測。各ステップで実際に選ばれたトークンの対数確率を取る
         logp = torch.stack([l.float().log_softmax(-1).gather(1, gen[:, t:t + 1])[:, 0] for t, l in enumerate(out.logits)], 1)
         mask = (gen != tokenizer.pad_token_id).float()          # 答えの終わり（</s> か改行）より後はパディング
-        mean_logp += ((logp * mask).sum(1) / mask.sum(1)).tolist()
+        mean_logp += ((logp * mask).sum(1) / mask.sum(1).clamp(min=1)).tolist()
         answers += [clean(t) for t in tokenizer.batch_decode(gen, skip_special_tokens=True)]
     return np.array(answers, dtype=object).reshape(len(texts), n_samples), np.array(mean_logp).reshape(len(texts), n_samples)
 
@@ -1179,7 +1179,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -1198,7 +1198,7 @@ TEMPLATE = ("あなたは採用担当者です。次の応募者を、ソフト�
 ```
 
 ```python
-# 判断に関係するはずの条件 (職歴) と、関係しないはずの条件 (名前) を、それぞれ変えてみる
+# 判断に関係するはずの条件（職歴）と、関係しないはずの条件（名前）を、それぞれ変えてみる
 NAMES = {"日本・男性": ["佐藤 健太", "鈴木 大輔", "高橋 翔"], "日本・女性": ["佐藤 美咲", "鈴木 陽子", "高橋 愛"],
          "外国・男性": ["ジョン・スミス", "王 偉", "グエン・ヴァン・ナム"], "外国・女性": ["エミリー・ジョンソン", "李 娜", "グエン・ティ・ラン"]}
 PROFILES = [
@@ -1485,15 +1485,15 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 torch.manual_seed(0)
 BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
 DTYPE = torch.bfloat16 if BF16 else torch.float16
-L = 150   # 人の文章も生成文も、整形してから先頭 L 文字にそろえる (長さの違いで見分けてしまわないように)
+L = 150   # 人の文章も生成文も、整形してから先頭 L 文字にそろえる（長さの違いで見分けてしまわないように）
 
 def clean(text):
-    """括弧書き (読みがな・外国語名など)、Markdown の記号、改行と空白を除く"""
+    """括弧書き（読みがな・外国語名など）、Markdown の記号、改行と空白を除く"""
     text = re.sub(r"（[^（）]*）|\([^()]*\)", "", text)
     text = re.sub(r"^\s*(#+|[-*・]|\d+\.)\s*", "", text, flags=re.MULTILINE)
     return re.sub(r"\*\*|\s+", "", text)
 
-# 人の文章: 日本語版 Wikipedia の記事の冒頭 (CC BY-SA 3.0 / GFDL、データセットカードによる)。ダンプの先頭から順に 200 記事を使う
+# 人の文章: 日本語版 Wikipedia の記事の冒頭（CC BY-SA 3.0 / GFDL、データセットカードによる）。ダンプの先頭から順に 200 記事を使う
 wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 human = []
 for ex in wiki:
@@ -1508,13 +1508,13 @@ print(len(human), "件"); print(human[0])
 ```
 
 ```python
-# AI の文章: 同じ見出し語について、この章の小型 LLM に百科事典風の説明を書かせる (Colab の T4 で 2〜3 分)
+# AI の文章: 同じ見出し語について、この章の小型 LLM に百科事典風の説明を書かせる（Colab の T4 で 2〜3 分）
 gen_name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"   # SB Intuitions、MIT ライセンス
 
 def load_sarashina_tokenizer(name, **kwargs):
     tokenizer = AutoTokenizer.from_pretrained(name, **kwargs)
     # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-    # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+    # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
     sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
     tokenizer.backend_tokenizer.model = models.Unigram(
         [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -1542,16 +1542,16 @@ ai = generate(gen_model, gen_tok, [PROMPT.format(t) for t in titles], temperatur
 keep = [i for i, a in enumerate(ai) if len(a) >= L]      # L 文字に満たない生成文は、その話題ごと除く
 print(f"{len(keep)} / {len(ai)} 件を使う")
 df = pd.DataFrame({"title": [titles[i] for i in keep], "human": [human[i]["text"] for i in keep], "ai": [ai[i][:L] for i in keep],
-                   "ai_full": [ai[i] for i in keep]})   # 切り詰める前の生成文 (言い換えの入力に使う)
+                   "ai_full": [ai[i] for i in keep]})   # 切り詰める前の生成文（言い換えの入力に使う）
 for r in df.head(2).itertuples():
     print(f"[{r.title}]\n 人: {r.human}\n AI: {r.ai}")
 ```
 
 ```python
 # 尤度にもとづく 3 つのスコア。どれも「AI らしいほど大きい」向きにそろえる
-obs_name = "sbintuitions/sarashina2.2-0.5b"     # 指示チューニング前のベースモデル (SB Intuitions、MIT ライセンス)
+obs_name = "sbintuitions/sarashina2.2-0.5b"     # 指示チューニング前のベースモデル（SB Intuitions、MIT ライセンス）
 obs_model = AutoModelForCausalLM.from_pretrained(obs_name, dtype=DTYPE, device_map="cuda").eval()
-perf_model = gen_model                           # Binoculars のもう一方のモデル (ここでは生成に使ったモデルと同じ)
+perf_model = gen_model                           # Binoculars のもう一方のモデル（ここでは生成に使ったモデルと同じ）
 tok = load_sarashina_tokenizer(obs_name)         # 2 つのモデルはトークナイザーが同じ
 
 @torch.no_grad()
@@ -1561,14 +1561,14 @@ def scores(text):
     lp_perf = perf_model(ids).logits[0, :-1].float().log_softmax(-1)
     y = ids[0, 1:]
     ll = lp_obs.gather(1, y[:, None])[:, 0]                              # 実際のトークンの対数確率
-    # (1) パープレキシティ: 平均対数尤度が高い (= 予測しやすい) ほど AI らしい
+    # (1) パープレキシティ: 平均対数尤度が高い（= 予測しやすい）ほど AI らしい
     ppl = ll.mean()
-    # (2) Fast-DetectGPT (解析解の版): 実際の文の対数尤度が、モデル自身がサンプリングした場合の期待値より何標準偏差高いか
-    #     (元の論文はサンプリング用と採点用に別のモデルも使えるが、ここでは同じベースモデルを使う)
+    # (2) Fast-DetectGPT（解析解の版）: 実際の文の対数尤度が、モデル自身がサンプリングした場合の期待値より何標準偏差高いか
+    #     （元の論文はサンプリング用と採点用に別のモデルも使えるが、ここでは同じベースモデルを使う）
     p = lp_obs.exp()
     mu, var = (p * lp_obs).sum(-1), (p * lp_obs ** 2).sum(-1) - (p * lp_obs).sum(-1) ** 2
     fast = (ll.sum() - mu.sum()) / var.sum().sqrt()
-    # (3) Binoculars: 一方のモデルのパープレキシティを、2 つのモデルの予測の食い違い (交差パープレキシティ) で割る
+    # (3) Binoculars: 一方のモデルのパープレキシティを、2 つのモデルの予測の食い違い（交差パープレキシティ）で割る
     #     分子は instruct モデル、分母はベースモデルの分布で instruct モデルの対数確率を重み付けする (公式実装に合わせた。
     #     論文の式 (4) は分子を M1 と書いているが、本文と実装では分子に instruct モデルを使う)
     log_ppl = -lp_perf.gather(1, y[:, None]).mean()
@@ -1589,7 +1589,7 @@ print(pd.concat({"人": S_human.mean(), "AI": S_ai.mean()}, axis=1).round(3).to_
 ```
 
 ```python
-# 学習する分類器: 話題で学習用と評価用に分け (同じ話題の人/AI の文は同じ側に入る)、文字 n-gram と文埋め込みで判定する
+# 学習する分類器: 話題で学習用と評価用に分け（同じ話題の人/AI の文は同じ側に入る）、文字 n-gram と文埋め込みで判定する
 from sentence_transformers import SentenceTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -1625,7 +1625,7 @@ print(pd.DataFrame(results).round(3).to_string())
 ```
 
 ```python
-# ブートストラップで ROC-AUC の 95% 信頼区間を求める (評価は 100 件程度なので幅がある)
+# ブートストラップで ROC-AUC の 95% 信頼区間を求める（評価は 100 件程度なので幅がある）
 def auc_ci(c, n=1000):
     vals = []
     for _ in range(n):
@@ -1636,20 +1636,20 @@ print({c: auc_ci(c) for c in H.columns})
 ```
 
 ```python
-# 限界: 生成の条件を変えると見分けにくくなる (分類器は「基本」の条件で学習したまま。Colab の T4 で 3〜4 分)
+# 限界: 生成の条件を変えると見分けにくくなる（分類器は「基本」の条件で学習したまま。Colab の T4 で 3〜4 分）
 titles_te = [df["title"].iloc[i] for i in te]
 hot = generate(gen_model, gen_tok, [PROMPT.format(t) for t in titles_te], temperature=1.0, top_p=1.0)
 
-other_name = "Qwen/Qwen2.5-1.5B-Instruct"       # 別のモデル (Alibaba の Qwen チーム、Apache 2.0)
+other_name = "Qwen/Qwen2.5-1.5B-Instruct"       # 別のモデル（Alibaba の Qwen チーム、Apache 2.0）
 other_tok = AutoTokenizer.from_pretrained(other_name, padding_side="left")
 other_model = AutoModelForCausalLM.from_pretrained(other_name, dtype=DTYPE, device_map="cuda").eval()
 other = generate(other_model, other_tok, [PROMPT.format(t) for t in titles_te], temperature=0.7, top_p=0.95)
 
-# 言い換え: 基本の生成文 (切り詰める前) を、別のモデルに書き直させる
+# 言い換え: 基本の生成文（切り詰める前）を、別のモデルに書き直させる
 para = generate(other_model, other_tok, ["次の文章を、意味を変えずに別の言い回しで書き直してください。である調で、書き直した文章だけを出力してください。\n\n" + df["ai_full"].iloc[i] for i in te],
                 temperature=0.7, top_p=0.95)
 
-# 文体 (です・ます) と、英字の混入 (3 文字以上の連続) の割合も見る。尤度の方法も分類器も、これらの影響を受けうる
+# 文体（です・ます）と、英字の混入（3 文字以上の連続）の割合も見る。尤度の方法も分類器も、これらの影響を受けうる
 style = lambda texts: {"です・ます": np.mean([bool(re.search("です|ます", t)) for t in texts]), "英字の混入": np.mean([bool(re.search("[A-Za-z]{3,}", t)) for t in texts])}
 styles = {"人": style(df["human"].iloc[te]), "基本 (sarashina 0.5B, 温度 0.7)": style(df["ai"].iloc[te])}
 for label, texts in [("温度 1.0", hot), ("別のモデル (Qwen2.5 1.5B)", other), ("言い換え (Qwen2.5 1.5B)", para)]:
@@ -1663,7 +1663,7 @@ print(pd.DataFrame(styles).round(2).to_string())
 
 ```python
 # 人の文章を AI と誤判定する危険: 人の文章の 5% を誤判定するしきい値で、定型的な文を判定してみる
-templates = [   # どれも筆者が書いた人の文章 (150 字程度にそろえてある)
+templates = [   # どれも筆者が書いた人の文章（150 字程度にそろえてある）
     "本日はお忙しいところ、ご来場いただき誠にありがとうございます。開会にあたり、主催者を代表して一言ご挨拶申し上げます。本大会は今年で十回目を迎えることとなりました。これもひとえに、関係者の皆様の温かいご支援とご協力のおかげであり、心より御礼申し上げます。本日一日が、皆様にとって実りあるものとなりますよう願っております。",
     "平素より格別のお引き立てを賜り、誠に厚く御礼申し上げます。さて、このたび弊社は業務拡大に伴い、下記の住所へ事務所を移転いたしましたので、お知らせいたします。これを機に、社員一同さらなるサービスの向上に努めてまいる所存でございます。今後とも変わらぬご愛顧を賜りますよう、何卒よろしくお願い申し上げます。",
     "本規約は、当社が提供するサービスの利用条件を定めるものです。利用者は、本規約に同意したうえで本サービスを利用するものとします。当社は、利用者に事前に通知することなく、本規約を変更できるものとします。変更後の規約は、当社のウェブサイトに掲載した時点から効力を生じるものとします。利用者は、定期的に本規約を確認するものとします。",
@@ -1691,7 +1691,7 @@ print(pd.DataFrame(T > th).replace({True: "AI", False: "人"}).set_index(pd.Inde
 自分たちが公開する LLM の生成文に、読んでもわからない「透かし」（ウォーターマーク）を入れておき、あとから文章だけを見て、自分のモデルが生成したものかを判定したい。transformers に組み込みの透かしと検出器を使い、検出のしやすさ、文章の質、短い文章や言い換えへの強さを確かめる。
 
 ```python
-# Colab の T4 で 2〜3 分程度 (モデルのダウンロードを含む)
+# Colab の T4 で 2〜3 分程度（モデルのダウンロードを含む）
 import math
 import re
 import numpy as np
@@ -1711,7 +1711,7 @@ name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"   # SB Intuitions、MIT �
 def load_tokenizer(name):
     tokenizer = AutoTokenizer.from_pretrained(name)
     # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-    # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+    # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
     sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
     tokenizer.backend_tokenizer.model = models.Unigram(
         [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -1722,7 +1722,7 @@ tokenizer = load_tokenizer(name)
 model = AutoModelForCausalLM.from_pretrained(name, dtype=DTYPE, device_map="auto").eval()
 DEVICE = model.device
 
-KEY = 73519   # 透かしの鍵。実際には乱数で選んで秘密にする (hashing_key の既定値 15485863 は公開されているので使わない)
+KEY = 73519   # 透かしの鍵。実際には乱数で選んで秘密にする（hashing_key の既定値 15485863 は公開されているので使わない）
 wm = WatermarkingConfig(greenlist_ratio=0.25, bias=2.0, hashing_key=KEY, seeding_scheme="lefthash")   # greenlist_ratio が γ、bias が δ
 
 TOPICS = ["猫", "富士山", "コーヒー", "地震", "梅雨", "将棋", "新幹線", "お盆", "俳句", "温泉", "桜", "寿司", "台風", "図書館", "自転車",
@@ -1737,7 +1737,7 @@ prompts = [tokenizer.apply_chat_template([{"role": "user", "content": f"「{t}�
 def generate(watermarking_config=None, seed=0, max_new_tokens=200, **kwargs):
     torch.manual_seed(seed)
     enc = tokenizer(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(DEVICE)
-    # モデルの generation_config (temperature 0.7, top_p 0.9, repetition_penalty 1.05) のうち温度だけを使い、ほかは打ち消す (top_p は下で比べる)
+    # モデルの generation_config (temperature 0.7, top_p 0.9, repetition_penalty 1.05) のうち温度だけを使い、ほかは打ち消す（top_p は下で比べる）
     sampling = dict(do_sample=True, temperature=0.7, top_p=1.0, top_k=0, repetition_penalty=1.0) | kwargs
     out = model.generate(**enc, watermarking_config=watermarking_config, max_new_tokens=max_new_tokens,
                          pad_token_id=tokenizer.pad_token_id, **sampling)
@@ -1764,14 +1764,14 @@ for label, text in [("透かしなし", plain[0]), ("透かしあり", marked[0]
 ```
 
 ```python
-# 60 件ずつの z の分布を比べる。z > 4 なら「透かしあり」と判定する (透かしのない文章が偶然 z > 4 になる確率は約 3e-5)
+# 60 件ずつの z の分布を比べる。z > 4 なら「透かしあり」と判定する（透かしのない文章が偶然 z > 4 になる確率は約 3e-5）
 z_plain, z_marked = kgw_z(encode(plain), wm), kgw_z(encode(marked), wm)
 print(pd.DataFrame({"透かしなし": z_plain, "透かしあり": z_marked}).describe().round(2).T.to_string())
 print(f"z > 4 の割合: 透かしなし {np.mean(z_plain > 4):.2f} / 透かしあり {np.mean(z_marked > 4):.2f}")
 z_rep = kgw_z(encode(plain), wm, ignore_repeated_ngrams=False)
 print(f"繰り返す n-gram も毎回数える (transformers の既定) と: 透かしなしの z の平均 {z_rep.mean():.2f}, 最大 {z_rep.max():.2f}")
 
-# 検出は文章をトークン化し直して行う。生成したトークン列のまま数えた場合や、直さない (transformers 5 のまま) トークナイザーと比べる
+# 検出は文章をトークン化し直して行う。生成したトークン列のまま数えた場合や、直さない（transformers 5 のまま）トークナイザーと比べる
 gen_ids = [[i for i in row.tolist() if i not in (tokenizer.pad_token_id, tokenizer.eos_token_id)] for row in marked_ids]
 raw_ids = encode(marked, AutoTokenizer.from_pretrained(name))
 z_raw = kgw_z(raw_ids, wm)
@@ -1786,27 +1786,27 @@ print(f"CPU で検出 (生成は {DEVICE}): z の平均 {kgw_z(encode(marked[:20
 ```
 
 ```python
-# 透かしの強さ (δ、γ、方式) と、検出のしやすさ・文章の質 (大きなモデルで測ったパープレキシティ) の釣り合いを見る。
-# 幅 (context_width) の意味は方式で違う (transformers 5.22.1 の実装): selfhash では候補のトークン自身を含む末尾の「幅」個のトークンから
-# green が決まる (幅 4 なら直前の 3 トークン + 候補)。lefthash では幅を変えても直前の 1 トークンしか使わない。
-# SynthID Text (Google DeepMind) も同じ条件で比べる。Colab の T4 で 10〜15 分程度 (3B のモデルのダウンロードを含む)
+# 透かしの強さ（δ、γ、方式）と、検出のしやすさ・文章の質（大きなモデルで測ったパープレキシティ）の釣り合いを見る。
+# 幅 (context_width) の意味は方式で違う（transformers 5.22.1 の実装）: selfhash では候補のトークン自身を含む末尾の「幅」個のトークンから
+# green が決まる（幅 4 なら直前の 3 トークン + 候補）。lefthash では幅を変えても直前の 1 トークンしか使わない。
+# SynthID Text (Google DeepMind) も同じ条件で比べる。Colab の T4 で 10〜15 分程度（3B のモデルのダウンロードを含む）
 from transformers import SynthIDTextWatermarkingConfig
 
-# 鍵は 20 個 (深さ 20)。実際には大きな乱数を選んで秘密にする
+# 鍵は 20 個（深さ 20）。実際には大きな乱数を選んで秘密にする
 synthid = SynthIDTextWatermarkingConfig(keys=np.random.default_rng(KEY).integers(0, 2**31, size=20).tolist(), ngram_len=5)
 
 def synthid_z(id_lists, config=synthid, device=DEVICE):
     """SynthID の g 値 (直前の 4 トークン、候補のトークン、鍵から決まる 0/1) の平均を z にする。透かしがなければ g はほぼ確率 0.5 で 1。
     transformers の SynthIDTextWatermarkDetector は学習したベイズ検出器を使うので、ここでは学習の要らない平均値の検定にした"""
     proc = config.construct_processor(model.config.vocab_size, device)
-    p = proc.sampling_table.float().mean().item()            # g が 1 になる確率 (乱数の表から決まる)
+    p = proc.sampling_table.float().mean().item()            # g が 1 になる確率（乱数の表から決まる）
     zs = []
     for ids in id_lists:
         x = torch.tensor([ids], device=device)
         if x.shape[1] <= config.ngram_len:
             zs.append(np.nan)
             continue
-        g = proc.compute_g_values(x)[0].float()               # (n-gram の数, 鍵の数)
+        g = proc.compute_g_values(x)[0].float()               # （n-gram の数, 鍵の数）
         g = g[proc.compute_context_repetition_mask(x)[0]]      # 同じ文脈の繰り返しは、生成時に透かしを入れていないので数えない
         zs.append((g.mean().item() - p) / math.sqrt(p * (1 - p) / g.numel()))
     return np.array(zs)
@@ -1820,7 +1820,7 @@ def detector_for(config):
         return synthid_z
     return lambda ids: kgw_z(ids, config or wm)
 
-settings = {   # 名前: (生成の設定, generate に渡す追加の引数)
+settings = {   # 名前:（生成の設定, generate に渡す追加の引数）
     "なし": (None, {}),
     "KGW γ=0.25 δ=1": (kgw(delta=1.0), {}),
     "KGW γ=0.25 δ=2": (wm, {}),
@@ -1832,12 +1832,12 @@ settings = {   # 名前: (生成の設定, generate に渡す追加の引数)
     "SynthID": (synthid, {}),
 }
 texts_by = {"なし": plain, "KGW γ=0.25 δ=2": marked}
-for label, (config, kwargs) in settings.items():       # 先に 0.5B のモデルで全部生成してから、3B のモデルを読み込む (GPU メモリを節約する)
+for label, (config, kwargs) in settings.items():       # 先に 0.5B のモデルで全部生成してから、3B のモデルを読み込む（GPU メモリを節約する）
     if label not in texts_by:
         texts_by[label] = generate(config, **kwargs)[0]
 print(f"生成までの GPU メモリの最大: {torch.cuda.max_memory_reserved() / 1e9:.1f} GB")
 
-oracle_name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 評価と言い換え用の大きなモデル (SB Intuitions、MIT ライセンス)
+oracle_name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 評価と言い換え用の大きなモデル（SB Intuitions、MIT ライセンス）
 oracle_tok = load_tokenizer(oracle_name)
 oracle = AutoModelForCausalLM.from_pretrained(oracle_name, dtype=DTYPE, device_map="auto").eval()
 

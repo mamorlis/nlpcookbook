@@ -15,7 +15,7 @@ import subprocess
 from rhoknp import Document
 
 def kwja(text, model_size="base"):
-    """KWJA を実行して、解析結果を rhoknp の Document として返す (初回はモデルのダウンロードに数分かかる)"""
+    """KWJA を実行して、解析結果を rhoknp の Document として返す（初回はモデルのダウンロードに数分かかる）"""
     result = subprocess.run(["kwja", "--text", text, "--tasks", "char,word", "--model-size", model_size],
                             capture_output=True, text=True, check=True)
     return Document.from_knp(result.stdout)
@@ -30,7 +30,7 @@ for sent in doc.sentences:
 ```
 
 ```python
-# 項の種類を見る: 係り受けがある項 / 文内・文間のゼロ照応 / 文章の外を指す外界照応 (著者・読者・不特定の人)
+# 項の種類を見る: 係り受けがある項 / 文内・文間のゼロ照応 / 文章の外を指す外界照応（著者・読者・不特定の人）
 from rhoknp.cohesion import EndophoraArgument, ExophoraArgument
 
 for bp in doc.base_phrases:
@@ -112,7 +112,7 @@ def kwja(text, model_size="base"):
 text = "山田社長は新製品を発表した。彼はこの製品が同社の主力になると述べた。山田氏によると、発売は来年の春だという。"
 doc = kwja(text)
 
-# 同じものを指す基本句をまとめる (共参照クラスタ)
+# 同じものを指す基本句をまとめる（共参照クラスタ）
 clusters, seen = [], set()
 for bp in doc.base_phrases:
     if bp.global_index in seen:
@@ -148,7 +148,7 @@ for bp in doc.sentences[0].base_phrases:
 import stanza
 
 stanza.download("en", processors="tokenize,coref", verbose=False)
-nlp = stanza.Pipeline("en", processors="tokenize,coref", verbose=False)   # 多言語の XLM-R large を使うモデル (約 2GB)
+nlp = stanza.Pipeline("en", processors="tokenize,coref", verbose=False)   # 多言語の XLM-R large を使うモデル（約 2GB）
 
 text = ("Barack Obama was born in Hawaii. He was elected president in 2008, and his wife Michelle joined him in Washington. "
         "Apple unveiled a new phone on Tuesday. The company said it would go on sale next month.")
@@ -165,7 +165,7 @@ PRONOUNS = {"he", "him", "his", "she", "her", "hers", "it", "its", "they", "them
 POSSESSIVE = {"his", "her", "its", "their"}
 
 def resolve(doc):
-    """代名詞の言及を、その連鎖の代表的な言及 (最も具体的な表現) に置き換える"""
+    """代名詞の言及を、その連鎖の代表的な言及（最も具体的な表現）に置き換える"""
     replace = {}
     for chain in doc.coref:
         for m in chain.mentions:
@@ -334,6 +334,10 @@ print([(h, t, d["relation"]) for h, t, d in G.edges(data=True) if "Toyota" in h]
 文中の 2 つの名詞の間の関係（「原因と結果」「部分と全体」「中身と容器」など）を、自分のラベルで分類するモデルを学習したい。エンティティを `<e1>…</e1>` などの印で囲み、BERT をファインチューニングする。
 
 ```python
+!pip install -q datasets accelerate
+```
+
+```python
 import re
 import numpy as np
 import pandas as pd
@@ -492,6 +496,10 @@ for s in ["The <e1>fire</e1> was caused by a faulty <e2>heater</e2>.",
 文中の「アップル」が企業なのか果物なのか、どのエンティティなのかを特定して、知識ベースの ID に結び付けたい。
 
 ```python
+!pip install -q sentence-transformers
+```
+
+```python
 import time
 import numpy as np
 import requests
@@ -564,7 +572,7 @@ for t in parser.parse(text):
 ```
 
 ```python
-# TIMEX3 形式のタグとして出力 (TimeML。時間情報のアノテーションの標準形式)
+# TIMEX3 形式のタグとして出力（TimeML。時間情報のアノテーションの標準形式）
 for t in parser.parse("明日の朝9時に東京を出発して、3時間かけて京都に行く。"):
     print(t.to_tag())
 ```
@@ -589,7 +597,7 @@ from fugashi import Tagger
 
 tagger = Tagger()
 
-MODALITY = [  # (ラベル, 正規表現)。長い表現を先に照合する
+MODALITY = [  # （ラベル, 正規表現）。長い表現を先に照合する
     ("推量", r"かもしれない|かもしれません|かも知れない|だろう|でしょう|と思われる|らしい|ようだ|みたいだ|はずだ"),
     ("伝聞", r"そうだ$|そうです$|とのことだ|という$|といいます$|と言われている"),
     ("義務", r"なければならない|なければなりません|べきだ|べきです|ねばならない|ないといけない"),
@@ -621,7 +629,7 @@ for s in ["彼は会議に出席した。", "彼は会議に出席しなかっ�
 ```
 
 - 「なければならない」「てはいけない」の「ない」は、否定ではなく義務・禁止の一部。先にモダリティ表現を取り除いてから否定を数えるのがポイント。
-- この規則は文末の述語しか見ていない。「来なかった人が合格した」のような従属節の否定、「全員は来なかった」のような否定の作用域（スコープ）は扱えない。
+- この規則は文全体の助動詞を単純に数えているため、「来なかった人が合格した」「一度も失敗しなかった人はいないだろう」のような従属節の否定・時制や、「全員は来なかった」のような否定の作用域（スコープ）は正しく扱えない。
 - 事実性（その出来事が実際に起きたと書き手が述べているか）の判定は、否定・モダリティ・時制・条件節（「もし〜なら」）の組み合わせで決まる。医療文書の所見抽出（「〜を認めない」）などで実用上とても重要。
 - この章の前半で扱った KWJA も、基本句の素性として時制やモダリティの情報を出力する。
 
@@ -648,7 +656,7 @@ print({c: tokenizer.tokenize(c) for cs in CONNECTIVES.values() for c in cs})    
 
 @torch.no_grad()
 def connective_score(first, second, connective):
-    """接続表現を入れた文で、その接続表現のトークンを 1 つずつ [MASK] にして予測させ、対数確率の平均をとる (疑似対数尤度)"""
+    """接続表現を入れた文で、その接続表現のトークンを 1 つずつ [MASK] にして予測させ、対数確率の平均をとる（疑似対数尤度）"""
     enc = tokenizer(f"{first}{connective}、{second}", return_tensors="pt")
     ids = enc["input_ids"][0]
     conn_ids = tokenizer(connective, add_special_tokens=False)["input_ids"]
@@ -679,7 +687,7 @@ for a, b in examples:
 ```
 
 ```python
-# 明示的な接続表現のある文の組をコーパスから集めて、正解率を測る (接続表現を隠して当てさせる)
+# 明示的な接続表現のある文の組をコーパスから集めて、正解率を測る（接続表現を隠して当てさせる）
 import re
 from datasets import load_dataset
 
@@ -702,7 +710,7 @@ print({rel: len(items) for rel, items in by_rel.items()}, "→ 評価に", len(t
 import numpy as np
 import pandas as pd
 
-# 補正: 関係ごとのスコアの平均 (= その関係の接続表現が、文の中身と関係なく選ばれやすい度合い) を求める
+# 補正: 関係ごとのスコアの平均（= その関係の接続表現が、文の中身と関係なく選ばれやすい度合い）を求める
 cal_scores = [relation_scores(a, b) for a, b, _ in calibration]
 prior = {rel: float(np.mean([s[rel] for s in cal_scores])) for rel in CONNECTIVES}
 print("関係ごとの平均スコア:", {rel: round(v, 2) for rel, v in prior.items()})
