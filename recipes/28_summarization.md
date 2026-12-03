@@ -71,7 +71,7 @@ class MecabTokenizer:
 scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2", "rougeL"], tokenizer=MecabTokenizer())
 ref = "政府は来年度予算案を閣議決定し、一般会計の総額は過去最大となった。"
 for hyp in ["政府は来年度予算案を決定し、総額は過去最大となった。", "来年度の予算は過去最大の規模である。", "今日は天気が良い。"]:
-    s = scorer.score(ref, hyp)    # 引数の順番は (参照, 出力)
+    s = scorer.score(ref, hyp)    # 引数の順番は（参照, 出力）
     print(f"R1 {s['rouge1'].fmeasure:.3f}  R2 {s['rouge2'].fmeasure:.3f}  RL {s['rougeL'].fmeasure:.3f}  {hyp}")
 ```
 
@@ -151,7 +151,7 @@ def lexrank(sents, n=3):
     scores = nx.pagerank(nx.from_numpy_array(sim), weight="weight")
     return [sents[i] for i in sorted(sorted(scores, key=scores.get, reverse=True)[:n])]
 
-# 人手の要約がないので、記事のタイトルを「参照要約」の代わりに使う (タイトルの語をどれだけ拾えたか = ROUGE の再現率)
+# 人手の要約がないので、記事のタイトルを「参照要約」の代わりに使う（タイトルの語をどれだけ拾えたか = ROUGE の再現率）
 scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2"], tokenizer=Tok())
 rows = []
 for name, method in [("ランダムな 3 文", random_pick), ("Lead-3 (先頭 3 文)", lead), ("LexRank", lexrank)]:
@@ -966,8 +966,8 @@ for k, s in summaries.items():
         print(c[c["主張"] != c["正解"]].to_string(index=False))
 
 # 段階的な方法では、集計の判定と食い違う主張を伝えて、1 回だけ書き直させる
-# 多数派の基準は 2 つある。上の検査は、正解の肯定率と 6 割の基準（side）で採点する（要約が書く割合には件数がなく、区間を作れないため）。
-# 書き直しの指示は、LLM に渡した集計の信頼区間（verdict）で判定する。実際の口コミには正解がないので、使えるのは verdict のほうである
+# 多数派の基準は 2 つある。上の検査は、正解の肯定率と 6 割の基準 (side) で採点する（要約が書く割合には件数がなく、区間を作れないため）。
+# 書き直しの指示は、LLM に渡した集計の信頼区間 (verdict) で判定する。実際の口コミには正解がないので、使えるのは verdict のほうである
 c = overall_claims(staged)
 wrong = [f"「{r.観点}」を「{r.主張}」と書いていますが、集計では「{verdict(table.loc[r.観点])}」です。" for r in c.itertuples() if r.主張 != verdict(table.loc[r.観点])]
 if wrong:
@@ -1005,7 +1005,7 @@ with torch.no_grad():
 - 割合には件数と信頼区間を添える。接客の肯定率 0.46 は 95% 区間が 0.35〜0.58 で 0.5 をまたぐので、「否定が多い」ではなく「賛否が分かれる」と書くのが正しい。口コミが数十件しかない店や商品では、区間はさらに広がる。
 - 要約の検査は、割合の表現と評価の語を正規表現で読み取る簡単なもので、「約 40% の口コミでは部屋が狭く」のような書き方は読み取れない（表の NaN）。この章の「要約が原文と食い違っていないか検査する」の NLI は、4 組のうち 3 組（「賛否が分かれる」は含意、「不満が多い」は矛盾、「改善の余地があると感じる宿泊客もいる」は中立）は妥当に判定したが、「ほぼ半々」から「肯定的な意見が多い」を含意 0.98 と判定し、この例では割合の言い違いを見分けられなかった。割合の主張は、数えた結果と突き合わせて確かめる。
 - 段階的な方法は、この章の「長い文書を分割して要約する」の map-reduce と同じ形だが、まとめる段階を LLM ではなくコードの集計にしている。部分要約を LLM にまとめさせると件数の情報が失われるので、割合を伝える要約では、数える部分をコードに任せる。
-- 正解の割合がわかるように、口コミはこのレシピのために作った（感情分析と意見・有害表現の分析の章の「観点ごとにポジティブ・ネガティブを判定する（アスペクトベース感情分析）」の chABSA は有価証券報告書の文なので使っていない）。実際の口コミでは、楽天トラベルのレビューや、その約 7 万文に 7 項目の観点と極性を付けたコーパスがあるが、国立情報学研究所の IDR を通じて、国内の大学と公的研究機関の研究者に学術研究の目的に限って提供されている。Amazon の多言語レビューコーパス (MARC) は配布が終了し、ライセンスも非商用の学術研究に限られていた。モデルは sarashina2.2-3b-instruct（SB Intuitions、MIT ライセンス）と mDeBERTa-v3-base-mnli-xnli（MIT ライセンス）。数値は 検証の GPU で float16 の経路（`BF16 = False`、T4 と同じ dtype）で実行したもので、GPU メモリの最大使用量は 8.9 GB だった。トークナイザーの修正については、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。
+- 正解の割合がわかるように、口コミはこのレシピのために作った（感情分析と意見・有害表現の分析の章の「観点ごとにポジティブ・ネガティブを判定する（アスペクトベース感情分析）」の chABSA は有価証券報告書の文なので使っていない）。実際の口コミでは、楽天トラベルのレビューや、その約 7 万文に 7 項目の観点と極性を付けたコーパスがあるが、国立情報学研究所の IDR を通じて、国内の大学と公的研究機関の研究者に学術研究の目的に限って提供されている。Amazon の多言語レビューコーパス (MARC) は配布が終了し、ライセンスも非商用の学術研究に限られていた。モデルは sarashina2.2-3b-instruct（SB Intuitions、MIT ライセンス）と mDeBERTa-v3-base-mnli-xnli（MIT ライセンス）。数値は検証の GPU で float16 の経路（`BF16 = False`、T4 と同じ dtype）で実行したもので、GPU メモリの最大使用量は 8.9 GB だった。トークナイザーの修正については、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。
 
 ## 会議の書き起こしから議事録を作る（決定事項・ToDo を JSON で抜き出す） {meeting_minutes gpu}
 
@@ -1897,7 +1897,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForMaskedLM.from_pretrained(name).eval()
 
 def complex_words(sentence, threshold=4.0):
-    """1. 難しい語の特定: 内容語のうち、頻度 (Zipf 尺度) がしきい値より低いものを難しい語とする"""
+    """1. 難しい語の特定: 内容語のうち、頻度（Zipf 尺度）がしきい値より低いものを難しい語とする"""
     out = []
     for w in tagger(sentence):
         if w.feature.pos1 in ("名詞", "動詞", "形容詞", "形状詞", "副詞") and w.feature.pos2 not in ("固有名詞", "数詞", "非自立可能"):
@@ -1913,7 +1913,7 @@ print(complex_words(sentence))
 ```python
 @torch.no_grad()
 def candidates(sentence, target, k=30):
-    """2. 言い換え候補の生成: 「元の文 [SEP] 対象語をマスクした文」を与え、マスクに入る語を予測させる (元の文を見せると、意味の近い語が出やすい)"""
+    """2. 言い換え候補の生成: 「元の文 [SEP] 対象語をマスクした文」を与え、マスクに入る語を予測させる（元の文を見せると、意味の近い語が出やすい）"""
     masked = sentence.replace(target, tokenizer.mask_token, 1)
     enc = tokenizer(sentence, masked, return_tensors="pt")
     pos = (enc["input_ids"][0] == tokenizer.mask_token_id).nonzero()[0, 0]
@@ -1922,16 +1922,17 @@ def candidates(sentence, target, k=30):
     return [(tokenizer.convert_ids_to_tokens(int(i)), float(p)) for p, i in zip(top.values, top.indices)]
 
 def simplify_word(sentence, target, k=30, min_prob=0.02):
-    """3. 候補の選別と順位付け: 元の語と同じ品詞で、元の語より頻度が高く (やさしく)、文脈に合う確率が一定以上の語だけを残す"""
+    """3. 候補の選別と順位付け: 元の語と同じ品詞で、元の語より頻度が高く（やさしく）、文脈に合う確率が一定以上の語だけを残す"""
     target_word = next(w for w in tagger(target))
     target_pos, target_zipf = target_word.feature.pos1, zipf_frequency(target_word.feature.lemma or target, "ja")
     ranked = []
     for cand, p in candidates(sentence, target, k):
         if cand.startswith("##") or cand == target or cand in target or target in cand:
             continue
-        w = next(iter(tagger(cand)), None)
-        z = zipf_frequency(cand, "ja")
-        if w is not None and len(tagger(cand)) == 1 and w.feature.pos1 == target_pos and z > target_zipf and p >= min_prob:
+        tokens = list(tagger(cand))
+        w = tokens[0] if len(tokens) == 1 else None
+        z = zipf_frequency((w.feature.lemma or cand) if w is not None else cand, "ja")
+        if w is not None and w.feature.pos1 == target_pos and z > target_zipf and p >= min_prob:
             ranked.append((cand, round(z, 2), round(p, 3)))
     return sorted(ranked, key=lambda x: -x[2])[:5]                 # 文脈に合う確率の高い順
 
@@ -2313,7 +2314,7 @@ def edit_distance(a, b):
             prev, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, prev + (ca != cb))
     return d[-1]
 
-TASKS = {  # 課題: （入力, 正解（なければ None）, 目標の文体）
+TASKS = {  # 課題:（入力, 正解（なければ None）, 目標の文体）
     "→敬体": ([p for p, _ in PAIRS], [[q] for _, q in PAIRS], "敬体"),
     "→常体": ([q for _, q in PAIRS], [[p, p.replace("である", "だ")] for p, _ in PAIRS], "常体"),   # 「である」「だ」どちらも正解
     "くだけ→敬語": ([c for c, _ in CASUAL], None, "敬体"),

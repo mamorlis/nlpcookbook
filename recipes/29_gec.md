@@ -42,7 +42,7 @@ for s, t in pairs:
     print(diff_text(s, t))
 ```
 
-- 文字単位の差分は細かすぎることがある（「面白い**でし**た」→「面白**かっ**た**です**」）。単語単位で見たいときは次項のように分かち書きしてから比べる。
+- 文字単位の差分は細かすぎることがある（「面白**い**で**した**」→「面白**かった**で**す**」）。単語単位で見たいときは次項のように分かち書きしてから比べる。
 - `autojunk=False` を付けないと、長い文で頻出文字が無視されて差分が粗くなることがある。
 
 ## 訂正前後の文から編集（置換・挿入・削除）を取り出す {edit_extraction}
@@ -111,7 +111,7 @@ for e in edits:
 ```
 
 ```python
-# M2 形式 (GEC の標準的なアノテーション形式) で出力
+# M2 形式（GEC の標準的なアノテーション形式）で出力
 print("S", orig.text)
 for e in edits:
     print(e.to_m2())
@@ -139,7 +139,7 @@ A -1 -1|||noop|||-NONE-|||REQUIRED|||-NONE-|||0
 """
 
 def read_m2(text):
-    """[(原文のトークン列, {アノテータ ID: [(開始, 終了, タイプ, 訂正), ...]}), ...]"""
+    """[（原文のトークン列, {アノテータ ID: [（開始, 終了, タイプ, 訂正）, ...]}）, ...]"""
     data = []
     for block in text.strip().split("\n\n"):
         lines = block.split("\n")
@@ -249,7 +249,7 @@ print(spell.unknown(["nlp", "tokenizer", "transformr"]))
 
 ```python
 !pip install -q symspellpy==6.10.2 pyspellchecker==0.9.1
-# 評価用: Peter Norvig が Birkbeck spelling error corpus (Roger Mitton) から取り出した (誤り, 正解) の組。ライセンスの記載はない
+# 評価用: Peter Norvig が Birkbeck spelling error corpus (Roger Mitton) から取り出した（誤り, 正解）の組。ライセンスの記載はない
 !wget -nc -q https://norvig.com/spell-testset1.txt
 ```
 
@@ -257,7 +257,7 @@ print(spell.unknown(["nlp", "tokenizer", "transformr"]))
 import importlib.resources
 from symspellpy import SymSpell, Verbosity
 
-# 同梱の英語の辞書 (約 8 万語と頻度)。SymSpell の README によると、Google Books Ngram (CC BY 3.0) と SCOWL の両方にある語から作られている
+# 同梱の英語の辞書（約 8 万語と頻度）。SymSpell の README によると、Google Books Ngram (CC BY 3.0) と SCOWL の両方にある語から作られている
 sym = SymSpell(max_dictionary_edit_distance=2)
 res = importlib.resources.files("symspellpy")
 sym.load_dictionary(str(res / "frequency_dictionary_en_82_765.txt"), term_index=0, count_index=1)
@@ -301,7 +301,7 @@ for name, f in [("symspellpy", by_symspell), ("pyspellchecker", by_pyspellchecke
 ```
 
 ```python
-# 文脈を使う: symspellpy の候補 (元の語も含む) を、マスク言語モデルで文脈に合う順に並べ替える
+# 文脈を使う: symspellpy の候補（元の語も含む）を、マスク言語モデルで文脈に合う順に並べ替える
 import re
 import torch
 from transformers import AutoModelForMaskedLM, AutoTokenizer
@@ -312,7 +312,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 mlm = AutoModelForMaskedLM.from_pretrained(name).eval()
 
 def candidates(word, k=15):
-    """編集距離 2 までの辞書の語のうち、頻度の高い k 語 (短い語は距離 1 まで)。辞書にある元の語は必ず残す"""
+    """編集距離 2 までの辞書の語のうち、頻度の高い k 語（短い語は距離 1 まで）。辞書にある元の語は必ず残す"""
     hits = [h for h in sym.lookup(word, Verbosity.ALL, max_edit_distance=2) if h.distance <= 1 or len(word) >= 4]
     cands = {h.term: h.distance for h in sorted(hits, key=lambda h: -h.count)[:k]}
     if word in sym.words:
@@ -321,7 +321,7 @@ def candidates(word, k=15):
 
 @torch.no_grad()
 def context_scores(words, i, cands):
-    """i 番目の語を各候補に置き換えたときの、その語の対数確率 (複数トークンの語は、自分と後ろのトークンを隠して 1 トークンずつ予測して足す)"""
+    """i 番目の語を各候補に置き換えたときの、その語の対数確率（複数トークンの語は、自分と後ろのトークンを隠して 1 トークンずつ予測して足す）"""
     left = tokenizer(" ".join(words[:i]), add_special_tokens=False)["input_ids"] if i else []
     right = tokenizer(" ".join(words[i + 1:]), add_special_tokens=False)["input_ids"]
     seqs, meta = [], []
@@ -359,7 +359,7 @@ for s in ["I want a peace of cake .", "The whether is nice today .", "Their is a
 ```
 
 ```python
-# 手作りの文で比べる: 実在語の誤り (19 文)、辞書にない語の誤り (4 文)、誤りのない文 (12 文)
+# 手作りの文で比べる: 実在語の誤り（19 文）、辞書にない語の誤り（4 文）、誤りのない文（12 文）
 # Colab の CPU で 1〜3 分
 data = """I want a peace of cake . || I want a piece of cake .
 He will except the offer . || He will accept the offer .
@@ -401,7 +401,7 @@ kinds = ["実在語の誤り"] * 19 + ["辞書にない語の誤り"] * 4 + ["�
 known = set(sym.words)
 
 def words_of(s):
-    """記号を除いた小文字の語の列 (lookup_compound は記号を落とすので、記号を除いて比べる)"""
+    """記号を除いた小文字の語の列（lookup_compound は記号を落とすので、記号を除いて比べる）"""
     return re.findall(r"[a-z]+", s.lower())
 
 def is_word(w):
@@ -432,7 +432,7 @@ for sys_name, f in systems.items():
     for (src, ref), kind in zip(pairs, kinds):
         s, r, out = words_of(src), words_of(ref), words_of(f(src))
         if len(out) != len(s):
-            # 語の数が変わった (分割・結合した) 文は、誤りを直せず、正しい語を 1 語書き換えたと数える
+            # 語の数が変わった（分割・結合した）文は、誤りを直せず、正しい語を 1 語書き換えたと数える
             if kind in n_err:
                 n_err[kind] += sum(a != b for a, b in zip(s, r))
             wrong += 1
@@ -559,7 +559,7 @@ import gzip, random, re, urllib.request
 from datasets import load_dataset
 from fugashi import Tagger
 
-# 正しい文: 田中コーパス (EDRDG 配布版、CC BY)。Tatoeba の日英対訳の日本語側で、教科書の例文のような短い文
+# 正しい文: 田中コーパス（EDRDG 配布版、CC BY）。Tatoeba の日英対訳の日本語側で、教科書の例文のような短い文
 raw = gzip.decompress(urllib.request.urlopen("https://www.edrdg.org/pub/Nihongo/examples.utf.gz").read()).decode("utf-8")
 clean = sorted({m.group(1) for m in re.finditer(r"^A: (.+?)\t", raw, re.M) if 8 <= len(m.group(1)) <= 40})
 random.Random(0).shuffle(clean)
@@ -593,7 +593,7 @@ print(len(clean), "文から", N_SYN, "組 / 誤りが入った割合", round(su
 for noisy, ok in [x for x in synthetic if x[0] != x[1]][:4]:
     print(f"   {noisy}  →  {ok}")
 
-# 実データ: JFLEG-JA の validation (711 文、訂正は各 4 通り)。先頭 100 文はこの章の「LLM で日本語の文法誤りを訂正して評価する」と同じ評価用、残りを学習に使う
+# 実データ: JFLEG-JA の validation（711 文、訂正は各 4 通り）。先頭 100 文はこの章の「LLM で日本語の文法誤りを訂正して評価する」と同じ評価用、残りを学習に使う
 ds = load_dataset("ronantakizawa/jfleg-japanese", split="validation")
 test = ds.select(range(100))
 real = [(ex["sentence"], c) for ex in ds.select(range(100, len(ds))) for c in ex["corrections"]]
@@ -697,7 +697,7 @@ model = load_model()
 train(model, synthetic, epochs=1, lr=3e-4)
 outputs["擬似データだけ"] = correct(model, sources)
 
-# (2) (1) に続けて、実データ (約 2,400 組) で学習する
+# (2) (1) に続けて、実データ（約 2,400 組）で学習する
 train(model, real, epochs=3, lr=3e-4)
 outputs["擬似データ → 実データ"] = correct(model, sources)
 
@@ -863,7 +863,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 lm_name = "rinna/japanese-gpt2-small"
 lm_tok = AutoTokenizer.from_pretrained(lm_name, use_fast=False)
-# transformers 5 系の T5Tokenizer は未知語 (大文字の英字など) を文末記号 (</s>) の ID にしてしまう。
+# transformers 5 系の T5Tokenizer は未知語（大文字の英字など）を文末記号 (</s>) の ID にしてしまう。
 # 元の spiece.model から語彙とスコアを読み、未知語の ID を正しく扱う Unigram に差し替える
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(lm_name, "spiece.model"))
 lm_tok.backend_tokenizer.model = models.Unigram([(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id())
@@ -872,12 +872,12 @@ embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 
 @torch.no_grad()
 def fluency(sentence):
-    """言語モデルによる 1 トークンあたりの対数尤度 (高いほど自然)。長さで割って、短い文が有利にならないようにする"""
+    """言語モデルによる 1 トークンあたりの対数尤度（高いほど自然）。長さで割って、短い文が有利にならないようにする"""
     ids = lm_tok(sentence, return_tensors="pt")["input_ids"]
     return -float(lm(ids, labels=ids).loss)
 
 def meaning(source, hypothesis):
-    """元の文と訂正文の文埋め込みの類似度 (意味が保たれているか)"""
+    """元の文と訂正文の文埋め込みの類似度（意味が保たれているか）"""
     a, b = embedder.encode(["query: " + source, "query: " + hypothesis], normalize_embeddings=True)
     return float(a @ b)
 
@@ -1053,7 +1053,7 @@ for token, p, best in token_scores("図書館で本が借りました。"):
 ```
 
 ```python
-# 誤りを含む文と訂正済みの文で、検出される箇所の数を比べる (検出の当たり外れの目安)
+# 誤りを含む文と訂正済みの文で、検出される箇所の数を比べる（検出の当たり外れの目安）
 from datasets import load_dataset
 
 ds = load_dataset("ronantakizawa/jfleg-japanese", split="validation").select(range(150))

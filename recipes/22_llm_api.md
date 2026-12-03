@@ -9,7 +9,7 @@ API キーを用意せずに、Colab の中から手軽に Gemini を使いた�
 ```python
 from google.colab import ai
 
-# 使えるモデルの一覧 (時期によって変わるので、まず確認する)
+# 使えるモデルの一覧（時期によって変わるので、まず確認する）
 models = ai.list_models()
 print(models)
 ```
@@ -52,11 +52,11 @@ Gemini を API で使いたい。システムプロンプト、温度、対話�
 from google import genai
 from google.colab import userdata
 
-# Google AI Studio (aistudio.google.com) で API キーを作り、左の 🔑 (シークレット) に GOOGLE_API_KEY として登録し、
-# 「ノートブックからのアクセス」を有効にしておく (シークレットの画面の「Gemini API キーをインポート」からも登録できる)
+# Google AI Studio (aistudio.google.com) で API キーを作り、左の 🔑（シークレット）に GOOGLE_API_KEY として登録し、
+# 「ノートブックからのアクセス」を有効にしておく（シークレットの画面の「Gemini API キーをインポート」からも登録できる）
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
 
-# 使えるモデルを確認する (モデル名の入れ替わりが早いので、決め打ちせずに一覧から選ぶ)
+# 使えるモデルを確認する（モデル名の入れ替わりが早いので、決め打ちせずに一覧から選ぶ）
 for m in client.models.list():
     if "generateContent" in (m.supported_actions or []) and "flash" in m.name:
         print(m.name, m.input_token_limit, m.output_token_limit)
@@ -65,7 +65,7 @@ for m in client.models.list():
 ```python
 from google.genai import types
 
-MODEL = "gemini-flash-latest"      # 最新の Flash モデルを指す別名。上の一覧の名前 (models/ を除いた部分) を直接指定してもよい
+MODEL = "gemini-2.5-flash"         # 上の一覧にあるモデル ID（models/ を除いた部分）を指定する（google-genai 3 系は既定が v1 API）
 
 response = client.models.generate_content(
     model=MODEL,
@@ -107,7 +107,7 @@ from google import genai
 from google.colab import userdata
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-flash-latest"
+MODEL = "gemini-2.5-flash"
 
 for chunk in client.models.generate_content_stream(model=MODEL, contents="日本語の形態素解析の歴史を 300 字程度で説明してください。"):
     print(chunk.text or "", end="", flush=True)
@@ -143,7 +143,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-flash-latest"
+MODEL = "gemini-2.5-flash"
 
 class Entity(BaseModel):
     text: str
@@ -195,7 +195,7 @@ from google import genai
 from google.colab import userdata
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-flash-latest"
+MODEL = "gemini-2.5-flash"
 
 samples = {
     "日本語": "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。",
@@ -207,7 +207,7 @@ for lang, s in samples.items():
 ```
 
 ```python
-# 実際に生成したときの使用量 (入力・出力・思考) を記録する
+# 実際に生成したときの使用量（入力・出力・思考）を記録する
 response = client.models.generate_content(model=MODEL, contents="上の 2 つの文の違いを 1 文で説明してください。\n" + "\n".join(samples.values()))
 u = response.usage_metadata
 print({"入力": u.prompt_token_count, "出力": u.candidates_token_count, "思考": u.thoughts_token_count, "合計": u.total_token_count})
@@ -236,7 +236,7 @@ from google import genai
 from google.colab import userdata
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-flash-latest"
+MODEL = "gemini-2.5-flash"
 
 reviews = ["画面がきれいで操作も軽快。買ってよかった。", "届いてすぐ壊れた。サポートの対応も遅い。", "値段相応。可もなく不可もなく。",
            "思っていたより小さかったが、使いやすい。", "説明書が分かりにくく、設定に苦労した。"]
@@ -248,17 +248,20 @@ print(job.name, job.state.name)          # ジョブ名を控えておけば、�
 ```
 
 ```python
-# 完了を待つ (数分〜最大 24 時間)
+# 完了を待つ（数分〜最大 24 時間）
 while True:
     job = client.batches.get(name=job.name)
     if job.state.name in ("JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"):
         break
     print(job.state.name); time.sleep(30)
 print(job.state.name)
+if job.state.name != "JOB_STATE_SUCCEEDED":
+    raise RuntimeError(f"バッチジョブが正常終了しませんでした: {job.state.name}")
 ```
 
 ```python
-for review, r in zip(reviews, job.dest.inlined_responses):
+for r in job.dest.inlined_responses:
+    review = reviews[int(r.metadata["key"])]
     print((r.response.text.strip() if r.response else f"エラー: {r.error}"), "|", review)
 ```
 
@@ -279,7 +282,7 @@ Claude を API 経由で使いたい（有料。無料で試すなら前の Gemi
 import anthropic
 from google.colab import userdata
 
-# 左の 🔑 (シークレット) に ANTHROPIC_API_KEY を登録し、「ノートブックからのアクセス」を有効にしておく
+# 左の 🔑（シークレット）に ANTHROPIC_API_KEY を登録し、「ノートブックからのアクセス」を有効にしておく
 client = anthropic.Anthropic(api_key=userdata.get("ANTHROPIC_API_KEY"))
 
 response = client.beta.messages.create(

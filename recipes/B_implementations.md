@@ -21,7 +21,7 @@ def aozora(url):
     text = re.split(r"-{50,}", text)[2].split("底本：")[0]
     return re.sub(r"《.+?》|［＃.+?］|｜", "", text).replace("\r\n", "\n").strip()
 
-# MeCab の分割結果を正解とみなす (本来は人手で分割したコーパスを使う)
+# MeCab の分割結果を正解とみなす（本来は人手で分割したコーパスを使う）
 tagger = Tagger()
 text = aozora("https://www.aozora.gr.jp/cards/000148/files/752_ruby_2438.zip")
 sents = [[w.surface for w in tagger(s)] for s in re.split(r"(?<=。)|\n", text) if s and s.strip()]
@@ -617,9 +617,10 @@ amp = dict(device_type="cuda", dtype=torch.bfloat16 if BF16 else torch.float16)
 def evaluate(data, max_blocks=None):
     """検証データの 1 トークンあたりの平均損失（負対数尤度、自然対数）"""
     model.eval()
-    losses = [model(input_ids=x.to(device), labels=x.to(device)).loss.item() for x in data[:max_blocks].split(64)]
+    sub = data[:max_blocks]
+    total = sum(model(input_ids=x.to(device), labels=x.to(device)).loss.item() * len(x) for x in sub.split(64))
     model.train()
-    return float(np.mean(losses))
+    return float(total / len(sub))
 
 prompts = ["日本の首都は", "猫は"]
 SAMPLING = dict(do_sample=True, temperature=0.8, top_p=0.95, top_k=0)
@@ -713,15 +714,15 @@ for label, kw in [("貪欲法", dict(do_sample=False)), ("貪欲法 + no_repeat_
     print(f"{label:30}", sample("日本の首都は", **kw))
 ```
 
-- 言語モデルの事前学習は「次のトークンを当てる」分類の繰り返し。`labels=input_ids` を渡すと、1 つずらした交差エントロピー（言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ平均負対数尤度）が返る。重みがランダムな学習前のモデルの検証の損失は 9.070 (PPL 8,692) で、語彙 8,000 から一様に選ぶ場合の log 8000 ≈ 8.99 にほぼ等しい。
-- 50 ステップで検証 PPL が 1,687 と出現頻度だけのユニグラム (1,842) を下回り、5,000 ステップ（2.2 エポック）で検証データ全体の PPL は 41.9 になった（学習中の表示は先頭 200 ブロックでの概算）。学習の損失（直前 250 ステップの平均）は 1 周目を終えた直後の 2,500 ステップで検証の損失を下回り、3 周目に入った 4,582 ステップの後は、差が 4,500 ステップの 0.03 から最後の 0.14（学習 3.570、検証 3.709）に開いた。同じデータを繰り返し見ると過学習が進むので、さらに下げるにはデータとステップ数を一緒に増やす必要がある（この実験では確かめていない）。
-- 生成文の変化: 学習前はでたらめなトークンの列（バイトの切れ端が `�` になる）、100 ステップでは「関連項目」「概」のような頻出の断片と空白が並ぶだけ、1,000 ステップで「東京都出身。父は…」のような人物記事の書式が現れる。5,000 ステップでは「日本の首都は、福岡県北九州市西区に本部を置く日本のプロサッカーリーグで、サッカー団体である。」と文の形は整うが、内容は誤っている。この規模では、知識より先に書式や文の形を覚える。
-- バイト単位の BPE（GPT-2 と同じ方式）で語彙 8,000 にすると、1 トークンあたり 1.55 文字で、「吾輩」「人工知能」は 1 文字ずつに分かれた（トークナイザーの学習はサブワードとトークナイザの章の「Hugging Face tokenizers で BPE / WordPiece を学習する」も参照）。トークンあたりの PPL はトークナイザーで変わるので、分割の違うモデルと比べるときは 1 文字あたりのビット数（ここでは 3.47 bit）にそろえる。
-- 言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ 3 文では、PPL が正しい文 208.5、助詞を誤った文 396.7、語順を崩した文 1,373.6 の順になった。最小対は 4 組中 3 組で正しい文を選び、「昨日〜行った / 行く」の時制は外した。4 組では何も言えないので、系統的に調べるなら言語モデルの確率と内部を調べるの章の「言語モデルの文法知識を最小対で調べる (BLiMP / JBLiMP)」の方法を使う。
-- 貪欲法では「東京都港区にある、」を繰り返すループに陥った。`no_repeat_ngram_size=3` で同じ並びの繰り返しは止まるが、「東京都港区と東京都港区の境界」のような形を変えた繰り返しは残る。小さなモデルほど繰り返しに陥りやすく、Transformers の基本操作の章の「テキスト生成のデコード方法（貪欲法・ビームサーチ・サンプリング）を比べる」のサンプリングの設定が効いてくる。
+- 言語モデルの事前学習は「次のトークンを当てる」分類の繰り返し。`labels=input_ids` を渡すと、1 つずらした交差エントロピー（言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ平均負対数尤度）が返る。重みがランダムな学習前のモデルの検証の損失は 9.069 (PPL 8,685) で、語彙 8,000 から一様に選ぶ場合の log 8000 ≈ 8.99 にほぼ等しい。
+- 50 ステップで検証 PPL が 1,642 と出現頻度だけのユニグラム (1,813) を下回り、5,000 ステップ（2.3 エポック）で検証データ全体の PPL は 36.7 になった（学習中の表示は先頭 200 ブロックでの概算）。学習の損失（直前 250 ステップの平均）は 1 周目を終えた直後の 2,500 ステップでは検証を上回り、3 周目に入った 4,500 ステップ以降で学習と検証の差が 0.02 から 0.04（学習 3.567、検証 3.605）に近づいた。同じデータを繰り返し見ると過学習が進むので、さらに下げるにはデータとステップ数を一緒に増やす必要がある（この実験では確かめていない）。
+- 生成文の変化: 学習前はでたらめなトークンの列（バイトの切れ端が `�` になる）、100 ステップでは「監督」のような頻出の断片と空白が並ぶだけ、1,000 ステップで「富山県立福島市出身」のような人物記事の書式が現れる。5,000 ステップでは「日本の首都は、日本の測日和刑務所(旧)で、兵庫県伊予郡宍里町…」と文の形は整うが、内容は誤っている。この規模では、知識より先に書式や文の形を覚える。
+- バイト単位の BPE（GPT-2 と同じ方式）で語彙 8,000 にすると、1 トークンあたり 1.56 文字で、「吾輩」「人工知能」は 1 文字ずつに分かれた（トークナイザーの学習はサブワードとトークナイザの章の「Hugging Face tokenizers で BPE / WordPiece を学習する」も参照）。トークンあたりの PPL はトークナイザーで変わるので、分割の違うモデルと比べるときは 1 文字あたりのビット数（ここでは 3.33 bit）にそろえる。
+- 言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ 3 文では、PPL が正しい文 138.0、助詞を誤った文 384.2、語順を崩した文 1,192.3 の順になった。最小対は 4 組すべてで正しい文を選んだ。4 組では何も言えないので、系統的に調べるなら言語モデルの確率と内部を調べるの章の「言語モデルの文法知識を最小対で調べる (BLiMP / JBLiMP)」の方法を使う。
+- 貪欲法では後半で「福岡県立福岡高等学校を経て、福岡県立岡山東高等学校を経て…」のような繰り返しに陥った。`no_repeat_ngram_size=3` で同じ 3-gram の繰り返しは止まるが、「〜を経て」の形を変えた繰り返しは残る。小さなモデルほど繰り返しに陥りやすく、Transformers の基本操作の章の「テキスト生成のデコード方法（貪欲法・ビームサーチ・サンプリング）を比べる」のサンプリングの設定が効いてくる。
 - 13.8M パラメータ（うち埋め込み 3.2M）、学習中の GPU メモリは 2.7 GB。検証の GPU（T4 より速いもの。T4 と同じ float16 の経路）で学習のセルは約 4 分（1 ステップ約 50ms）で、T4 ではこの 2〜3 倍かかると見込む。ここに書いた数値と生成文は検証の GPU での 1 回の結果で、GPU が違うと計算の細部が変わり、生成文や最小対の結果は別のものになりうる。
 - 学習したトークンは延べ 4,100 万（重複しないのは 1,880 万）で、パラメータ数の約 3 倍（重複なしでは約 1.4 倍）。Chinchilla (Hoffmann et al., 2022) は 70B パラメータを 1.4 兆トークン（約 20 倍）で学習しており、それに比べるとデータがかなり少ない。エンコーダー・デコーダーをゼロから学習する例は、機械翻訳の章の「Transformer の翻訳モデルをゼロから学習する」にある。
-- データは日本語版 Wikipedia（wikimedia/wikipedia の 20231101.ja、データセットカードによれば本文は GFDL と CC BY-SA 3.0）。読み込みはTransformers の基本操作の章の「巨大なデータセットをダウンロードせずにストリーミングで読む」と同じストリーミングで、`shuffle` はバッファ内の近似的なシャッフル。各記事の先頭 2,000 文字だけを使っているので、記事の冒頭（定義文）に偏っている。
+- データは日本語版 Wikipedia（wikimedia/wikipedia の 20231101.ja、データセットカードによれば本文は GFDL と CC BY-SA 3.0）。読み込みは Transformers の基本操作の章の「巨大なデータセットをダウンロードせずにストリーミングで読む」と同じストリーミングで、`shuffle` はバッファ内の近似的なシャッフル。各記事の先頭 2,000 文字だけを使っているので、記事の冒頭（定義文）に偏っている。
 - 実務でライブラリを使って同じことをする版は、Transformers の基本操作の章の「統制した自前のコーパスで小さな GPT を事前学習する (Trainer)」。
 
 ## SimCSE の損失と学習ループを自分で書いて、素の BERT から文埋め込みモデルを作る {simcse_scratch gpu}
@@ -1055,7 +1056,7 @@ from sklearn.metrics import precision_recall_fscore_support
 p, r, f, _ = precision_recall_fscore_support(gold, pred, average="macro", zero_division=0)
 print("scikit-learn の macro:", round(p, 3), round(r, 3), round(f, 3))
 
-# 抽出タスク (固有表現抽出など、正解と予測が「集合」の場合) の F1
+# 抽出タスク（固有表現抽出など、正解と予測が「集合」の場合）の F1
 gold_set, pred_set = {("山田", "PER"), ("京都", "LOC"), ("ソニー", "ORG")}, {("山田", "PER"), ("京都", "ORG"), ("東京", "LOC")}
 n = len(gold_set & pred_set)
 print("抽出の P/R/F1:", [round(x, 3) for x in prf(n, len(pred_set) - n, len(gold_set) - n)])
@@ -1072,7 +1073,7 @@ print("抽出の P/R/F1:", [round(x, 3) for x in prf(n, len(pred_set) - n, len(g
 
 ```python
 def oracle(words, heads):
-    """正解の木 (heads[i] = i 番目の語の主辞。0 が ROOT、語は 1 始まり) を作るための遷移の列を求める"""
+    """正解の木（heads[i] = i 番目の語の主辞。0 が ROOT、語は 1 始まり）を作るための遷移の列を求める"""
     n = len(words)
     n_children = [sum(1 for h in heads if h == i) for i in range(n + 1)]   # まだ付けていない子の数
     stack, buffer, steps, arcs = [0], list(range(1, n + 1)), [], []
@@ -1105,13 +1106,13 @@ print("作られた係り受け (主辞 → 従属語):", arcs)
 ```
 
 ```python
-# 交差する係り受け (非交差性の違反) があるかを調べる
+# 交差する係り受け（非交差性の違反）があるかを調べる
 def is_projective(heads):
     arcs = [(min(i, h), max(i, h)) for i, h in enumerate(heads, 1)]
     return not any(a < c < b < d for a, b in arcs for c, d in arcs)
 
 print(is_projective(heads))
-# "A hearing is scheduled on the issue today": on(5) が hearing(2) に係り、is scheduled をまたぐ
+# "A hearing is scheduled on the issue today": issue(7) が hearing(2) に係り、is scheduled をまたぐ (on(5) は issue(7) に係る)
 en_words = ["A", "hearing", "is", "scheduled", "on", "the", "issue", "today"]
 en_heads = [2, 4, 4, 0, 7, 7, 2, 4]
 print(is_projective(en_heads))
@@ -1134,7 +1135,7 @@ except ValueError as e:
 import numpy as np
 
 words = ["ROOT", "John", "saw", "Mary"]
-# score[h, d] = 語 h が語 d の主辞である、というスコア (実際のパーザではニューラルネットが出力する)
+# score[h, d] = 語 h が語 d の主辞である、というスコア（実際のパーザではニューラルネットが出力する）
 score = np.array([
     [-np.inf,  9, 10,  9],    # ROOT → John / saw / Mary
     [-np.inf, -np.inf, 20,  3],    # John →
@@ -1151,7 +1152,7 @@ print("貪欲法:", greedy)   # John → saw → John の循環ができて、�
 import networkx as nx
 
 def mst(score):
-    """Chu-Liu/Edmonds のアルゴリズムで、ROOT (0 番) を根とする最大全域有向木を求める"""
+    """Chu-Liu/Edmonds のアルゴリズムで、ROOT（0 番）を根とする最大全域有向木を求める"""
     G = nx.DiGraph()
     n = len(score)
     for h in range(n):
@@ -1184,7 +1185,7 @@ best = max((h for h in product(range(4), repeat=3) if all(h[d - 1] != d for d in
 print("総当たり:", list(best), "一致:", list(best) == heads)
 ```
 
-- グラフに基づく解析は「係り受けのスコアを付ける」と「スコア最大の木を探す」の 2 段階。前者を biaffine 注意機構で計算するのが、Stanza や GiNZA（Transformer 版）などで使われている現在の標準的な方式。
+- グラフに基づく解析は「係り受けのスコアを付ける」と「スコア最大の木を探す」の 2 段階。前者を biaffine 注意機構で計算するのが、Stanza や SuPar などで使われている現在の標準的な方式。
 - 最大全域木は交差する係り受けも扱える。交差を許さない場合は Eisner のアルゴリズム（動的計画法、O(n³)）を使う。
 - ROOT から出る辺が複数になりうる点に注意。「ROOT の子は 1 つ」という UD の制約を守らせるには追加の処理が要る。
 - 遷移型は局所的な判断の積み重ねで速く (O(n))、グラフ型は文全体で最適化する。長距離の係り受けはグラフ型が有利とされる。
@@ -1219,7 +1220,7 @@ for tree in trees:
 # 確率文脈自由文法 (PCFG) で最も確からしい木を選ぶ
 pcfg = nltk.PCFG.fromstring("""
     S   -> NP VP [1.0]
-    NP  -> Det N [0.5] | Det N PP [0.2] | 'I' [0.3]
+    NP  -> Det N [0.55] | Det N PP [0.15] | 'I' [0.3]
     VP  -> V NP [0.6] | VP PP [0.4]
     PP  -> P NP [1.0]
     Det -> 'an' [0.5] | 'my' [0.5]
@@ -1258,7 +1259,7 @@ lex = lexicon.fromstring(r"""
     and => var\.,var/.,var
 """)
 
-# 関数適用だけを使う: X/Y Y → X (前方適用 >)、Y X\Y → X (後方適用 <)
+# 関数適用だけを使う: X/Y Y → X（前方適用 >）、Y X\Y → X（後方適用 <）
 parser = chart.CCGChartParser(lex, chart.ApplicationRuleSet)
 chart.printCCGDerivation(next(parser.parse("I saw the man".split())))
 ```
@@ -1293,7 +1294,7 @@ chart.printCCGDerivation(parses[0])
 import nltk
 nltk.download("book_grammars", quiet=True)
 
-# 各規則に意味表現 (ラムダ式) が付いた素性文法。構文木を下から合成して、文全体の論理式を得る
+# 各規則に意味表現（ラムダ式）が付いた素性文法。構文木を下から合成して、文全体の論理式を得る
 parser = nltk.load_parser("grammars/book_grammars/simple-sem.fcfg", trace=0)
 for sent in ["Irene walks", "a dog barks", "Angus chases a dog", "every girl chases a dog", "Angus sees Irene"]:
     for tree in parser.parse(sent.split()):
@@ -1306,7 +1307,7 @@ print(nltk.data.load("grammars/book_grammars/simple-sem.fcfg", format="text")[43
 ```
 
 ```python
-# モデル (個体の集合と、述語の解釈) を定義して、式の真偽を評価する
+# モデル（個体の集合と、述語の解釈）を定義して、式の真偽を評価する
 val = nltk.Valuation.fromstring("""
     angus => a
     irene => i
@@ -1327,13 +1328,13 @@ for sent in ["Irene walks", "every girl chases a dog", "every girl walks", "a do
 ```
 
 ```python
-# 量化子のスコープの曖昧性: 「どの少女も (それぞれ別の) 犬を追う」と「ある 1 匹の犬を全員が追う」
+# 量化子のスコープの曖昧性: 「どの少女も（それぞれ別の）犬を追う」と「ある 1 匹の犬を全員が追う」
 read = nltk.sem.Expression.fromstring
 wide_every = read("all x.(girl(x) -> exists y.(dog(y) & chase(x,y)))")
 wide_some = read("exists y.(dog(y) & all x.(girl(x) -> chase(x,y)))")
 print("∀ が広いスコープ:", model.evaluate(str(wide_every), g), " ∃ が広いスコープ:", model.evaluate(str(wide_some), g))
 
-# 定理証明器で含意関係を確かめる (モデルによらず、論理的に必ず成り立つか)
+# 定理証明器で含意関係を確かめる（モデルによらず、論理的に必ず成り立つか）
 prover = nltk.ResolutionProver()
 print("∃∀ ならば ∀∃:", prover.prove(wide_every, [wide_some]))
 print("∀∃ ならば ∃∀:", prover.prove(wide_some, [wide_every]))
@@ -1470,7 +1471,7 @@ for k1, b in [(1.5, 0.75), (0.0, 0.75), (10.0, 0.75), (1.5, 0.0), (1.5, 1.0)]:
 ```
 
 ```python
-# ライブラリの実装と順位が一致することを確かめる (IDF の式に細かい違いがあるので値は少し違う)
+# ライブラリの実装と順位が一致することを確かめる（IDF の式に細かい違いがあるので値は少し違う）
 from rank_bm25 import BM25Okapi
 
 lib = BM25Okapi(tokenized, k1=1.5, b=0.75).get_scores(tok("猫 ペット"))
@@ -1869,7 +1870,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
-# 人手のスコアを予測する回帰モデル (RBF カーネルのサポートベクター回帰)。線形の回帰とも比べる
+# 人手のスコアを予測する回帰モデル（RBF カーネルのサポートベクター回帰）。線形の回帰とも比べる
 regressor = make_pipeline(StandardScaler(), SVR(C=10, epsilon=1.0)).fit(X_train, train["score"])
 learned = regressor.predict(X_test)
 linear = make_pipeline(StandardScaler(), Ridge(alpha=100.0)).fit(X_train, train["score"]).predict(X_test)
@@ -2003,7 +2004,7 @@ for label, h_tok, r_tok in cases:
 ```
 
 - 上限クリッピング（参照訳に出現する最大回数で頭打ち）がないと `"the the the..."` のような同じ語の繰り返しで適合率が 100% になってしまう。また、短い出力だけで適合率を稼ぐのを防ぐために簡潔性ペナルティ (BP) が掛かる。
-- BLEU は 1〜4-gram 適合率の幾何平均をとるため、コーパス全体で 4-gram の一致が 1 件でもゼロになるとスコア全体が 0 になる（文単位の BLEU で平滑化が必要な理由）。
+- BLEU は 1〜4-gram 適合率の幾何平均をとるため、1〜4-gram のいずれか 1 つでもコーパス全体での一致数がゼロになるとスコア全体が 0 になる（文単位の BLEU で平滑化が必要な理由）。
 - ROUGE-1 は語順を見ないため語順を逆にしても 1.000 のままになるが、動的計画法による LCS を使う ROUGE-L は語順の崩れを捉えて低下する。実務での利用は、機械翻訳の章の「機械翻訳を BLEU で評価する (sacreBLEU)」と要約と平易化の章の「要約を ROUGE で評価する（日本語対応）」を参照。
 
 ## TextRank と LexRank を自分で実装して抽出型要約を作る {textrank_lexrank_scratch}
@@ -2120,7 +2121,7 @@ for i in top_mmr:
     print("・", sents[i])
 ```
 
-- どの文とも語が重ならない無関係な文（7 番「ところで昨日の昼ごはん…」）はグラフの辺を持たないため、定常分布のスコアはテレポート項の $(1 - d) / N = 0.15 / 8 \approx 0.019$ 付近に落ちる。
+- どの文とも語が重ならない無関係な文（7 番「ところで昨日の昼ごはん…」）はグラフの辺を持たないため、孤立ノードから全ノードへ一様確率 $1/N$ で遷移させる設計上、定常分布のスコアは $(1 - d) / (N - d) = 0.15 / 7.15 \approx 0.021$（ほぼテレポート項 $(1 - d) / N \approx 0.019$ 付近）に落ちる。
 - ほぼ同じ意味の 2 文（0 番と 1 番）があると、中心性スコアの上位をそのまま取るだけでは両方とも選ばれて要約が重複する。MMR を組み合わせると、高い重要度を保ちつつ既選択の文と似ている文にペナルティを与えて多様な要点を拾える。
 - 実務でライブラリを使って抽出型要約を作る場合は、要約と平易化の章の「重要な文を選んで抽出型要約を作る (LexRank)」を参照。
 
@@ -2141,7 +2142,7 @@ TOTAL = sum(WORDS.values())
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 
 def edits1(word):
-    """編集距離 1 の文字列をすべて作る (削除・隣接文字の入れ替え・置換・挿入)"""
+    """編集距離 1 の文字列をすべて作る（削除・隣接文字の入れ替え・置換・挿入）"""
     splits = [(word[:i], word[i:]) for i in range(len(word) + 1)]
     deletes = [a + b[1:] for a, b in splits if b]
     transposes = [a + b[1] + b[0] + b[2:] for a, b in splits if len(b) > 1]
@@ -2177,7 +2178,7 @@ print("誤りの例 (入力, 出力, 正解):", errors)
 ```
 
 ```python
-# 高速なライブラリ: SymSpell (削除だけで候補を引く索引を作っておくので、非常に速い)
+# 高速なライブラリ: SymSpell（削除だけで候補を引く索引を作っておくので、非常に速い）
 import time
 from symspellpy import SymSpell, Verbosity
 
@@ -2195,7 +2196,7 @@ for name, f in [("自作", correct), ("SymSpell", correct_symspell)]:
 ```
 
 ```python
-# 文脈を使う: 候補のうち、マスク言語モデルが文脈に合うと判断したものを選ぶ (辞書にある語への打ち間違いにも対応できる)
+# 文脈を使う: 候補のうち、マスク言語モデルが文脈に合うと判断したものを選ぶ（辞書にある語への打ち間違いにも対応できる）
 import math
 import torch
 from transformers import AutoModelForMaskedLM, AutoTokenizer

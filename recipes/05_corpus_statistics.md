@@ -53,7 +53,7 @@ print("最短の文:", df.nsmallest(5, "chars")["sentence"].tolist())
 import io, re, urllib.request, zipfile
 
 def aozora(url):
-    """青空文庫の zip (ルビあり) を取得して本文だけを返す"""
+    """青空文庫の zip（ルビあり）を取得して本文だけを返す"""
     with urllib.request.urlopen(url) as r:
         z = zipfile.ZipFile(io.BytesIO(r.read()))
     text = z.read(z.namelist()[0]).decode("cp932")
@@ -77,7 +77,7 @@ print("延べ語数:", len(words))
 freq_all = Counter(surface for surface, *_ in words)
 print(freq_all.most_common(15))
 
-# 名詞だけ (原形で集計)
+# 名詞だけ（原形で集計）
 freq_noun = Counter(base for surface, pos1, pos2, base in words if pos1 == "名詞" and pos2 in ("普通名詞", "固有名詞"))
 print(freq_noun.most_common(15))
 ```
@@ -163,7 +163,7 @@ def tokens(text):
     return [w.feature.lemma or w.surface for line in text.split("\n") for w in tagger(line) if w.feature.pos1 != "補助記号"]
 
 def mattr(toks, window=500):
-    """移動平均 TTR: 一定幅の窓ごとの TTR を平均する (テキスト長の影響を受けにくい)"""
+    """移動平均 TTR: 一定幅の窓ごとの TTR を平均する（テキスト長の影響を受けにくい）"""
     if len(toks) < window:
         return len(set(toks)) / len(toks)
     return sum(len(set(toks[i:i + window])) for i in range(len(toks) - window + 1)) / (len(toks) - window + 1) / window
@@ -245,7 +245,7 @@ df = pd.DataFrame(dist).fillna(0).sort_values("吾輩は猫である", ascending
 ```
 
 ```python
-# MVR (相の類 ÷ 用の類 × 100): 形容詞・副詞などが動詞に対して多いほど「ありさま描写的」(樺島・寿岳の文体指標)
+# MVR（相の類 ÷ 用の類 × 100）: 形容詞・副詞などが動詞に対して多いほど「ありさま描写的」（樺島・寿岳の文体指標）
 mvr = (df.loc[["形容詞", "形状詞", "副詞", "連体詞"]].sum() / df.loc["動詞"] * 100).round(1)
 print(mvr)
 ```
@@ -398,8 +398,8 @@ tagger = Tagger()
 def count(url):
     return Counter((w.feature.lemma or w.surface).split("-")[0] for line in aozora(url).split("\n") for w in tagger(line) if w.feature.pos1 != "補助記号")
 
-A = count("https://www.aozora.gr.jp/cards/000148/files/752_ruby_2438.zip")  # 坊っちゃん (夏目漱石)
-B = count("https://www.aozora.gr.jp/cards/000081/files/456_ruby_145.zip")   # 銀河鉄道の夜 (宮沢賢治)
+A = count("https://www.aozora.gr.jp/cards/000148/files/752_ruby_2438.zip")  # 坊っちゃん（夏目漱石）
+B = count("https://www.aozora.gr.jp/cards/000081/files/456_ruby_145.zip")   # 銀河鉄道の夜（宮沢賢治）
 ```
 
 ```python

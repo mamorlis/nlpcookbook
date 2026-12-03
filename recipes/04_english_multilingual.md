@@ -71,7 +71,7 @@ mt, md = MosesTokenizer(lang="en"), MosesDetokenizer(lang="en")
 text = "Hello, world! It's a \"test\" (isn't it?) — costing $3.50, i.e. cheap."
 tokens = mt.tokenize(text, escape=False)
 print(tokens)
-print(mt.tokenize(text, return_str=True))  # escape=True (デフォルト) だと &quot; などにエスケープされる
+print(mt.tokenize(text, return_str=True))  # escape=True（デフォルト）だと &quot; などにエスケープされる
 print(md.detokenize(tokens))
 ```
 
@@ -97,7 +97,7 @@ for a, b in pairs:
 import unicodedata
 
 def canonical(s):
-    # 正規化 → casefold → 再度正規化 (casefold で互換文字が出ることがあるため)
+    # 正規化 → casefold → 再度正規化（casefold で互換文字が出ることがあるため）
     return unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", s).casefold())
 
 for a, b in pairs:
@@ -187,7 +187,7 @@ for token in doc:
 ```
 
 ```python
-# NLTK の WordNet レンマタイザ (品詞を渡さないと名詞扱いになる)
+# NLTK の WordNet レンマタイザ（品詞を渡さないと名詞扱いになる）
 import nltk
 nltk.download("wordnet", quiet=True)
 from nltk.stem import WordNetLemmatizer
@@ -354,7 +354,7 @@ print(spell_out("I have 3 cats and 12 dogs, which cost 99.5 dollars."))
 ```python
 from langdetect import DetectorFactory, detect, detect_langs
 
-DetectorFactory.seed = 0  # 結果を再現可能にする (デフォルトは実行ごとに揺れる)
+DetectorFactory.seed = 0  # 結果を再現可能にする（デフォルトは実行ごとに揺れる）
 
 texts = ["これは日本語の文です。", "This is an English sentence.", "这是一个中文句子。", "이것은 한국어 문장입니다.",
          "Ceci est une phrase en français.", "Das ist ein deutscher Satz.", "OK", "東京大学"]
@@ -409,9 +409,9 @@ import jieba
 import jieba.posseg as pseg
 
 text = "我来到北京清华大学学习自然语言处理"
-print(jieba.lcut(text))                 # 精確モード (デフォルト)
-print(jieba.lcut(text, cut_all=True))   # 全モード (可能な語をすべて出す)
-print(jieba.lcut_for_search(text))      # 検索エンジン向け (長い語をさらに分割)
+print(jieba.lcut(text))                 # 精確モード（デフォルト）
+print(jieba.lcut(text, cut_all=True))   # 全モード（可能な語をすべて出す）
+print(jieba.lcut_for_search(text))      # 検索エンジン向け（長い語をさらに分割）
 print([(w.word, w.flag) for w in pseg.cut(text)])
 ```
 
@@ -437,7 +437,7 @@ from opencc import OpenCC
 
 print(OpenCC("s2t").convert("自然语言处理与机器学习"))    # 簡体字 → 繁体字
 print(OpenCC("t2s").convert("自然語言處理與機器學習"))    # 繁体字 → 簡体字
-print(OpenCC("s2twp").convert("计算机软件和鼠标"))        # 台湾の語彙に (软件→軟體、鼠标→滑鼠)
+print(OpenCC("s2twp").convert("计算机软件和鼠标"))        # 台湾の語彙に（软件→軟體、鼠标→滑鼠）
 print(OpenCC("s2hk").convert("自然语言处理的应用里面"))  # 香港の字体に
 print(OpenCC("tw2sp").convert("電腦軟體和滑鼠"))          # 台湾の語彙 → 大陸の語彙・簡体字
 ```

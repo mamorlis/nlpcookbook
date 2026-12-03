@@ -160,7 +160,7 @@ pd.DataFrame(top)
 ```
 
 ```python
-# 1 つの文書について、どの語がどれだけ寄与したか (tf-idf 値 × 係数)
+# 1 つの文書について、どの語がどれだけ寄与したか（tf-idf 値 × 係数）
 i = 0
 row = X[i].toarray().ravel()
 c = list(clf.classes_).index(df["label"][i])
@@ -169,7 +169,7 @@ print(df["label"][i], "|", df["title"][i])
 print([(vocab[j], round(float(contrib[j]), 2)) for j in np.argsort(-contrib)[:10]])
 ```
 
-- カテゴリ名そのもの（「独女」「peachy」「smax」）や、本文に含まれる関連記事の URL の断片（`livedoor`、`detail`）が上位に来る。現実のタスクでは、こうした「答えが漏れている」特徴に頼っていないかを確認する。
+- カテゴリ名そのもの（「独女」「peachy」「smaxjp」）や、本文に含まれる関連記事の URL の断片（`livedoor`、`detail`）が上位に来る。現実のタスクでは、こうした「答えが漏れている」特徴に頼っていないかを確認する。
 
 ## 個々の予測の根拠を可視化する (LIME) {lime_explain}
 
@@ -250,7 +250,7 @@ print("空に近い文書の割合 (誤り / 全体):", round((errors.text.str.l
 pd.crosstab(errors.gold, errors.pred)
 ```
 
-- 上位には「本文が空」「引用だけ」「ラベルのほうが怪しい」事例が並ぶ。モデルの改善より先にデータの掃除が必要だと分かることが多い。
+- 上位には「テスト投稿」「別カテゴリと紛らわしい投稿」「ラベルのほうが怪しい」事例が並び、誤り全体を見ると空に近い文書が約 2 割を占める。モデルの改善より先にデータの掃除が必要だと分かることが多い。
 - この「交差検証の予測確率でラベル誤りを探す」考え方を体系化したのが Confident Learning (`cleanlab`)。この章の「学習データの中の付け間違えたラベルを見つける (Confident Learning)」を参照。
 
 ## 複数の分類器を交差検証で比較する {compare_classifiers}
@@ -441,7 +441,7 @@ print(len(train_ids), len(test_ids), "カテゴリ数:", len(reuters.categories(
 print(reuters.categories(train_ids[1]), reuters.raw(train_ids[1])[:80].replace("\n", " "))
 
 mlb = MultiLabelBinarizer()
-Y_train = mlb.fit_transform([reuters.categories(i) for i in train_ids])   # 0/1 の行列 (文書数 × ラベル数)
+Y_train = mlb.fit_transform([reuters.categories(i) for i in train_ids])   # 0/1 の行列（文書数 × ラベル数）
 Y_test = mlb.transform([reuters.categories(i) for i in test_ids])
 vec = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=2)
 X_train, X_test = vec.fit_transform(reuters.raw(i) for i in train_ids), vec.transform(reuters.raw(i) for i in test_ids)
@@ -603,7 +603,7 @@ for text in texts:
 ```
 
 ```python
-# 複数ラベルが同時に成り立つ場合 (各ラベルを独立に判定)
+# 複数ラベルが同時に成り立つ場合（各ラベルを独立に判定）
 r = clf("新型スマートフォンの販売が好調で、アップルの株価が上昇した。", labels,
         hypothesis_template="この文は{}に関するものです。", multi_label=True)
 print([(l, round(s, 2)) for l, s in zip(r["labels"], r["scores"])])
@@ -1049,6 +1049,7 @@ from scipy import stats
 from sentence_transformers import SentenceTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+from sklearn.multiclass import OneVsRestClassifier
 from sklearn.pipeline import make_pipeline
 
 lm = None; gc.collect(); torch.cuda.empty_cache()   # LLM の GPU メモリを空ける（生成や疑似ラベルをやり直すときは、LLM の読み込みのセルから）
@@ -1059,7 +1060,7 @@ embed = lambda texts: np.stack([vec[t] for t in texts])
 X_test = embed(test["title"])
 
 def make_lr():
-    return LogisticRegression(C=10, solver="liblinear")    # 何度も学習し直すので、速い liblinear（クラスごとの 2 値分類）を使う
+    return OneVsRestClassifier(LogisticRegression(C=10, solver="liblinear"))   # 何度も学習し直すので、速い liblinear（クラスごとの 2 値分類）を使う
 
 def evaluate(d):
     tfidf = make_pipeline(TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True), make_lr())
@@ -1135,7 +1136,7 @@ for k, d in sets.items():
 ```
 
 ```python
-# 生成した見出しのラベルは正しいか: 人手 10 件と無関係な本物の見出し（約 5,800 件）で学習した分類器を「審判」にして確かめる
+# 生成した見出しのラベルは正しいか: 人手 10 件と無関係な本物の見出し（約 5,500 件）で学習した分類器を「審判」にして確かめる
 # （分析のためだけの審判。実際にラベルが少ない場面では使えない）
 judge = LogisticRegression(C=10, max_iter=1000).fit(embed(pool.drop(list(used))["title"]), pool.drop(list(used))["label"])
 print(f"審判のテストでの正解率: {judge.score(X_test, test['label']):.3f}")
@@ -1152,14 +1153,14 @@ print("確信度の 4 分位ごとの正解率:", (pseudo["label"] == pseudo["go
 ```
 
 - LLM に学習データを作らせ、推論の軽い小さなモデルに学ばせる方法は、ZeroGen（Ye ら, EMNLP 2022）などで研究されている。この章の「言い換えたデータを足して少ない学習データを補う（データ拡張）」が手元の文を言い換えるのに対し、方法 1 は文そのものを新しく作り、方法 2 は LLM を「ラベル付け関数」の 1 本として使う（この章の「ルールでラベルを付けて分類器を学習する（弱教師あり学習、Snorkel）」と同じ位置づけ）。データ拡張のレシピと同じく、タイトルで 9 クラス、人手は各クラス 10 件、選び方を 5 通り変えて比べた。例を見せる生成は、種ごとにその種の人手 10 件だけを例にした（別の種の人手のデータを例に使うと、実質的に人手のデータが増え、人手 10 件との比較にならない）。
-- ラベルの説明だけで生成した見出しは、各クラス 80 件（計 720 件）使っても正解率が TF-IDF で 0.392、埋め込みで 0.523 で、人手 10 件 (0.604 / 0.644) に届かなかった。埋め込みでは 40 件からほとんど伸びない (0.521 → 0.523)。人手の例を 5 件見せて生成すると 0.464 / 0.571 に上がったが、それでも人手 10 件より 14.1 / 7.3 ポイント低い。人手 10 件に足しても、TF-IDF では +0.019（95% 信頼区間 −0.012〜+0.049）で改善ははっきりせず、埋め込みでは −0.032 下がった。人手を各クラス 50 件にしたとき (+0.132 / +0.099) にはまったく及ばない。なお、この信頼区間は人手のデータの選び方（例 5 件の生成では、種ごとの生成も含む）のばらつきだけを表す。テストデータ、説明だけの生成文、疑似ラベルは 1 回しか作っていないので、疑似ラベルの条件の正解率は種によらず (± 0.000)、その信頼区間は人手 10 件の側のばらつきだけを表す。
-- 生成した見出しは、完全に重複したものはほとんどない（0.1% 以下で、本物と同程度）のに、各クラス 80 件で比べると文字 2-gram の異なりの割合 (distinct-2) は本物の 0.666 に対して 0.373（説明だけ）/ 0.461（例 5 件）と低く、同じクラスの中の埋め込みの類似度も高い（本物 0.826 に対して 0.887 / 0.868）。説明だけで作った sports-watch の 80 件のうち 45 件が「新記録樹」（「新記録樹立！」など）で始まり、例を見せると本物の「【Sports Watch】」という書き出しまでまねた。重複率だけでは多様性の低さは見えないので、n-gram の異なりや言い回しの頻度も見る。また、コーパスの記事は大半が 2010〜2012 年のものなのに、生成文には 5G、令和、コロナ禍、大谷翔平の二刀流など後の時代の話題や、英語の混じった見出し（Novak Djokovic、fintech など）が出てくる。コーパスの見出しとそのまま一致したものはなかった。
-- 生成時のラベルが正しいかを、本物の約 5,800 件で学習した審判の分類器（テストで 0.820）で見ると、一致は 7 割台（説明だけ 74.9%、例 5 件 76.6%）で、topic-news（説明だけで 29%）や kaden-channel（例 5 件で 40%）が特に低かった。このコーパスのラベルは配信元のサイトなので、家電・IT・スマートフォンや、何でも載るトピックニュースの境目は、短い説明からは決まらない。Li ら (EMNLP 2023) も、合成データで学習した分類器は主観的な課題ほど本物のデータとの差が大きく、生成文の多様性も低いと報告している。
-- ここでは、疑似ラベルで学習した分類器 (0.375 / 0.376) は、LLM で直接テストを分類した正解率（0.399、確率の平均で割って偏りを補正すると 0.425）より低かった。ラベルなしの 1,500 件の疑似ラベルの正解率は 0.455 で、偏りを補正したあとでも topic-news が 583 件（補正前は 643 件、本当は 169 件）に膨らみ、sports-watch は 41 件（本当は 175 件）しかなかった。確信度の上位半分に絞ると（上位 1/4 の正解率は 0.659 と高い）かえって 0.342 に下がり、人手 10 件の分類器と一致したものだけを人手 10 件に足しても、人手 10 件だけより 4.6 / 7.3 ポイント低い。疑似ラベルを使う前に、少量の人手のラベル付きデータで LLM の正解率を測り、人手 10 件の分類器より明らかに高いことを確かめる。この 3B のモデルとこのラベルの組み合わせでは、合成データだけで学習するより人手で 10 件ずつラベルを付けるほうが効き、合成データを人手の 10 件に足してもはっきりした改善はなかった。
+- ラベルの説明だけで生成した見出しは、各クラス 80 件（計 720 件）使っても正解率が TF-IDF で 0.374、埋め込みで 0.535 で、人手 10 件 (0.604 / 0.644) に届かなかった。埋め込みでは 40 件からほとんど伸びない (0.526 → 0.535)。人手の例を 5 件見せて生成すると 0.470 / 0.574 に上がったが、それでも人手 10 件より 13.4 / 7.0 ポイント低い。人手 10 件に足しても、TF-IDF では +0.022（95% 信頼区間 −0.002〜+0.046）で改善ははっきりせず、埋め込みでは −0.028 下がった。人手を各クラス 50 件にしたとき (+0.132 / +0.099) にはまったく及ばない。なお、この信頼区間は人手のデータの選び方（例 5 件の生成では、種ごとの生成も含む）のばらつきだけを表す。テストデータ、説明だけの生成文、疑似ラベルは 1 回しか作っていないので、疑似ラベルの条件の正解率は種によらず (± 0.000)、その信頼区間は人手 10 件の側のばらつきだけを表す。
+- 生成した見出しは、完全に重複したものはほとんどない（0.1% 以下で、本物と同程度）のに、各クラス 80 件で比べると文字 2-gram の異なりの割合 (distinct-2) は本物の 0.666 に対して 0.373（説明だけ）/ 0.455（例 5 件）と低く、同じクラスの中の埋め込みの類似度も高い（本物 0.826 に対して 0.888 / 0.869）。説明だけで作った sports-watch の 80 件のうち 43 件が「新記録樹」（「新記録樹立！」など）で始まり、例を見せると本物の「【Sports Watch】」という書き出しまでまねた。重複率だけでは多様性の低さは見えないので、n-gram の異なりや言い回しの頻度も見る。また、コーパスの記事は大半が 2010〜2012 年のものなのに、生成文には 5G、令和、コロナ禍、大谷翔平の二刀流など後の時代の話題や、英語の混じった見出し（Novak Djokovic、AR など）が出てくる。コーパスの見出しとそのまま一致したものはなかった。
+- 生成時のラベルが正しいかを、本物の約 5,500 件で学習した審判の分類器（テストで 0.822）で見ると、一致は 7 割台（説明だけ 73.1%、例 5 件 76.9%）で、kaden-channel（説明だけで 28%、例 5 件で 37%）が特に低かった。このコーパスのラベルは配信元のサイトなので、家電・IT・スマートフォンや、何でも載るトピックニュースの境目は、短い説明からは決まらない。Li ら (EMNLP 2023) も、合成データで学習した分類器は主観的な課題ほど本物のデータとの差が大きく、生成文の多様性も低いと報告している。
+- ここでは、疑似ラベルで学習した分類器 (0.379 / 0.374) は、LLM で直接テストを分類した正解率（0.397、確率の平均で割って偏りを補正すると 0.426）より低かった。ラベルなしの 1,500 件の疑似ラベルの正解率は 0.454 で、偏りを補正したあとでも topic-news が 580 件（補正前は 640 件、本当は 169 件）に膨らみ、sports-watch は 41 件（本当は 175 件）しかなかった。確信度の上位半分に絞ると（上位 1/4 の正解率は 0.667 と高い）かえって 0.343 に下がり、人手 10 件の分類器と一致したものだけを人手 10 件に足しても、人手 10 件だけより 4.4 / 7.2 ポイント低い。疑似ラベルを使う前に、少量の人手のラベル付きデータで LLM の正解率を測り、人手 10 件の分類器より明らかに高いことを確かめる。この 3B のモデルとこのラベルの組み合わせでは、合成データだけで学習するより人手で 10 件ずつラベルを付けるほうが効き、合成データを人手の 10 件に足してもはっきりした改善はなかった。
 - LLM の出力で別のモデルを学習してよいかは、モデルや API の規約で決まる（2026 年 11 月に確かめたもの）。ここで使った sarashina2.2-3b-instruct-v0.1 は MIT ライセンスで、MIT ライセンスには出力の利用を制限する条項はない。OpenAI の利用規約は「OpenAI と競合するモデルの開発に出力を使う」ことを、Anthropic の商用利用規約（2025 年 6 月 17 日発効）は「競合する製品やサービスを作るためにサービスを使う（競合する AI モデルの学習を含む）」ことを、Gemini API の追加利用規約（2026 年 3 月 23 日発効）は「サービスと競合するモデルの開発にサービスを使う」ことを禁じている。オープンなモデルでも、Llama 3.1 のライセンスは出力で学習したモデルを配布するなら名前の先頭に「Llama」を付けることを求め、Gemma の利用規約は、Gemma と同じように動作させる目的で Gemma の合成データを使って学習（蒸留）したモデルを「Model Derivatives」に含めて規約の対象にしている（出力そのものは Model Derivatives ではないとしている）。小さな分類器が「競合」にあたるかは解釈の問題なので、業務で使う前に最新の規約を読み、必要なら法務に確認する。
 - livedoor ニュースコーパスは CC BY-ND 2.1 JP（改変禁止）。人手の見出しを例としてプロンプトに入れているので、生成したデータや疑似ラベルを付けたデータは手元の実験だけに使い、配布しない。`intfloat/multilingual-e5-small` は MIT ライセンス。sarashina2.2 のトークナイザーの修正は、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。GPU メモリの最大は 10.6 GB（生成のバッチ 64 件）で、T4 の 15GB に収まる。
 
-## ラベルを付ける文書を賢く選んで、少ないラベルで精度を上げる（能動学習） {active_learning}
+## ラベルを付ける文書を賢く選んで、少ないラベルで精度を上げる（能動学習） {active_learning gpu}
 
 アノテーションの予算が限られているので、ランダムに選ぶより「モデルが迷っている文書」から優先してラベルを付け、少ない件数で精度を上げたい。livedoor ニュースコーパスの記事タイトルで、ラベルを少しずつ増やすシミュレーションをして確かめる。
 
@@ -1172,7 +1173,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.model_selection import train_test_split
 
 def load_livedoor():
-    """livedoor ニュースコーパス (株式会社ロンウイット配布、記事は CC BY-ND 2.1 JP) を DataFrame にする"""
+    """livedoor ニュースコーパス（株式会社ロンウイット配布、記事は CC BY-ND 2.1 JP）を DataFrame にする"""
     url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
     with urllib.request.urlopen(url) as r:
         tar = tarfile.open(fileobj=io.BytesIO(r.read()), mode="r:gz")
@@ -1192,8 +1193,8 @@ print("プール (ラベルを付ける候補):", len(pool_idx), " テスト:", 
 # 特徴量は 2 種類。ラベルを使わないので、最初に一度だけ作っておけばよい
 tfidf = TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True, min_df=2)   # 1 回しか出ない n-gram は捨てて軽くする
 X_tfidf = tfidf.fit(df["title"].iloc[pool_idx]).transform(df["title"])   # 語彙と IDF はプールだけから作る
-model = SentenceTransformer("intfloat/multilingual-e5-small", device="cpu")   # MIT ライセンス
-# ダウンロードとモデルの読み込みを含めて、2 コアで 2〜4 分
+model = SentenceTransformer("intfloat/multilingual-e5-small")   # MIT ライセンス
+# GPU なら数秒（CPU の 2 コアではダウンロードを含め 2〜4 分）
 X_emb = model.encode(["query: " + t for t in df["title"]], normalize_embeddings=True, batch_size=64, show_progress_bar=False)
 print(X_tfidf.shape, X_emb.shape)
 ```
@@ -1203,7 +1204,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.multiclass import OneVsRestClassifier
 
 def make_clf():
-    # 何百回も学習し直すので、速い liblinear (クラスごとの 2 値分類 = one-vs-rest) を使う
+    # 何百回も学習し直すので、速い liblinear（クラスごとの 2 値分類 = one-vs-rest）を使う
     return OneVsRestClassifier(LogisticRegression(C=10, solver="liblinear"))
 
 def uncertainty(proba, strategy):
@@ -1238,7 +1239,7 @@ strategies = ["random", "least_confident", "margin", "entropy"]
 seeds = range(10)
 sizes = np.arange(20, 421, 40)   # 20, 60, ..., 420 件
 at = {n: i for i, n in enumerate(sizes)}
-# 2 特徴量 × 4 方法 × 10 種で、分類器を 880 回学習し直す。2 コアで 1〜4 分 (Colab でも数分以内)
+# 2 特徴量 × 4 方法 × 10 種で、分類器を 880 回学習し直す。2 コアで 1〜4 分（Colab でも数分以内）
 res = {(f, s): np.array([simulate(X, s, seed)[0] for seed in seeds])
        for f, X in [("emb", X_emb), ("tfidf", X_tfidf)] for s in strategies}
 
@@ -1261,7 +1262,7 @@ for ax, f in zip(axes, ["emb", "tfidf"]):
     ax.set_title(f); ax.set_xlabel("labeled examples"); ax.grid(alpha=0.3)
 axes[0].set_ylabel("test accuracy"); axes[0].legend(); plt.show()
 
-# 同じ種 (= 同じ最初の 20 件) どうしで、ランダムとの差を取る
+# 同じ種（= 同じ最初の 20 件）どうしで、ランダムとの差を取る
 for f in ["emb", "tfidf"]:
     for s in strategies[1:]:
         d = res[f, s] - res[f, "random"]
@@ -1275,7 +1276,7 @@ from sklearn.neighbors import NearestNeighbors
 # どんな文書が選ばれたか: 種 0 で 420 件まで選んだ集合を比べる
 nn = NearestNeighbors(n_neighbors=11, metric="cosine").fit(X_emb[pool_idx])
 def typicality(idx):
-    """近い 10 件との平均コサイン類似度。低いほど周りに似た文書がない (外れ値寄り)"""
+    """近い 10 件との平均コサイン類似度。低いほど周りに似た文書がない（外れ値寄り）"""
     dist, _ = nn.kneighbors(X_emb[idx])
     return 1 - dist[:, 1:].mean(axis=1)
 
@@ -1336,9 +1337,9 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-# livedoor ニュースコーパス (株式会社ロンウイット配布、CC BY-ND 2.1 JP: 改変禁止)。記事は読み込んで使うだけで、改変したものを配布しない
+# livedoor ニュースコーパス（株式会社ロンウイット配布、CC BY-ND 2.1 JP: 改変禁止）。記事は読み込んで使うだけで、改変したものを配布しない
 CATS = ["sports-watch", "movie-enter", "smax", "dokujo-tsushin"]
-ABSTAIN, SPORTS, MOVIE, SMAX, DOKUJO = -1, 0, 1, 2, 3   # -1 は「判断しない (棄権)」
+ABSTAIN, SPORTS, MOVIE, SMAX, DOKUJO = -1, 0, 1, 2, 3   # -1 は「判断しない（棄権）」
 
 url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
 with urllib.request.urlopen(url) as r:
@@ -1370,14 +1371,14 @@ def keyword_lf(name, pattern, label):
 
 lfs = [
     keyword_lf("sports_kw", r"試合|選手|五輪|サッカー|野球|ゴール|優勝", SPORTS),
-    keyword_lf("coach", r"監督", SPORTS),                    # わざと入れた質の悪い関数 (映画の「監督」にも当たる)
+    keyword_lf("coach", r"監督", SPORTS),                    # わざと入れた質の悪い関数（映画の「監督」にも当たる）
     keyword_lf("movie_kw", r"映画|上映|公開|主演|劇場", MOVIE),
     keyword_lf("smax_kw", r"Android|スマホ|スマートフォン|ドコモ|NTT|au|ソフトバンク|アプリ", SMAX),   # au は "beautiful" などの英単語の一部にも当たる
-    keyword_lf("dokujo_kw", r"独女|結婚|彼氏|婚活|アラサー|女性", DOKUJO),   # 「独女」は配信元のサイト名 (独女通信) なので、ほぼ答えの漏れ
+    keyword_lf("dokujo_kw", r"独女|結婚|彼氏|婚活|アラサー|女性", DOKUJO),   # 「独女」は配信元のサイト名（独女通信）なので、ほぼ答えの漏れ
     keyword_lf("title_bracket", r"^[^\n]*『", MOVIE),        # タイトルに『』があれば作品名とみなす
 ]
 
-# 既存のモデルもラベル付け関数にできる: タイトルとラベルの説明文の埋め込みの類似度 (ゼロショット)。1 位と 2 位の差が小さいときは棄権
+# 既存のモデルもラベル付け関数にできる: タイトルとラベルの説明文の埋め込みの類似度（ゼロショット）。1 位と 2 位の差が小さいときは棄権
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")   # MIT ライセンス
 desc = ["野球やサッカーなどスポーツの試合や選手に関する話題", "映画の公開、俳優、監督など映画に関する話題",
         "スマートフォンや携帯電話、モバイル通信に関する話題", "独身女性の恋愛、結婚、仕事、生活に関する話題"]
@@ -1406,7 +1407,7 @@ from snorkel.labeling.model import LabelModel, MajorityLabelVoter
 
 # 方法 1: 多数決。同票なら棄権
 mv = MajorityLabelVoter(cardinality=4)
-# 方法 2: ラベルモデル。関数どうしの一致・不一致のパターンだけから各関数の正解率を推定し、重み付きでまとめる (正解ラベルは使わない)
+# 方法 2: ラベルモデル。関数どうしの一致・不一致のパターンだけから各関数の正解率を推定し、重み付きでまとめる（正解ラベルは使わない）
 label_model = LabelModel(cardinality=4, verbose=False)
 label_model.fit(L_train, n_epochs=500, lr=0.01, seed=0, progress_bar=False)
 print(pd.DataFrame({"推定した正解率": label_model.get_weights(), "実際の正解率": summary["Emp. Acc."]}).round(3))
@@ -1431,10 +1432,10 @@ X_train, X_test = vec.transform(train["text"]), vec.transform(test["text"])
 y_test = test["y"].values
 
 def test_pred(mask, labels):   # このセルは Colab の CPU で 1〜2 分
-    # 簡単のため、確率的なラベルではなく最も確からしいラベル (棄権しなかった文書だけ) で学習する
+    # 簡単のため、確率的なラベルではなく最も確からしいラベル（棄権しなかった文書だけ）で学習する
     return LogisticRegression(C=10, max_iter=1000).fit(X_train[mask], labels[mask]).predict(X_test)
 
-pred_test_lm = label_model.predict(L_test, tie_break_policy="random")   # 参考: ラベル付け関数だけでテストを分類 (全関数が棄権した文書は当て推量)
+pred_test_lm = label_model.predict(L_test, tie_break_policy="random")   # 参考: ラベル付け関数だけでテストを分類（全関数が棄権した文書は当て推量）
 hit = (L_test != ABSTAIN).any(axis=1)
 print(f"ラベル付け関数 + ラベルモデルでそのまま分類: {(pred_test_lm == y_test).mean():.3f}"
       f"  (どれかの関数が当たった {hit.sum()} 件: {(pred_test_lm[hit] == y_test[hit]).mean():.3f} / 全関数が棄権した {(~hit).sum()} 件: {(pred_test_lm[~hit] == y_test[~hit]).mean():.3f})")
@@ -1551,7 +1552,7 @@ for kind, y in noisy.items():
     thr = np.array([p[y == j, j].mean() for j in range(len(names))])
     over = p >= thr
     cj_offdiag = np.flatnonzero(over.any(axis=1) & (np.where(over, p, -1).argmax(axis=1) != y))
-    # (3) cleanlab の既定 (prune by noise rate): confident joint から (付いたラベル, 本当のラベル) の組ごとの誤りの件数を推定し、
+    # (3) cleanlab の既定 (prune by noise rate): confident joint から（付いたラベル, 本当のラベル）の組ごとの誤りの件数を推定し、
     #     組ごとに margin（p(本当のラベル) - p(付いたラベル)）の大きい順にその件数を選ぶ。結果は自信度の低い順に並べる
     issues[kind] = find_label_issues(y, p, filter_by="prune_by_noise_rate", return_indices_ranked_by="self_confidence")
     for method, idx in [("予測 ≠ 付いたラベル (C_confusion)", c_confusion), ("confident joint の非対角 (自作)", cj_offdiag),
@@ -1779,7 +1780,7 @@ def load_livedoor():
 
 df = load_livedoor()
 names = sorted(df["label"].unique())
-ds = Dataset.from_pandas(df).cast_column("label", ClassLabel(names=names))   # 文字列ラベル → 整数 ID
+ds = Dataset.from_dict(df.to_dict("list")).cast_column("label", ClassLabel(names=names))   # 文字列ラベル → 整数 ID
 # テストを先に確保し、残りから開発用を取り分ける（学習・開発・テストは約 70・10・20%）
 holdout = ds.train_test_split(test_size=0.2, stratify_by_column="label", seed=0)
 train_dev = holdout["train"].train_test_split(test_size=0.125, stratify_by_column="label", seed=0)
@@ -1846,7 +1847,7 @@ for a, pred in zip(articles, clf(articles, return_token_type_ids=True)):   # 推
     print(f"{pred['label']:15s} {pred['score']:.3f}  {a['text']}")
 ```
 
-- 検証の GPU では、3 エポックの学習に約 1 分半かかった。テストセットでの正解率は 0.957、macro-F1 は 0.952 だった。
+- 検証の GPU では、3 エポックの学習に約 1 分半かかった。テストセットでの正解率は 0.959、macro-F1 は 0.956 だった。
 - 題名と本文の 2 文を渡すと `[CLS] 題名 [SEP] 本文 [SEP]` の 1 列になり、`token_type_ids` で 1 文目と 2 文目を区別する。このトークナイザー (BertJapaneseTokenizer) は transformers 5 系では既定で `token_type_ids` を返さない（全部 0 とみなされる）ので、`return_token_type_ids=True` を付ける。この課題では、付けない場合も正解率 0.958 とほとんど変わらなかった（区別が [SEP] だけでも足りる）が、2 文の役割が違う課題では効くことがある。
 - 学習率 (1e-5〜5e-5) とエポック数 (2〜5) が最も効くハイパーパラメータ。小さいデータではシードによるばらつきも大きいので、複数シードで平均をとる。
 - 各エポックの後に開発セットで評価し、macro-F1 が最も高いチェックポイントを復元する。学習率などの調整にも開発セットを使い、テストセットはモデルと設定が決まってから最後に 1 回だけ使う。
@@ -1879,7 +1880,7 @@ def load_livedoor():
 
 df = load_livedoor()
 names = sorted(df["label"].unique())
-ds = Dataset.from_pandas(df).cast_column("label", ClassLabel(names=names))
+ds = Dataset.from_dict(df.to_dict("list")).cast_column("label", ClassLabel(names=names))
 ds = ds.train_test_split(test_size=0.2, stratify_by_column="label", seed=0)   # この章の「BERT をファインチューニングして文書分類する (Trainer)」と同じ分割
 print(ds)
 ```
@@ -1908,7 +1909,7 @@ def encode(name):
     return tok, enc
 
 class DistillTrainer(Trainer):
-    """損失 = alpha × (温度 T の KL ダイバージェンス × T²) + (1 − alpha) × 正解ラベルとの交差エントロピー"""
+    """損失 = alpha ×（温度 T の KL ダイバージェンス × T²）+ (1 − alpha) × 正解ラベルとの交差エントロピー"""
     def __init__(self, *args, T=2.0, alpha=0.5, **kwargs):
         super().__init__(*args, **kwargs)
         self.T, self.alpha = T, alpha
@@ -2021,7 +2022,13 @@ def bench(model, tok, device, n, bs):
     sub = ds["test"].select(range(n))
     batches = [tok(sub["title"][i:i + bs], truncation=True, max_length=MAX_LEN,
                    padding=True, return_token_type_ids=False, return_tensors="pt") for i in range(0, n, bs)]
-    model = model.to(device).eval()
+    if device == "cpu":
+        # GPU 実行で CUDA 向けカーネルが付いたモデルをそのまま .to("cpu") すると推論に失敗することがあるため作り直す
+        m = AutoModelForSequenceClassification.from_config(model.config)
+        m.load_state_dict(model.state_dict())
+        model = m.eval()
+    else:
+        model = model.to(device).eval()
     if device == "cuda":
         ctx = torch.autocast("cuda", dtype=torch.bfloat16 if BF16 else torch.float16)
     else:
@@ -2242,7 +2249,7 @@ import pandas as pd
 from datasets import load_dataset
 from fugashi import Tagger
 
-# 青空文庫を整形したデータセット (GLOBIS 大学、CC BY 4.0。収録作品はパブリックドメイン)。約 240MB、初回はダウンロードに 1〜2 分
+# 青空文庫を整形したデータセット（GLOBIS 大学、CC BY 4.0。収録作品はパブリックドメイン）。約 240MB、初回はダウンロードに 1〜2 分
 ds = load_dataset("globis-university/aozorabunko-clean", split="train")
 
 AUTHORS = ["夏目漱石", "森鴎外", "芥川竜之介", "太宰治", "宮沢賢治", "坂口安吾"]
@@ -2250,18 +2257,18 @@ MAX_WORKS, MAX_FRAGS, FRAG_CHARS = 24, 4, 2000
 random.seed(0)
 
 def series(title):
-    """版違い (「（初稿）」) や続き物 (「彼　第二」) を同じ作品として扱うための名前"""
+    """版違い（「（初稿）」）や続き物（「彼　第二」）を同じ作品として扱うための名前"""
     return re.sub(r"[（(].*?[）)]|[\s　]*第[一二三四五六七八九十]+$", "", title).strip()
 
 works = {a: {} for a in AUTHORS}
 for ex in ds:
     m = ex["meta"]
     name = m["姓"] + m["名"]
-    # 表記をそろえるため新字新仮名、ジャンルをそろえるため小説・物語 (NDC 913。児童書の K913 も含む) に限る。
-    # 随筆や序文を兼ねるもの (「NDC 913 914」など) と短すぎる作品は除く
+    # 表記をそろえるため新字新仮名、ジャンルをそろえるため小説・物語（NDC 913。児童書の K913 も含む）に限る。
+    # 随筆や序文を兼ねるもの（「NDC 913 914」など）と短すぎる作品は除く
     if (name in works and m["役割フラグ"] == "著者" and m["文字遣い種別"] == "新字新仮名"
             and m["分類番号"] in ("NDC 913", "NDC K913") and len(ex["text"]) >= 2 * FRAG_CHARS):
-        # 連作 (「明治開化　安吾捕物」の各回など) は作品名が同じで作品 ID が別。登場人物が共通なので 1 本だけ残す
+        # 連作（「明治開化　安吾捕物」の各回など）は作品名が同じで作品 ID が別。登場人物が共通なので 1 本だけ残す
         works[name].setdefault(series(m["作品名"]), ex["text"])
 
 def fragments(text):
@@ -2277,14 +2284,14 @@ def fragments(text):
 rows = []
 for author, ws in works.items():
     for title, text in random.sample(list(ws.items()), min(MAX_WORKS, len(ws))):
-        # 作品名は作家をまたいで重なる (「手紙」「母」など) ので、作家名と組にしてグループの ID にする
+        # 作品名は作家をまたいで重なる（「手紙」「母」など）ので、作家名と組にしてグループの ID にする
         rows += [{"author": author, "work_id": f"{author}/{title}", "text": f} for f in fragments(text)]
 df = pd.DataFrame(rows)
 print(df.groupby("author").agg(作品数=("work_id", "nunique"), 断片数=("text", "size")))
 ```
 
 ```python
-# 形態素解析して、文体の特徴量を作るための列を用意する (Colab の CPU で 10〜20 秒)
+# 形態素解析して、文体の特徴量を作るための列を用意する（Colab の CPU で 10〜20 秒）
 tagger = Tagger()
 FUNC = {"助詞", "助動詞"}          # 機能語として扱う品詞
 KEEP = FUNC | {"補助記号"}          # 内容語を伏せるときに残す品詞
@@ -2295,7 +2302,7 @@ def analyze(text):
     n_chars = len(re.sub(r"\s", "", text))
     talk = sum(len(t) for t in re.findall(r"「[^」]*」", text))
     return {
-        # 1. 文体の基本統計 (文の長さ、読点の多さ、字種の割合、会話文の割合)
+        # 1. 文体の基本統計（文の長さ、読点の多さ、字種の割合、会話文の割合）
         "文の長さ (平均)": np.mean([len(s) for s in sents]),
         "文の長さ (標準偏差)": np.std([len(s) for s in sents]),
         "1 文あたりの読点": text.count("、") / len(sents),
@@ -2303,22 +2310,22 @@ def analyze(text):
         "ひらがなの割合": len(re.findall(r"[ぁ-ん]", text)) / n_chars,
         "カタカナの割合": len(re.findall(r"[ァ-ヶー]", text)) / n_chars,
         "会話文の割合": talk / n_chars,
-        # 2. 読点の直前の品詞 (どこで読点を打つか)
+        # 2. 読点の直前の品詞（どこで読点を打つか）
         "comma_pos": " ".join(f"{p1}-{p2}" for (s, p1, p2), nxt in zip(toks, toks[1:]) if nxt[0] == "、"),
         "comma_char": " ".join(text[i - 1] for i in range(1, len(text)) if text[i] == "、"),   # 読点の直前の文字
         # 3. 助詞・助動詞の並び
         "func": " ".join(s for s, p1, _ in toks if p1 in FUNC),
         # 4. 品詞の並び
         "pos": " ".join(p1 for _, p1, _ in toks),
-        # 5. 内容語を品詞名に置き換えた文 (助詞・助動詞・記号だけが残る)
+        # 5. 内容語を品詞名に置き換えた文（助詞・助動詞・記号だけが残る）
         "masked": " ".join(s if p1 in KEEP else f"[{p1}]" for s, p1, _ in toks),
         "masked_np": " ".join(s if p1 in FUNC else f"[{p1}]" for s, p1, _ in toks if p1 != "補助記号"),  # 記号も除く
-        # 6. 内容語だけ (話題の手がかり。比較用)
+        # 6. 内容語だけ（話題の手がかり。比較用）
         "content": " ".join(s for s, p1, p2 in toks if p1 in ("名詞", "動詞", "形容詞") and p2 != "非自立可能"),
     }
 
 feats = pd.DataFrame([analyze(t) for t in df["text"]])
-STATS = [c for c in feats.columns if feats[c].dtype != object]
+STATS = list(feats.select_dtypes("number").columns)
 print(feats[STATS].groupby(df["author"]).mean().round(3).to_string())
 ```
 
@@ -2333,7 +2340,7 @@ from sklearn.preprocessing import StandardScaler
 def words(ngram=(1, 1)):   # 空白区切りのトークン列を n-gram の TF-IDF にする
     return TfidfVectorizer(token_pattern=r"\S+", lowercase=False, ngram_range=ngram, min_df=2, sublinear_tf=True)
 
-SETS = {   # 名前: (使う列, 特徴量の作り方)
+SETS = {   # 名前:（使う列, 特徴量の作り方）
     "文体の基本統計":            (STATS, StandardScaler()),
     "読点の直前の文字":          ("comma_char", words()),
     "読点の直前の品詞":          ("comma_pos", words()),
@@ -2389,7 +2396,7 @@ for a, b in [("内容語 (比較用)", M), ("文字 (1〜3-gram、全部入り)"
 # Burrows の Delta: 頻出語の相対頻度を z 得点にし、各作家の平均との差の絶対値の平均が最も小さい作家を答える
 from sklearn.feature_extraction.text import CountVectorizer
 
-n_tok = data["masked"].str.split().str.len().values[:, None]   # 断片の全トークン数 (相対頻度の分母)
+n_tok = data["masked"].str.split().str.len().values[:, None]   # 断片の全トークン数（相対頻度の分母）
 
 def delta_predict(col, n_mfw):
     pred = np.empty(len(y), dtype=object)
@@ -2412,10 +2419,10 @@ for col, label in [("func", "助詞・助動詞"), ("masked", "内容語を伏�
 ```
 
 ```python
-# 間違え方を見る (内容語を伏せた文の分類器)
+# 間違え方を見る（内容語を伏せた文の分類器）
 print(pd.crosstab(pd.Series(y, name="正解"), pd.Series(preds["内容語を伏せた文 (1〜3-gram)"], name="予測")))
 
-# 作家ごとに特に多い・少ない助詞・助動詞 (相対頻度の z 得点の平均)
+# 作家ごとに特に多い・少ない助詞・助動詞（相対頻度の z 得点の平均）
 cnt = CountVectorizer(token_pattern=r"\S+", lowercase=False, max_features=40).fit(data["func"])
 X = cnt.transform(data["func"]).toarray() / n_tok
 Z = pd.DataFrame((X - X.mean(0)) / X.std(0), columns=cnt.get_feature_names_out()).groupby(y).mean()
@@ -2423,7 +2430,7 @@ for a in AUTHORS:
     z = Z.loc[a].sort_values()
     print(f"{a}: 多い {list(z.index[::-1][:5])}  少ない {list(z.index[:3])}")
 
-# 比較用: 内容語の分類器は何を手がかりにしているか (手がかりを見るために全データで学習し、係数の大きい語を出す)
+# 比較用: 内容語の分類器は何を手がかりにしているか（手がかりを見るために全データで学習し、係数の大きい語を出す）
 clf = make_pipeline(words(), LogisticRegression(C=10, max_iter=5000)).fit(data["content"], y)
 vocab = clf[0].get_feature_names_out()
 for a, coef in zip(clf[1].classes_, clf[1].coef_):
@@ -2454,9 +2461,9 @@ for i in range(2):
 ```
 
 - 学習と評価は作品単位で分ける（`groups` に作家名と作品名）。同じ作品の断片が両側に入ると、登場人物の名前や話題で当たり、評価が甘くなる。青空文庫では連作（「明治開化　安吾捕物」の各回など）が別々の作品 ID で入っているので、作品名で 1 本にまとめた。題名の違う連作（芥川の「保吉」もの）はこれでは除けない。データの収集と入出力の章の「データを学習・開発・評価に正しく分割する」も参照。
-- 6 人 × 24 作品の 486 断片（約 2000 字ずつ）で、内容語を品詞名に伏せた文の 1〜3-gram が正解率 0.944（作品単位のブートストラップで 95% 信頼区間 0.916〜0.969。ブートストラップについては評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照）。品詞の並びだけで 0.881、助詞・助動詞だけで 0.860 だった。読点は、直前の文字 (0.788) のほうが直前の品詞 (0.650) より効いた。読点の打ち方には書き手の特徴が現れ、特にどの文字・単語の後に打つかに最もよく現れる、と報告されている（金・樺島・村上 1993; Jin & Murakami 1993; 金 1994）。助詞の分布だけで日記の書き手を判別した研究もある（金 1997）。
-- 内容語 (0.975) と文字 n-gram (0.977) は、伏せた文より高い（作品単位の対応のあるブートストラップで、差は +0.031 [+0.004, +0.061] と +0.033 [+0.010, +0.060]）。全データで学習した内容語の分類器の係数を見ると、「事・所・訳」（漱石）、「ひと・いま」（太宰）、「処・為事」（鴎外）、「心もち」（芥川）のような表記の癖と、「保吉」（芥川）、「津田」（漱石）のように複数の作品に出る名前が混ざっている。係数の読み方はこの章の「分類に効いている単語を調べる（線形モデルの係数）」を参照。
-- 伏せた文でも、少なくとも固有名詞や話題の語に頼らずに当てられる。ただし、ジャンル（童話の敬体、推理ものの会話文）、底本の表記（記号の使い方）、時代の差は残る。記号も除くと 0.922 に下がった（差 +0.023 [+0.000, +0.049]）。宮沢賢治は 65 断片中 62 が正解で、多い機能語は「まし・でし・ます」。作品の多くが童話 (NDC K913) の敬体なので、作家の文体というよりジャンルの差で当たっている面がある。内容語を伏せる考え方は Stamatatos (2017) の text distortion と同じ。原論文は品詞名ではなく、頻出語の上位 k 語だけを残し、ほかの語を文字ごと `*` に置き換える。
-- Burrows の Delta (Burrows 2002) は、頻出語の相対頻度（ここでは全トークン数で割る）を z 得点にして、その差の絶対値の平均で作家との距離を測る。ここでは正解率 0.648〜0.763 で、ロジスティック回帰より大きく低い。Burrows は約 1500 語を超える文章で精度がよいと報告しており、2000 字ほどの断片では短すぎる可能性がある。
+- 6 人 × 24 作品の 486 断片（約 2000 字ずつ）で、内容語を品詞名に伏せた文の 1〜3-gram が正解率 0.961（作品単位のブートストラップで 95% 信頼区間 0.935〜0.982。ブートストラップについては評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照）。品詞の並びだけで 0.879、助詞・助動詞だけで 0.889 だった。読点は、直前の文字 (0.780) のほうが直前の品詞 (0.656) より効いた。読点の打ち方には書き手の特徴が現れ、特にどの文字・単語の後に打つかに最もよく現れる、と報告されている（金・樺島・村上 1993; Jin & Murakami 1993; 金 1994）。助詞の分布だけで日記の書き手を判別した研究もある（金 1997）。
+- 内容語 (0.979) と文字 n-gram (0.979) は、伏せた文より高いが、作品単位の対応のあるブートストラップでの差は +0.019 [-0.008, +0.047] と +0.019 [-0.002, +0.045] にとどまった。全データで学習した内容語の分類器の係数を見ると、「事・所・訳」（漱石）、「ひと・いま」（太宰）、「処・為事」（鴎外）、「心もち」（芥川）のような表記の癖と、「保吉」（芥川）、「津田」（漱石）のように複数の作品に出る名前が混ざっている。係数の読み方はこの章の「分類に効いている単語を調べる（線形モデルの係数）」を参照。
+- 伏せた文でも、少なくとも固有名詞や話題の語に頼らずに当てられる。ただし、ジャンル（童話の敬体、推理ものの会話文）、底本の表記（記号の使い方）、時代の差は残る。記号も除くと 0.928 に下がった（差 +0.033 [+0.011, +0.055]）。宮沢賢治は 65 断片中 62 が正解で、多い機能語は「まし・でし・ます」。作品の多くが童話 (NDC K913) の敬体なので、作家の文体というよりジャンルの差で当たっている面がある。内容語を伏せる考え方は Stamatatos (2017) の text distortion と同じ。原論文は品詞名ではなく、頻出語の上位 k 語だけを残し、ほかの語を文字ごと `*` に置き換える。
+- Burrows の Delta (Burrows 2002) は、頻出語の相対頻度（ここでは全トークン数で割る）を z 得点にして、その差の絶対値の平均で作家との距離を測る。ここでは正解率 0.634〜0.751 で、ロジスティック回帰より大きく低い。Burrows は約 1500 語を超える文章で精度がよいと報告しており、2000 字ほどの断片では短すぎる可能性がある。
 - 主成分分析の図では、PC1 の + 側（「に・を・ず・ぬ・より」）に森鴎外が、- 側（「だ・から・な・ん・よ・まし」）に宮沢賢治が寄る。PC2 の - 側には、芥川に多い「ばかり・ながら」と、です・ます体の「ませ・です・まし」が混ざっていて、芥川と宮沢賢治が下に来る。漱石・太宰・坂口安吾は重なる（2 成分で分散の 29%）。品詞の構成で作品を比べる方法は、コーパスの統計と可視化の章の「品詞の分布を調べる・比べる」を参照。
 - 新字新仮名の作品は、底本の段階で表記が現代の字体と仮名遣いに直されている。漢字の割合や「云う / 言う」のような表記の特徴には、作家だけでなく底本や編集方針の違いも混じる。

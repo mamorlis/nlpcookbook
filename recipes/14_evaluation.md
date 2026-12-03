@@ -145,7 +145,7 @@ plt.plot([0, 1], [0, 1], "k--", label="perfect")
 for (name, p), label in zip(probs.items(), ["Naive Bayes", "SVM + Platt scaling"]):
     conf, correct = p.max(axis=1), p.argmax(axis=1) == y_test
     bins = np.linspace(0.2, 1, 9)
-    idx = np.digitize(conf, bins)
+    idx = np.digitize(conf, bins, right=True)
     xs = [conf[idx == i].mean() for i in range(1, len(bins)) if (idx == i).any()]
     ys = [correct[idx == i].mean() for i in range(1, len(bins)) if (idx == i).any()]
     plt.plot(xs, ys, "o-", label=label)
@@ -316,7 +316,7 @@ import numpy as np
 rng = np.random.default_rng(0)
 n = 1000
 gold = rng.integers(0, 2, n)
-difficulty = rng.random(n)                                  # 事例ごとの難しさ (両システムに共通)
+difficulty = rng.random(n)                                  # 事例ごとの難しさ（両システムに共通）
 pred_a = np.where(difficulty + rng.normal(0, 0.15, n) < 0.86, gold, 1 - gold)
 pred_b = np.where(difficulty + rng.normal(0, 0.15, n) < 0.83, gold, 1 - gold)
 correct_a, correct_b = pred_a == gold, pred_b == gold
@@ -346,7 +346,7 @@ print(f"近似並べ替え検定（両側） p ≈ {approximate_randomization(co
 ```
 
 ```python
-# 分類の正誤なら、McNemar 検定が使える (片方だけが正解した事例の数だけを見る)
+# 分類の正誤なら、McNemar 検定が使える（片方だけが正解した事例の数だけを見る）
 from statsmodels.stats.contingency_tables import mcnemar
 
 table = [[(correct_a & correct_b).sum(), (correct_a & ~correct_b).sum()],
@@ -368,7 +368,7 @@ print(f"A だけ正解: {table[0][1]}  B だけ正解: {table[1][0]}  McNemar（
 import numpy as np
 from scipy import stats
 
-# 5 つのシードで学習したときのテスト F1 (例)
+# 5 つのシードで学習したときのテスト F1（例）
 baseline = np.array([84.2, 85.1, 83.6, 84.9, 84.4])
 proposed = np.array([85.0, 85.9, 84.1, 86.2, 85.3])
 
@@ -408,7 +408,7 @@ b = ["pos", "neu", "neg", "neu", "pos", "neg", "pos", "pos", "neg", "pos", "neg"
 print("単純一致率:", round(float(np.mean([x == y for x, y in zip(a, b)])), 3))
 print("Cohen の κ:", round(cohen_kappa_score(a, b), 3))
 
-# 順序のあるラベル (1〜5 の評点など) は、近い食い違いを軽く扱う重み付き κ を使う
+# 順序のあるラベル（1〜5 の評点など）は、近い食い違いを軽く扱う重み付き κ を使う
 r1, r2 = [1, 2, 3, 4, 5, 3, 2, 4, 5, 1], [1, 3, 3, 5, 5, 2, 2, 4, 4, 2]
 print("重みなし κ:", round(cohen_kappa_score(r1, r2), 3), " 2 次重み付き κ:", round(cohen_kappa_score(r1, r2, weights="quadratic"), 3))
 ```
@@ -426,7 +426,7 @@ print("Fleiss の κ:", round(fleiss_kappa(table), 3))
 # 欠損があってもよく、名義・順序・間隔尺度に対応する Krippendorff の α
 import krippendorff
 
-data = np.array([[1, 2, 3, 3, 2, 1, 4, 1, 2, np.nan],      # 行 = 評定者、列 = 事例 (nan = 未評定)
+data = np.array([[1, 2, 3, 3, 2, 1, 4, 1, 2, np.nan],      # 行 = 評定者、列 = 事例（nan = 未評定）
                  [1, 2, 3, 3, 2, 2, 4, 1, 2, 5],
                  [np.nan, 3, 3, 3, 2, 3, 4, 2, 2, 5]])
 for level in ["nominal", "ordinal", "interval"]:
@@ -457,7 +457,7 @@ for name, m in [("metric A", metric_a), ("metric B", metric_b), ("metric C", met
 ```
 
 ```python
-# システム単位の相関: 各システムの平均スコア同士を比べる (文単位より高く出やすい)
+# システム単位の相関: 各システムの平均スコア同士を比べる（文単位より高く出やすい）
 n_sys, n_sent = 8, 100
 quality = np.linspace(2.5, 4.0, n_sys)                            # システムの真の品質
 human_s = quality[:, None] + rng.normal(0, 1.0, (n_sys, n_sent))
@@ -465,7 +465,7 @@ metric_s = quality[:, None] * 10 + rng.normal(0, 12, (n_sys, n_sent))
 print("文単位:", round(pearsonr(human_s.ravel(), metric_s.ravel()).statistic, 3),
       " システム単位:", round(pearsonr(human_s.mean(1), metric_s.mean(1)).statistic, 3))
 
-# 相関係数の信頼区間 (ブートストラップ)
+# 相関係数の信頼区間（ブートストラップ）
 idx = rng.integers(0, 200, (2000, 200))
 boots = [spearmanr(human[i], metric_a[i]).statistic for i in idx]
 print("Spearman の 95% 信頼区間:", np.percentile(boots, [2.5, 97.5]).round(3))

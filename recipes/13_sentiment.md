@@ -568,7 +568,7 @@ for i in range(len(df)):
         print(f"  解釈出力: {analyses[i].replace(chr(10), ' ')[:140]}")
 ```
 
-- 全体性能とカテゴリ別傾向（N=60、各カテゴリ 15 文、カッコ内は 2,000 回ブートストラップによる 95% 信頼区間）: `1. 評価極性辞書 + 否定反転` は正解率 0.600 [0.483, 0.717]・Macro-F1 0.571 [0.438, 0.685] で、直接表現でも語彙不足により判定不能が 7 件生じた（直接表現 0.733、二重否定・部分否定 0.533、婉曲表現・期待外れ 0.600、皮肉・反語 0.533）。一方、多言語の `3. 学習済み感情分類モデル` (`lxyuan/distilbert-base-multilingual-cased-sentiments-student`) は直接表現で 0.933 と高精度なものの、二重否定・部分否定では表面の肯定語・否定語に引っ張られて 0.267（偶然の 0.5 以下）へ大きく落ち込み、全体正解率 0.633 [0.517, 0.750]・Macro-F1 0.633 [0.500, 0.748] にとどまった。
+- 全体性能とカテゴリ別傾向（N=60、各カテゴリ 15 文、カッコ内は 2,000 回ブートストラップによる 95% 信頼区間）: `1. 評価極性辞書 + 否定反転` は正解率 0.600 [0.483, 0.717]・Macro-F1 0.571 [0.438, 0.685] で、語彙不足により 60 文全体で判定不能が 7 件生じた（直接表現 0.733、二重否定・部分否定 0.533、婉曲表現・期待外れ 0.600、皮肉・反語 0.533）。一方、多言語の `3. 学習済み感情分類モデル` (`lxyuan/distilbert-base-multilingual-cased-sentiments-student`) は直接表現で 0.933 と高精度なものの、二重否定・部分否定では表面の肯定語・否定語に引っ張られて 0.267（偶然の 0.5 以下）へ大きく落ち込み、全体正解率 0.633 [0.517, 0.750]・Macro-F1 0.633 [0.500, 0.748] にとどまった。
 - 構文・慣用表現パターンの効果: `2. 辞書 + 構文パターン規則` は、部分否定（「とは言い難い」「とは言えない」「とは限らない」「とは言い切れません」「ほどではない」）、反実仮想の後悔（「〜だとよかった」「〜てほしかった」）、見切り表現（「お値段なり」「一度行けば十分」「可もなく不可もなく」）、控えめな肯定（「悪くない」「嫌いじゃない」「ないわけがない」）を補うことで、二重否定・部分否定が 0.533 → 1.000、婉曲表現・期待外れが 0.600 → 0.867 へ向上した。全体の正解率は 0.783 [0.667, 0.883] (Macro-F1 0.808 [0.701, 0.898]) となり、手法 1 との差は +18.3 ポイント [+10.0, +28.3]（McNemar 検定 勝敗 11:0, p=0.0010）と有意に改善した。ただし世界知識や事実の矛盾を要する皮肉・反語は 0.533 のまま動かなかった。
 - LLM の直接判定と 2 段階意図解釈: `sbintuitions/sarashina2.2-3b-instruct-v0.1` の次トークン確率による `4. LLM（直接判定）` は 0.8 秒で全体正解率 0.917 [0.833, 0.983]・Macro-F1 0.916 [0.833, 0.983] を達成し、`3. 学習済み感情分類モデル` を +28.3 ポイント [+15.0, +41.7]（勝敗 19:2, p=0.0002）上回った。さらに修辞的な枠組みと事実の矛盾を言語化させてから判定する `5. LLM（意図・修辞解釈ステップ付き）` は 18.1 秒（GPU メモリ最大 7.34 GB）で正解率 0.967 [0.917, 1.000]・Macro-F1 0.967 [0.916, 1.000] に到達し、直接判定を +5.0 ポイント [+0.0, +11.7]（勝敗 3:0, p=0.2500）、`2. 辞書 + 構文パターン規則` を +18.3 ポイント [+8.3, +28.3]（勝敗 11:0, p=0.0010）上回った。なお `4` と `5` の差は 60 文では 3 件差のため McNemar 検定では有意水準に達しない。
 - 救済例と残った失敗例: `[37]`（「良くも悪くもお値段なりでした。」）、`[39]`（「話題のお店なので一度行けば十分かなという印象です。」）、`[57]`（「五回も再起動させてくれるとは、実に優秀で手のかかるソフトですね。」）では、直接判定の LLM が表面語に引かれて positive と誤ったのに対し、意図解釈ステップで「一度行けば十分は再訪を勧めない」「五回再起動は不満の強調」と明示的に言語化して negative へ救済した。一方で 3B モデルでも `[42]`（「時間がたっぷり余っているときの暇つぶしにはちょうどいいかもしれません。」）と `[59]`（「丁寧な梱包に感動しました、外箱の角が全部つぶれて届きましたから。」）の 2 件は誤り、`[59]` では「外箱の角がつぶれていた点を梱包の丁寧さを強調する表現と解釈する」という誤った合理化が見られた。
@@ -594,14 +594,14 @@ for i in range(len(df)):
 import numpy as np
 import pandas as pd
 
-# WRIME Ver.1 (梶原ら, NAACL 2021, https://github.com/ids-cv/wrime): SNS の投稿 43,200 件に、Plutchik の 8 感情の強度
-# (0:無 1:弱 2:中 3:強) を書き手本人 1 人と読み手 3 人が付けたもの。CC BY-NC-ND 4.0 (非商用・改変禁止)
+# WRIME Ver.1（梶原ら, NAACL 2021, https://github.com/ids-cv/wrime）: SNS の投稿 43,200 件に、Plutchik の 8 感情の強度
+# （0:無 1:弱 2:中 3:強）を書き手本人 1 人と読み手 3 人が付けたもの。CC BY-NC-ND 4.0（非商用・改変禁止）
 url = "https://raw.githubusercontent.com/ids-cv/wrime/master/wrime-ver1.tsv"
 df = pd.read_csv(url, sep="\t")
 EMO = ["Joy", "Sadness", "Anticipation", "Surprise", "Anger", "Fear", "Disgust", "Trust"]
 JA = ["喜び", "悲しみ", "期待", "驚き", "怒り", "恐れ", "嫌悪", "信頼"]
-W = [f"Writer_{e}" for e in EMO]   # 書き手 (主観)
-# 読み手 (客観) は 3 人の強度の平均 (実数)。TSV の「Avg. Readers_*」列は平均を四捨五入した整数なので使わない
+W = [f"Writer_{e}" for e in EMO]   # 書き手（主観）
+# 読み手（客観）は 3 人の強度の平均（実数）。TSV の「Avg. Readers_*」列は平均を四捨五入した整数なので使わない
 for e in EMO:
     df[f"Readers_{e}"] = df[[f"Reader{i}_{e}" for i in (1, 2, 3)]].mean(axis=1)
 R = [f"Readers_{e}" for e in EMO]
@@ -610,7 +610,7 @@ print(len(df), "件", df["Train/Dev/Test"].value_counts().to_dict())
 print("書き手の人数:", df.groupby("Train/Dev/Test")["UserID"].nunique().to_dict(),
       " 学習とテストで書き手が重ならない:", set(train["UserID"]).isdisjoint(test["UserID"]))
 
-def mean_over_readers(f):   # 読み手 3 人 (または 3 組) について平均する
+def mean_over_readers(f):   # 読み手 3 人（または 3 組）について平均する
     return lambda e: np.mean([f(e, i) for i in (1, 2, 3)])
 
 pd.DataFrame({
@@ -623,7 +623,7 @@ pd.DataFrame({
 
 ```python
 # 書き手は強い感情 (3) を付けたのに、読み手 3 人が全員 0 を付けた投稿
-# 本文の出典: WRIME Ver.1 (梶原ら, NAACL 2021, https://github.com/ids-cv/wrime)、
+# 本文の出典: WRIME Ver.1（梶原ら, NAACL 2021, https://github.com/ids-cv/wrime）、
 # CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/)。先頭 60 字の抜粋
 for e, ja in [("Anger", "怒り"), ("Trust", "信頼")]:
     strong = df[df[f"Writer_{e}"] == 3]
@@ -648,14 +648,14 @@ print(X_train.shape, X_test.shape)
 from sklearn.linear_model import RidgeCV
 from sklearn.metrics import roc_auc_score
 
-# 8 感情の強度をまとめて回帰する (出力 8 次元のリッジ回帰。正則化の強さは学習データ内の一個抜き交差検証で選ぶ)
+# 8 感情の強度をまとめて回帰する（出力 8 次元のリッジ回帰。正則化の強さは学習データ内の一個抜き交差検証で選ぶ）
 alphas = [0.1, 0.3, 1, 3, 10]
 ridge_w = RidgeCV(alphas=alphas).fit(X_train, sub[W])   # 書き手の強度を予測
 ridge_r = RidgeCV(alphas=alphas).fit(X_train, sub[R])   # 読み手 3 人の平均強度を予測
 pred_emb = {"書き手": ridge_w.predict(X_test), "読み手": ridge_r.predict(X_test)}
 
 def evaluate(pred):
-    """感情ごとに、強度との相関 r と、「強度 ≥1 (その感情あり)」を当てる ROC-AUC を求める"""
+    """感情ごとに、強度との相関 r と、「強度 ≥1（その感情あり）」を当てる ROC-AUC を求める"""
     rows = []
     for who, cols in [("書き手", W), ("読み手", R)]:
         for i, ja in enumerate(JA):
@@ -688,7 +688,7 @@ def bert_predict(texts, bs=64):
             out[idx] = bert(**batch).logits.numpy()
     return out
 
-# Colab の CPU で、テスト 2,000 件の予測に約 3〜5 分 (モデルのダウンロード約 450MB は別)
+# Colab の CPU で、テスト 2,000 件の予測に約 3〜5 分（モデルのダウンロード約 450MB は別）
 logits = bert_predict(test["Sentence"].tolist())
 pred_bert = {"書き手": logits[:, :8], "読み手": logits[:, 8:]}
 res_bert = evaluate(pred_bert)
@@ -697,7 +697,7 @@ pd.concat({"埋め込み + リッジ": res_emb["相関 r"], "BERT (WRIME で学�
 
 ```python
 # 8 感情の平均の相関と、その 95% 信頼区間。テストは 10 人の投稿なので、投稿ではなく書き手を単位に
-# リサンプリングする (同じ人の投稿どうしは似ているので、投稿単位だと区間が狭く出すぎる)
+# リサンプリングする（同じ人の投稿どうしは似ているので、投稿単位だと区間が狭く出すぎる）
 rng = np.random.default_rng(0)
 users = test["UserID"].to_numpy()
 rows_of = {u: np.flatnonzero(users == u) for u in np.unique(users)}
@@ -821,7 +821,7 @@ from datasets import Dataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, DataCollatorWithPadding, Trainer, TrainingArguments, set_seed
 
 # (3) 「観点の語」と「観点に印を付けた文」を文ペアにして BERT を微調整する（T4 で 5 分程度）
-name = "tohoku-nlp/bert-base-japanese-v3"   # この章の「BERT をファインチューニングして文書分類する (Trainer)」と同じモデル (Apache 2.0)
+name = "tohoku-nlp/bert-base-japanese-v3"   # テキスト分類の章の「BERT をファインチューニングして文書分類する (Trainer)」と同じモデル (Apache 2.0)
 tok = AutoTokenizer.from_pretrained(name)
 
 def to_dataset(d):
@@ -978,7 +978,7 @@ print("感情分析の元ラベル分布:", pd.Series([r["label"] for r in raw_s
 del sent_clf
 gc.collect(); torch.cuda.empty_cache()
 
-# 手法 2・3: 文埋め込み（intfloat/multilingual-e5-small, MIT License）+ ロジスティック回帰（5 分割層化交差検証）
+# 手法 2・3: 文埋め込み (intfloat/multilingual-e5-small, MIT License)+ ロジスティック回帰（5 分割層化交差検証）
 embedder = SentenceTransformer("intfloat/multilingual-e5-small", device="cuda" if torch.cuda.is_available() else "cpu")
 X_text = embedder.encode(["query: " + t for t in df["text"]], normalize_embeddings=True, batch_size=32)
 X_topic = embedder.encode(["query: " + tp for tp in df["topic"]], normalize_embeddings=True, batch_size=32)
@@ -1170,7 +1170,7 @@ for i in range(len(df)):
 ```
 
 - 感情分析による代替の限界（`N=60`、カッコ内は 2,000 回ブートストラップによる 95% 信頼区間）: `1. 文全体の感情分析モデル` (`lxyuan/distilbert-base-multilingual-cased-sentiments-student`, Apache 2.0) は `一致群` で 0.667 だったのに対し、`乖離群` では 0.033（30 文中 1 文のみ正解）へと完全に破綻し、全体の正解率は 0.350 [0.233, 0.467]、Macro-F1 は 0.283 [0.194, 0.367] にとどまった。元の出力ラベルが `positive` 34 件・`negative` 26 件・`neutral` 0 件となり、客観報告や両論併記まで賛成・反対へ割り振ったため `中立 F1` は 0.000 になった。
-- 文埋め込み + 分類器と議題・結論節の扱い: `intfloat/multilingual-e5-small` (MIT License) と 5 分割層化交差検証のロジスティック回帰による `2. 文埋め込み（意見文のみ）+ 分類器` は、全体正解率 0.633 [0.517, 0.750]・Macro-F1 0.640 [0.517, 0.751] となり、`一致群` では 0.900 に達したが、`乖離群` は 0.367 に落ち込んだ。ここで議題と意見文をそのまま連結した `"議題: ... / 意見: ..."` を 1 本の文ベクトルにすると、話題成分のまとまりが支配的になり 5 分割 CV の正解率は 0.517（`乖離群` 0.233）へ逆に低下した。一方、逆接・譲歩の接続表現より後ろの結論節を切り出し、さらに議題ベクトルの射影を直交成分として除いた `3. 文埋め込み（議題 + 結論節・話題除去）+ 分類器` では、全体正解率 0.717 [0.600, 0.833]（Macro-F1 0.716 [0.600, 0.823]、`中立 F1` 0.900、`乖離群` 0.533）まで改善した。未知議題への汎化を見る 4 分割 `GroupKFold` でも、手法 2 の 0.717 に対して手法 3 は 0.800 を上回った（ただし 60 文での 5 分割 CV における手法 3 と手法 2 の差 +8.3 ポイント [-3.3, +20.0] は McNemar `p=0.3018` で統計的有意差には達していない）。
+- 文埋め込み + 分類器と議題・結論節の扱い: `intfloat/multilingual-e5-small` (MIT License) と 5 分割層化交差検証のロジスティック回帰による `2. 文埋め込み（意見文のみ）+ 分類器` は、全体正解率 0.633 [0.517, 0.750]・Macro-F1 0.640 [0.517, 0.751] となり、`一致群` では 0.900 に達したが、`乖離群` は 0.367 に落ち込んだ。ここで議題と意見文をそのまま連結した `"議題: ... / 意見: ..."` を 1 本の文ベクトルにすると、話題成分のまとまりが支配的になり 5 分割 CV の正解率は 0.517（`乖離群` 0.233）へ逆に低下した。一方、逆接・譲歩の接続表現より後ろの結論節を切り出し、さらに議題ベクトルの射影を直交成分として除いた `3. 文埋め込み（議題 + 結論節・話題除去）+ 分類器` では、全体正解率 0.717 [0.600, 0.833]（Macro-F1 0.716 [0.600, 0.823]、`中立 F1` 0.900、`乖離群` 0.533）まで改善した。未知議題への汎化を見る 4 分割 `GroupKFold` でも、手法 2 の 0.717 に対して手法 3 は 0.800 に達し、手法 2 を上回った（ただし 60 文での 5 分割 CV における手法 3 と手法 2 の差 +8.3 ポイント [-3.3, +20.0] は McNemar `p=0.3018` で統計的有意差には達していない）。
 - LLM の直接判定と構造分解プロンプトの効果: `sbintuitions/sarashina2.2-3b-instruct-v0.1`（MIT License、GPU メモリ最大 7.69 GB）の次トークン確率による `4. LLM（直接判定）` は 0.6 秒で全体正解率 0.883 [0.800, 0.967]・Macro-F1 0.883 [0.790, 0.962] を達成し、`一致群` 1.000・`乖離群` 0.767 となった（手法 3 との差 +16.7 ポイント [+5.0, +28.3]、McNemar `p=0.0129`）。さらに批判対象・結論句・文構造を 4 行で書き出させてから判定する `5. LLM（批判対象・譲歩構造の分解）` は 8.8 秒で正解率 0.983 [0.950, 1.000]・Macro-F1 0.983 [0.945, 1.000]（`一致群` 1.000、`乖離群` 0.967、賛成 F1=0.974・反対 F1=0.976・中立 F1=1.000）へ到達し、`4. LLM（直接判定）` を +10.0 ポイント [+3.3, +18.3]（勝敗 6:0、McNemar `p=0.0312`）、`2. 文埋め込み（意見文のみ）+ 分類器` を +35.0 ポイント [+21.7, +48.3]（勝敗 22:1、McNemar `p=0.0000`）と有意に上回った。
 - 救済された例と残った失敗例: `[17]`（「現金主義に固執する反対派の意見は〜」）、`[33]`（「〜解禁に反対する議論は〜的外れな批判だ」）、`[47]`（「無人化に反対する声は〜空論だ」）、`[49]`（「〜省人化の流れを止めるべきではない」）のような「反対派への強い批判＝施策への賛成」の文、および `[37]`（「〜素晴らしいと評価するが、〜全面解禁を見合わせるべきだ」）や `[42]`（「〜大いに期待できる一方、〜判断が分かれる」）を分解ステップにより正しく救済した。なお `[17]`・`[47]` では 1 段目の生成文末が `判定: 反対` と揺れたものの、同じ履歴から `対象: ...反対派` を受けて 2 段目の次トークン確率が `賛成` を選び直している。一方、`[03]`（「導入に反対する議論は、現場の深刻な疲労や人手不足を無視した時代遅れの主張だ。」）だけは 1 段目で `構造: 反対派批判` と正しく切り分けながら 1・2 段目ともに `反対` と誤り、3B モデルでも「否定表現が反対派の主張に向いている」ことの最終反転を 1 件落とした。
 - 世論調査・SNS・パブリックコメントの立場分析に市販の感情分析モデル（ポジネガ分類器）を流用してはならない。`一致群` だけを見ると一見そこそこ動くように見えても、「反対派を厳しく批判する賛成意見」や「相手への敬意を添えて反対する意見」「両論を感情的に併記した中立意見」で極性と立場が逆転するため、`乖離群` で精度が崩れる。
@@ -1211,11 +1211,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
-# 方法 1: 禁止語のリスト (最も単純なベースライン)
+# 方法 1: 禁止語のリスト（最も単純なベースライン）
 NG_WORDS = ["死ね", "殺", "バカ", "馬鹿", "クソ", "糞", "カス", "ゴミ", "キモ", "うざ", "消えろ", "アホ", "ブス", "デブ", "ガイジ"]
 keyword = df["text"].apply(lambda t: float(any(w in t for w in NG_WORDS)))
 
-# 方法 2: 文埋め込み + ロジスティック回帰 (5 分割交差検証)
+# 方法 2: 文埋め込み + ロジスティック回帰（5 分割交差検証）
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 X = embedder.encode(["query: " + t for t in df["text"]], normalize_embeddings=True, batch_size=64)
 cv = StratifiedKFold(5, shuffle=True, random_state=0)
