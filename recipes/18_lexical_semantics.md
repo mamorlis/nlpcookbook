@@ -9,7 +9,7 @@
 ```python
 import nltk
 nltk.download("wordnet", quiet=True)
-nltk.download("omw-1.4", quiet=True)  # 多言語 WordNet (NLTK のバージョンによって 1.4 か 2.0 を使う)
+nltk.download("omw-1.4", quiet=True)  # 多言語 WordNet（NLTK のバージョンによって 1.4 か 2.0 を使う）
 nltk.download("omw-2.0", quiet=True)
 from nltk.corpus import wordnet as wn
 
@@ -26,7 +26,7 @@ print("類似度 dog-cat:", round(dog.wup_similarity(cat), 3), " dog-car:", roun
 ```
 
 ```python
-# 日本語 WordNet (Open Multilingual Wordnet 経由)
+# 日本語 WordNet（Open Multilingual Wordnet 経由）
 for syn in wn.synsets("犬", lang="jpn"):
     print(syn.name(), syn.lemma_names("jpn"), "|", syn.lemma_names()[:3])
 print(sorted({l for s in wn.synsets("美しい", lang="jpn") for l in s.lemma_names("jpn")})[:15])
@@ -48,7 +48,7 @@ from collections import Counter, defaultdict
 from datasets import load_dataset
 from fugashi import Tagger
 
-# 日本語 Wikipedia の先頭から 1.2 万記事の冒頭部分を使う (ストリーミングで必要な分だけ読む)
+# 日本語 Wikipedia の先頭から 1.2 万記事の冒頭部分を使う（ストリーミングで必要な分だけ読む）
 ds = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 articles = [ex["text"][:1500] for ex in itertools.islice(ds, 12000)]
 sentences = [s for a in articles for s in re.split(r"(?<=。)|\n", a) if 10 <= len(s) <= 150]
@@ -59,7 +59,7 @@ print(len(articles), "記事", len(sentences), "文")
 tagger = Tagger()
 
 def chunks(sentence):
-    """連続する名詞を 1 つの名詞句にまとめ、(文字列, 名詞句かどうか) の列にする"""
+    """連続する名詞を 1 つの名詞句にまとめ、（文字列, 名詞句かどうか）の列にする"""
     out = []
     for w in tagger(sentence):
         is_noun = w.feature.pos1 in ("名詞", "接尾辞") and w.feature.pos2 != "数詞" or w.feature.pos1 == "接頭辞"
@@ -69,7 +69,7 @@ def chunks(sentence):
             out.append((w.surface, is_noun))
     return out
 
-# パターン: 「A などの B」「A や C などの B」「A といった B」「A をはじめとする B」→ A (と C) は B の下位語
+# パターン: 「A などの B」「A や C などの B」「A といった B」「A をはじめとする B」→ A（と C）は B の下位語
 MARKERS = [("など", "の"), ("と", "いっ", "た"), ("を", "はじめ", "と", "する"), ("と", "いう")]
 pairs = Counter()
 for s in sentences:
@@ -106,7 +106,7 @@ print("「という」の例:", [(a, b) for (a, b, m), n in pairs.most_common(30
 - 「A などの B」のような言い回しは、A が B の一種であることを高い確率で示す。英語の "B such as A" にあたり、Hearst パターンと呼ばれる。
 - パターンごとに精度が違う。「などの」「といった」は信頼でき、「という」は「〜という意味」「〜という名前」のような上位語でない組を多く拾う。パターン別に抜き取って精度を確かめる。
 - 「問題」「もの」「作品」のような抽象的な語は、何の上位語にもなれてしまう。下位語の種類が極端に多い上位語は、辞書として使う前に除くか、別扱いにする。
-- 並列（「A、B などの C」）をさかのぼるとき、文の区切りを越えて無関係な語（「一方」「傍ら」）を拾うことがある。係り受け解析を使えば減らせる。
+- 並列（「A、B などの C」）をさかのぼるとき、節や句の区切り（読点「、」）を越えて無関係な語（「一方」「傍ら」）を拾うことがある。係り受け解析を使えば減らせる。
 - 名詞句の範囲の取り方（どこまでを 1 語とするか）で結果が大きく変わる。ここでは連続する名詞をまとめただけなので、「の」でつながる長い名詞句は切れている。
 - 再現率は低い（パターンに当てはまる文にしか効かない）。大量のテキストに適用して数で補うか、次項のブートストラッピングでパターンを増やす。
 
@@ -130,7 +130,7 @@ ds = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming
 articles = [ex["text"][:1500] for ex in itertools.islice(ds, 12000)]
 tagger = Tagger()
 
-# (名詞句, その前後の文脈パターン) の共起を数える。パターンは「左の語 X 右の語」と「X 右の語 その次の語」の 2 種類
+# （名詞句, その前後の文脈パターン）の共起を数える。パターンは「左の語 X 右の語」と「X 右の語 その次の語」の 2 種類
 cooc = Counter()
 for a in articles:
     for s in re.split(r"(?<=。)|\n", a):
@@ -151,7 +151,7 @@ print(len(cooc), "種類の共起")
 ```
 
 ```python
-# 行がパターン、列が語 (インスタンス) の行列を作る。要素は PMI (最大値で割って 0〜1 にする)
+# 行がパターン、列が語（インスタンス）の行列を作る。要素は PMI（最大値で割って 0〜1 にする）
 n_inst, n_pat = Counter(), Counter()
 for (i, p), n in cooc.items():
     n_inst[i] += n; n_pat[p] += n
@@ -265,7 +265,7 @@ print("30 回後の順位の一致 (上位 100 語の重なり):", len(set(np.ar
 ```
 
 ```python
-# 理由: この反復は行列 A = MᵀM を繰り返し掛けること (べき乗法) と同じで、シードに関係なく A の第 1 固有ベクトルに収束する
+# 理由: この反復は行列 A = MᵀM を繰り返し掛けること（べき乗法）と同じで、シードに関係なく A の第 1 固有ベクトルに収束する
 from scipy.sparse.linalg import svds
 
 _, s, vt = svds(M, k=1)
@@ -276,7 +276,7 @@ print("収束先に多い語は、多くのパターンと共起する語:", [(i
 ```
 
 ```python
-# 対策 1: フォン・ノイマン カーネル。反復 1 回目、2 回目、... の結果を、回数が増えるほど小さい重み (α の n 乗) で足し合わせる
+# 対策 1: フォン・ノイマン カーネル。反復 1 回目、2 回目、... の結果を、回数が増えるほど小さい重み（α の n 乗）で足し合わせる
 lam = float(s[0]) ** 2                              # A の最大固有値。α / lam を掛けることで和が収束する
 
 def von_neumann(seeds, alpha, terms=50):
@@ -285,7 +285,7 @@ def von_neumann(seeds, alpha, terms=50):
         term = (alpha / lam) * (M.T @ (M @ term)); score += term
     return score
 
-# 対策 2: 正則化ラプラシアン カーネル。多くの語とつながっている語 (ハブ) のスコアを、次数で割り引く
+# 対策 2: 正則化ラプラシアン カーネル。多くの語とつながっている語（ハブ）のスコアを、次数で割り引く
 from scipy.sparse.linalg import LinearOperator, cg
 
 degree = np.asarray(M.T @ (M @ np.ones(len(instances)))).ravel()
@@ -393,9 +393,9 @@ for w in ["嬉しい", "素晴らしい", "始める", "病院", "多分", "怖�
 ```python
 # 誤りの原因を見る: どの英語を経由したか
 def explain(word, para):
-    return sorted(((round(p1 * by_en[e].get(para, 0), 4), e) for e, p1 in by_ja[word].items() if para in by_en[e]), reverse=True)[:4]
+    return sorted(((round(p1 * by_en[e].get(para, 0), 4), e) for e, p1 in by_ja[word].items() if e not in EN_STOP and para in by_en[e]), reverse=True)[:4]
 
-for word, para in [("嬉しい", "幸せ"), ("話す", "言う"), ("怖い", "恐れる")]:
+for word, para in [("嬉しい", "幸せ"), ("素晴らしい", "どう"), ("病院", "必要")]:
     print(word, "→", para, "経由した英語:", explain(word, para))
 ```
 
@@ -430,7 +430,7 @@ for sent, word in zip(sentences, targets):
 ```
 
 ```python
-# 2. 定義文の埋め込みと文脈の埋め込みの類似度で選ぶ (単語の重なりがなくても意味が近ければ選べる)
+# 2. 定義文の埋め込みと文脈の埋め込みの類似度で選ぶ（単語の重なりがなくても意味が近ければ選べる）
 from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer("sentence-transformers/all-mpnet-base-v2")
@@ -470,7 +470,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModel.from_pretrained(name).eval()
 
 def target_vector(sentence, target):
-    """文中の target に当たるトークンの文脈化ベクトル (複数トークンなら平均) を返す"""
+    """文中の target に当たるトークンの文脈化ベクトル（複数トークンなら平均）を返す"""
     enc = tokenizer(sentence, return_tensors="pt")
     tokens = tokenizer.convert_ids_to_tokens(enc["input_ids"][0])
     pieces = tokenizer.tokenize(target)
@@ -528,7 +528,7 @@ from fugashi import Tagger
 
 tagger = Tagger()
 
-# 複単語表現の辞書: 原形 (または表層) の並び。助詞は「は」「も」に変わることがあるので候補を並べる
+# 複単語表現の辞書: 原形（または表層）の並び。助詞は「は」「も」に変わることがあるので候補を並べる
 PATTERNS = {
     "足を洗う": ([{"足"}, {"を", "は", "も"}, {"洗う"}], 2),     # 2 = 要素の間に挟まってよい語の数
     "骨が折れる": ([{"骨"}, {"が", "は", "も"}, {"折れる"}], 2),
@@ -541,7 +541,7 @@ PATTERNS = {
 }
 
 def find_mwes(sentence):
-    """文中の候補を (表現, 開始文字位置, 終了文字位置) のリストで返す"""
+    """文中の候補を（表現, 開始文字位置, 終了文字位置）のリストで返す"""
     words, pos = [], 0
     for w in tagger(sentence):
         start = sentence.index(w.surface, pos); pos = start + len(w.surface)
@@ -568,7 +568,7 @@ for s in ["彼は三年前に裏の仕事から足を洗った。", "砂浜を�
 ```
 
 ```python
-# 手作りのデータ: 表現ごとに、少数の例 (慣用 4 + 字義 4) と、評価用 (慣用 4 + 字義 4)。ラベル 1 = 慣用・機能表現、0 = 字義どおり
+# 手作りのデータ: 表現ごとに、少数の例（慣用 4 + 字義 4）と、評価用（慣用 4 + 字義 4）。ラベル 1 = 慣用・機能表現、0 = 字義どおり
 DATA = {
     "足を洗う": {
         "few": [(1, "彼は二十歳で暴走族から足を洗った。"), (1, "ギャンブルからはもう足を洗ったつもりだ。"), (1, "裏の商売から足を洗って、田舎で農業を始めた。"), (1, "詐欺グループから足を洗うのは簡単ではない。"),
@@ -598,7 +598,7 @@ DATA = {
 }
 
 # 第 1 段階: 原形の並びで候補を見つける。対象の表現が見つかった位置を、次の段階で使う
-examples = []                                               # (表現, 分割, ラベル, 文, 開始, 終了)
+examples = []                                               # （表現, 分割, ラベル, 文, 開始, 終了）
 for name, d in DATA.items():
     for split in ["few", "test"]:
         for label, s in d[split]:
@@ -619,7 +619,7 @@ bert = AutoModel.from_pretrained(name).eval().to("cuda")
 
 @torch.no_grad()
 def span_vectors(items, batch_size=64):
-    """(文, 開始, 終了) のリストから、表現の部分のトークンの文脈化ベクトル (最後の 4 層の平均) を返す"""
+    """（文, 開始, 終了）のリストから、表現の部分のトークンの文脈化ベクトル（最後の 4 層の平均）を返す"""
     out = []
     for i in range(0, len(items), batch_size):
         ids, spans = [], []
@@ -652,7 +652,7 @@ def evaluate(predict):
     acc["全体"] = np.mean(list(acc.values()))
     return acc
 
-# 第 2 段階 (1): 表現ごとに、少数の例 (慣用 4 + 字義 4) でロジスティック回帰を学習する
+# 第 2 段階 (1): 表現ごとに、少数の例（慣用 4 + 字義 4）でロジスティック回帰を学習する
 few_shot = {}
 for n in names:
     idx = [i for i, e in enumerate(examples) if e[0] == n and e[1] == "few"]
@@ -690,7 +690,7 @@ print([n for n in names if n in corpus], "は OpenMWE にもある")
 
 ```python
 # 第 2 段階 (2): OpenMWE の多数の例で学習する
-# (a) 同じ慣用句の例を増やすと、どこまで上がるか (OpenMWE から取り分けた 200 例と、手作りの評価用で測る)
+# (a) 同じ慣用句の例を増やすと、どこまで上がるか（OpenMWE から取り分けた 200 例と、手作りの評価用で測る）
 for n in [n for n in names if n in corpus]:
     rows = corpus[n]
     I, L = [r for r in rows if r[1] == 1], [r for r in rows if r[1] == 0]
@@ -721,7 +721,7 @@ print("誤り:", [(examples[i][3], examples[i][2]) for i in range(len(examples))
 ```
 
 ```python
-# 第 2 段階 (3): 小さな LLM に、2 つの意味のどちらかを選ばせる (A と B のトークンの確率を比べる)
+# 第 2 段階 (3): 小さな LLM に、2 つの意味のどちらかを選ばせる（A と B のトークンの確率を比べる）
 from transformers import AutoModelForCausalLM
 
 del bert; torch.cuda.empty_cache()
@@ -778,7 +778,7 @@ from collections import Counter
 from datasets import load_dataset
 from fugashi import Tagger
 
-ds = load_dataset("globis-university/aozorabunko-clean", split="train")     # 青空文庫の約 1.7 万作品 (約 240MB)
+ds = load_dataset("globis-university/aozorabunko-clean", split="train")     # 青空文庫の約 1.7 万作品（約 240MB）
 print(ds[0]["meta"]["作品名"], ds[0]["meta"]["姓"], ds[0]["meta"]["生年月日"], ds[0]["meta"]["文字遣い種別"])
 
 def era(meta):
@@ -804,7 +804,7 @@ def count_words(works, max_chars=10_000_000):
     for text in random.sample(works, len(works)):
         text = text[:30000]                                   # 長編 1 作品に偏らないよう、各作品の冒頭だけを使う
         in_work = Counter(w.surface for w in tagger(text) if w.feature.pos1 == "名詞" and w.feature.pos2 == "普通名詞")
-        counts.update({w: min(c, 5) for w, c in in_work.items()})     # 1 作品の中で何度出ても 5 回までしか数えない (登場人物名などの偏りを抑える)
+        counts.update({w: min(c, 5) for w, c in in_work.items()})     # 1 作品の中で何度出ても 5 回までしか数えない（登場人物名などの偏りを抑える）
         n += len(text)
         if n > max_chars:
             break
@@ -817,7 +817,7 @@ print(total)
 
 ```python
 def log_ratio(word, smooth=5):
-    """100 万語あたりの頻度の比の対数 (正なら新しい時代に増えた)。頻度 0 で発散しないよう、少し足してから比べる"""
+    """100 万語あたりの頻度の比の対数（正なら新しい時代に増えた）。頻度 0 で発散しないよう、少し足してから比べる"""
     old = (freq["旧"][word] + smooth) / total["旧"]
     new = (freq["新"][word] + smooth) / total["新"]
     return math.log2(new / old)
@@ -884,10 +884,10 @@ print({e: len(s) for e, s in corpus.items()})
 ```
 
 ```python
-# 時代ごとに別々の word2vec を学習する (それぞれ 1 分ほど)
+# 時代ごとに別々の word2vec を学習する（それぞれ 1 分ほど）
 models = {e: Word2Vec(s, vector_size=100, window=5, min_count=30, sg=1, epochs=3, workers=4, seed=0).wv for e, s in corpus.items()}
 
-# 2 つの空間は向きがばらばらなので、そのままでは比べられない。両方に十分出てくる語を使って、回転で重ね合わせる (直交プロクラステス)
+# 2 つの空間は向きがばらばらなので、そのままでは比べられない。両方に十分出てくる語を使って、回転で重ね合わせる（直交プロクラステス）
 vocab = [w for w in models["旧"].index_to_key if w in models["新"].key_to_index
          and models["旧"].get_vecattr(w, "count") >= 100 and models["新"].get_vecattr(w, "count") >= 100]
 A = np.stack([models["旧"][w] for w in vocab]); A /= np.linalg.norm(A, axis=1, keepdims=True)
@@ -973,7 +973,7 @@ def neighbors(wv, word, k=K):
     return [w for w, _ in wv.most_similar(word, topn=k * 4) if w in shared][:k]      # 両方の時代にある語だけを近傍とする
 
 def jaccard_change(word):
-    """近傍語の集合がどれだけ入れ替わったか (1 − Jaccard 係数)"""
+    """近傍語の集合がどれだけ入れ替わったか（1 − Jaccard 係数）"""
     a, b = set(neighbors(models["旧"], word)), set(neighbors(models["新"], word))
     return 1 - len(a & b) / len(a | b)
 
@@ -989,7 +989,7 @@ for w in ["原子", "同志", "活動", "戦争", "言葉", "必要"]:
 ```
 
 ```python
-# 位置合わせによる方法 (直交プロクラステス) と、どれくらい同じ結果になるか
+# 位置合わせによる方法（直交プロクラステス）と、どれくらい同じ結果になるか
 from scipy.stats import spearmanr
 
 A = np.stack([models["旧"][w] for w in vocab]); A /= np.linalg.norm(A, axis=1, keepdims=True)
@@ -1128,7 +1128,7 @@ for ex in ds:
     if period(ex["meta"]) is not None:
         texts[period(ex["meta"])].append(ex["text"])
 
-# 対象語だけに時代の印を付ける (原子 → 原子_0, 原子_1, ...)。文脈語はそのままなので、全時代で共有される
+# 対象語だけに時代の印を付ける（原子 → 原子_0, 原子_1, ...）。文脈語はそのままなので、全時代で共有される
 sentences, counts = [], {}
 for p, works in enumerate(texts):
     n = 0
@@ -1331,7 +1331,7 @@ U, _, Vt = np.linalg.svd(A.T @ B)
 index = {w: i for i, w in enumerate(vocab)}
 procrustes = {w: 1 - float((A[index[w]] @ U @ Vt) @ B[index[w]]) for w in gold}
 
-# 手法 2: 近傍語の入れ替わり (位置合わせなし)
+# 手法 2: 近傍語の入れ替わり（位置合わせなし）
 def neighbor_change(word, k=50):
     shared = set(vocab)
     near = [[w for w, _ in m.most_similar(word, topn=k * 3) if w in shared][:k] for m in models]

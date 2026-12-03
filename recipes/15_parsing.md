@@ -23,7 +23,7 @@ for t in doc:
 root = [t for t in doc if t.dep_ == "ROOT"][0]
 print("述語 (ROOT):", root.text)
 print("直接の子:", [(c.text, c.dep_) for c in root.children])
-print("「本」の部分木:", "".join(t.text for t in doc[6].subtree))
+print("「本」の部分木:", "".join(t.text for t in doc[8].subtree))
 print(spacy.explain("nsubj"), "/", spacy.explain("obl"), "/", spacy.explain("acl"))
 ```
 
@@ -56,7 +56,7 @@ displacy.render(doc_en, style="dep", jupyter=True, options={"distance": 100, "co
 ```
 
 ```python
-# SVG ファイルに保存 (論文やスライド用)
+# SVG ファイルに保存（論文やスライド用）
 svg = displacy.render(doc, style="dep", jupyter=False, options={"compact": True, "distance": 90})
 with open("dep.svg", "w", encoding="utf-8") as f:
     f.write(svg)
@@ -98,7 +98,7 @@ print("主辞句:", [(s.text, s.label_) for s in ginza.bunsetu_phrase_spans(doc)
 日本語の係り受け解析器として長く使われてきた CaboCha で、文を文節に区切り、どの文節がどの文節に係るかを解析したい。前のレシピの GiNZA の結果とも比べる。
 
 ```python
-# Colab で 5 分ほど (CRF++ と CaboCha をソースからビルドする。CaboCha の make の中で、IPA・JUMAN・UniDic 用のモデルファイルも作られる)
+# Colab で 5 分ほど（CRF++ と CaboCha をソースからビルドする。CaboCha の make の中で、IPA・JUMAN・UniDic 用のモデルファイルも作られる）
 !apt-get install -y -q automake mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
 !git clone -q --depth 1 https://github.com/taku910/crfpp
 !git clone -q --depth 1 https://github.com/taku910/cabocha
@@ -113,9 +113,9 @@ print("主辞句:", [(s.text, s.label_) for s in ginza.bunsetu_phrase_spans(doc)
 ```
 
 ```python
-# 木の表示 (-f0、既定)。各文節の右の D から線をたどった先が係り先
+# 木の表示（-f0、既定）。各文節の右の D から線をたどった先が係り先
 !echo "太郎は図書館で花子に借りた本を昨日返した。" | cabocha -f0
-# 格子形式 (-f1)。「* 文節番号 係り先D 主辞/機能語 スコア」の行の下に、MeCab (IPA 辞書) の解析結果が続く
+# 格子形式 (-f1)。「* 文節番号 係り先D 主辞/機能語 スコア」の行の下に、MeCab（IPA 辞書）の解析結果が続く
 !echo "太郎は図書館で花子に借りた本を昨日返した。" | cabocha -f1
 ```
 
@@ -125,7 +125,7 @@ import CaboCha
 parser = CaboCha.Parser()  # コマンドと同じオプションを文字列で渡せる (例: CaboCha.Parser("-n 1"))
 
 def cabocha_chunks(text):
-    """文節ごとに (文節の文字列, 係り先の文節番号, 主辞の形態素, 機能語の形態素) を返す。係り先 -1 は文末"""
+    """文節ごとに（文節の文字列, 係り先の文節番号, 主辞の形態素, 機能語の形態素）を返す。係り先 -1 は文末"""
     tree = parser.parse(text)
     out = []
     for i in range(tree.chunk_size()):
@@ -200,7 +200,7 @@ import subprocess
 from rhoknp import Document
 
 def kwja(text, model_size="base"):
-    """KWJA を実行して、解析結果を rhoknp の Document として返す (初回はモデルのダウンロードに数分かかる)"""
+    """KWJA を実行して、解析結果を rhoknp の Document として返す（初回はモデルのダウンロードに数分かかる）"""
     result = subprocess.run(["kwja", "--text", text, "--tasks", "char,word", "--model-size", model_size],
                             capture_output=True, text=True, check=True)
     return Document.from_knp(result.stdout)
@@ -220,7 +220,7 @@ for bp in doc.base_phrases:
 print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in doc.morphemes][:6])
 ```
 
-- 「太郎と → 花子は」「抹茶と → お菓子を」は、普通の係り受け (D) ではなく並列 (P) として区別される。UD (GiNZA) では並列も `nmod` になってしまうので、並列構造を扱いたいときはこちらが便利。
+- 「太郎と → 花子は」「抹茶と → お菓子を」は、普通の係り受け (D) ではなく並列 (P) として区別される。日本語の UD (GiNZA) では「〜と〜」「〜や〜」のような名詞の並列も `nmod` になってしまうので、並列構造を区別して扱いたいときはこちらが便利。
 - 解析結果は KNP 形式。`rhoknp` で文 → 文節 → 基本句 → 形態素の階層をたどれる。
 - 形態素は JUMAN の品詞体系・辞書に基づく。MeCab + UniDic とは単語の区切りも品詞名も違う点に注意。
 - インストール時に Transformers のバージョンが入れ替わることがある。import でエラーになったらランタイムを再起動する。
@@ -230,7 +230,7 @@ print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in doc.morphemes][:6]
 京大の構文・格解析システム KNP で、文節・基本句の係り受けに加えて、述語ごとの格関係（誰が・何を・誰に）を得たい。KNP は形態素解析器 Juman++ の出力を入力にとるので、両方をソースからビルドする。
 
 ```python
-# Colab で 10〜20 分ほどかかる (KNP 辞書 2.8GB のダウンロードと展開、Juman++ と KNP のビルド。ダウンロード速度で変わる)
+# Colab で 10〜20 分ほどかかる（KNP 辞書 2.8GB のダウンロードと展開、Juman++ と KNP のビルド。ダウンロード速度で変わる）
 !apt-get install -y -q libtool > /dev/null
 !wget -q https://github.com/ku-nlp/jumanpp/releases/download/v2.0.0-rc4/jumanpp-2.0.0-rc4.tar.xz
 !tar xf jumanpp-2.0.0-rc4.tar.xz && mkdir -p jumanpp-2.0.0-rc4/bld
@@ -240,7 +240,7 @@ print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in doc.morphemes][:6]
 !wget -q http://lotus.kuee.kyoto-u.ac.jp/nl-resource/knp/dict/latest/knp-dict-latest-bin.zip
 !unzip -q knp-dict-latest-bin.zip && cp -ars `pwd`/dict-bin/* knp/dict
 !cd knp && ./autogen.sh > /dev/null 2>&1 && ./configure > /dev/null && make -j2 > /dev/null 2>&1 && make install > /dev/null 2>&1
-# 辞書はインストール先にコピーされるので、ダウンロードと展開したもの (約 10GB) は消してよい
+# 辞書はインストール先にコピーされるので、ダウンロードと展開したもの（約 10GB）は消してよい
 !rm -rf knp-dict-latest-bin.zip dict-bin jumanpp-2.0.0-rc4.tar.xz
 !pip install -q rhoknp kwja
 !jumanpp -v && du -sh /usr/local/share/knp/dict
@@ -253,7 +253,7 @@ from rhoknp import KNP, Jumanpp
 # executable="/path/to/jumanpp" のようにバイナリの場所も指定できる。
 # rhoknp は起動確認で空行を送るが、Juman++ rc4 は先頭が空行だと異常終了することがあり、そのとき警告が出るので、確認は省く
 jumanpp = Jumanpp(skip_sanity_check=True)
-knp = KNP(jumanpp=jumanpp)      # KNP(executable=...) も同様。既定のオプションは ["-tab"] (KNP 形式で出力)
+knp = KNP(jumanpp=jumanpp)      # KNP(executable=...) も同様。既定のオプションは ["-tab"]（KNP 形式で出力）
 sent = knp.apply_to_sentence("太郎と花子は、昨日京都で買った抹茶とお菓子を先生に渡した。")
 
 DEP = {"D": "係り受け", "P": "並列", "A": "同格", "I": "部分並列"}
@@ -269,7 +269,7 @@ ARG = {"C": "表層の形から格が決まる (格助詞・時間表現など)"
        "O": "省略", "E": "外界"}
 
 def arg_text(a):
-    """項の表記 (文中の基本句なら その表記、「不特定:人」のような外界の項なら その名前)"""
+    """項の表記（文中の基本句なら その表記、「不特定:人」のような外界の項なら その名前）"""
     return a.base_phrase.text if hasattr(a, "base_phrase") else str(a)
 
 for pas in sent.pas_list:
@@ -292,7 +292,7 @@ print(f"1 文あたり {(time.time() - t) / 20 * 1000:.0f} ミリ秒 (Juman++ �
 ```
 
 ```python
-# 同じ文を KWJA (前のレシピ) で解析して比べる。出力はどちらも KNP 形式なので rhoknp で同じように扱える
+# 同じ文を KWJA（前のレシピ）で解析して比べる。出力はどちらも KNP 形式なので rhoknp で同じように扱える
 import subprocess
 from rhoknp import Document
 
@@ -311,7 +311,7 @@ for p, q in zip(sent.phrases, kw.phrases):
 def args_of(pas):
     return {case: [arg_text(a) for a in v] for case, v in pas.get_all_arguments(relax=False).items()}
 
-# 述語は基本句の番号で対応づける (基本句の区切りも同じであることを確かめておく)
+# 述語は基本句の番号で対応づける（基本句の区切りも同じであることを確かめておく）
 assert [bp.text for bp in sent.base_phrases] == [bp.text for bp in kw.base_phrases]
 knp_pas = {pas.predicate.base_phrase.index: pas for pas in sent.pas_list}
 kw_pas = {pas.predicate.base_phrase.index: pas for pas in kw.pas_list}
@@ -378,7 +378,7 @@ from spacy.matcher import DependencyMatcher
 nlp = spacy.load("ja_ginza")
 matcher = DependencyMatcher(nlp.vocab)
 
-# 各パターンは「基準のトークン」と、そこからの関係 (> は直接の子、< は直接の親) で書く
+# 各パターンは「基準のトークン」と、そこからの関係（> は直接の子、< は直接の親）で書く
 matcher.add("連体修飾節", [[
     {"RIGHT_ID": "noun", "RIGHT_ATTRS": {"POS": {"IN": ["NOUN", "PROPN"]}}},
     {"LEFT_ID": "noun", "REL_OP": ">", "RIGHT_ID": "pred", "RIGHT_ATTRS": {"DEP": "acl"}},
@@ -453,7 +453,7 @@ def triples(text):
                 continue
             args = {c.dep_: phrase(c) for c in verb.children if c.dep_ in ("nsubj", "obj", "iobj", "obl")}
             if "nsubj" in args:
-                out.append((args.get("nsubj"), args.get("obj") or args.get("obl"), verb.lemma_))
+                out.append((args.get("nsubj"), args.get("obj") or args.get("iobj") or args.get("obl"), verb.lemma_))
     return out
 
 for s in ["OpenAI が新しい言語モデルを発表した。", "山田教授は学生に自然言語処理を教えている。",
@@ -631,7 +631,7 @@ gold = parse(urllib.request.urlopen(url).read().decode("utf-8"))[:150]     # UD 
 gold = [[t for t in sent if isinstance(t["id"], int)] for sent in gold]    # 複数語トークンなどの行を除く
 print(len(gold), "文", sum(map(len, gold)), "語")
 
-# 評価では単語分割を正解に揃える (分割が違うと、係り受けを 1 対 1 で比べられない)
+# 評価では単語分割を正解に揃える（分割が違うと、係り受けを 1 対 1 で比べられない）
 stanza.download("ja", verbose=False)
 nlp = stanza.Pipeline("ja", processors="tokenize,pos,lemma,depparse", tokenize_pretokenized=True, verbose=False)
 pred = nlp([[t["form"] for t in sent] for sent in gold])
@@ -691,7 +691,7 @@ print({k: round(sum(v) / len(v), 3) for k, v in sorted(buckets.items())})
 import urllib.request
 
 base = "https://raw.githubusercontent.com/UniversalDependencies/UD_Japanese-GSD/master/ja_gsd-ud-"
-for split, n in [("train", 1500), ("dev", 200)]:        # 短時間で終わるように一部だけ使う (全体は train 7050 文)
+for split, n in [("train", 1500), ("dev", 200)]:        # 短時間で終わるように一部だけ使う（全体は train 7050 文）
     sents = urllib.request.urlopen(base + split + ".conllu").read().decode("utf-8").strip().split("\n\n")
     with open(f"{split}.conllu", "w", encoding="utf-8") as f:
         f.write("\n\n".join(sents[:n]) + "\n\n")
@@ -723,7 +723,7 @@ for t in doc:
 
 - 1500 文・600 ステップ（CPU で 1〜2 分）でも UAS は 80% 台後半になる。全データで十分に学習すれば 90% を超える。
 - GiNZA のほうが低く出るのは、GiNZA が別のツリーバンク (UD Japanese-BCCWJ) の基準で学習されていて、単語分割やラベルの付け方が GSD と少し違うため。パーザの優劣ではなく、「評価データと同じ基準で学習したか」の差が出ている。
-- `--optimize accuracy` と事前学習済みの Transformer を使う設定（`--gpu-id 0`、`--pipeline transformer,parser`）にすると精度が大きく上がる。
+- `spacy init config` に `--optimize accuracy` と事前学習済みの Transformer を使う設定（`--pipeline transformer,parser`、`--gpu`）を渡し、`spacy train` を GPU (`--gpu-id 0`) で実行すると精度が大きく上がる。
 - 単語分割は spaCy の日本語トークナイザ (SudachiPy) が行う。ツリーバンクの分割と合わない語は学習・評価で対応が取れないので、分割基準の一致が重要。
 - 自分の分野のデータを数百文アノテーションして追加学習すると、分野適応の効果が大きい。その場合は既存モデルの重みから始める（`[initialize]` や `source` の設定）。
 
@@ -747,9 +747,9 @@ print("高さ:", tree.height(), " ラベル:", tree.label())
 for sub in tree.subtrees(lambda t: t.label() == "NP"):
     print("NP:", " ".join(sub.leaves()))
 print("PP の位置:", [pos for pos in tree.treepositions() if isinstance(tree[pos], Tree) and tree[pos].label() == "PP"])
-print(tree[1, 1])                       # 位置を指定してアクセス (VP の 2 番目の子)
+print(tree[1, 1])                       # 位置を指定してアクセス（VP の 2 番目の子）
 
-# 木から文法規則 (生成規則) を取り出す
+# 木から文法規則（生成規則）を取り出す
 for prod in tree.productions()[:6]:
     print(" ", prod)
 ```
@@ -768,11 +768,11 @@ for p in sorted(grammar.productions(lhs=nltk.Nonterminal("NP")), key=lambda p: -
 ```
 
 ```python
-# 木の変形: チョムスキー標準形 (二分木) への変換と、括弧表記への書き戻し
+# 木の変形: チョムスキー標準形（二分木）への変換と、括弧表記への書き戻し
 t = Tree.fromstring("(NP (DT the) (JJ big) (JJ red) (NN ball))")
 t.chomsky_normal_form()
 print(t)
-print(" ".join(str(tree).split()))      # 1 行の括弧表記に戻す
+print(" ".join(str(t).split()))      # 1 行の括弧表記に戻す
 ```
 
 - 括弧表記は `(ラベル 子1 子2 ...)` の入れ子。句構造のツリーバンク（Penn Treebank、国立国語研究所の NPCMJ、Stanza の構文解析結果など）はほぼこの形式で配布されている。
@@ -823,7 +823,7 @@ Tree.fromstring(str(tree)).pretty_print()
 ```
 
 - 英語のモデルは Penn Treebank 形式のラベル（NP、VP、PP、SBAR …）を出力する。日本語のモデルは ALT (Asian Language Treebank) で学習されており、ラベル体系が違う。
-- 「with the telescope」が動詞句と名詞句のどちらに付くかは、パーザが 1 つの解釈を選ぶ。手書き文法のレシピのように、すべての解釈は列挙されない。
+- 「with the telescope」が動詞句と名詞句のどちらに付くかは、パーザが 1 つの解釈を選ぶ。仕組みを理解するための実装の章の「文脈自由文法を書いて構文解析する (NLTK)」のように、すべての解釈は列挙されない。
 - 依存構造と句構造は相互に変換できる情報を多く含むが、等価ではない。語と語の関係を見たいなら依存構造、句の範囲（スパン）が欲しいなら句構造が扱いやすい。
 
 ## Ckylark で日本語の句構造解析をする {ckylark}
@@ -845,7 +845,7 @@ import subprocess
 from nltk import Tree
 
 CKYLARK = "ckylark/src/bin/ckylark"
-# 半角英数字・記号を全角にする(日本語モデルの語彙は全角表記)
+# 半角英数字・記号を全角にする（日本語モデルの語彙は全角表記）
 ZEN = str.maketrans({chr(c): chr(c + 0xFEE0) for c in range(0x21, 0x7F)})
 
 def kytea_segment(sentences):
@@ -854,7 +854,7 @@ def kytea_segment(sentences):
     return r.stdout.strip().split("\n")
 
 def ckylark_parse(segmented, model="ckylark/data/jdc"):
-    # モデル読み込みに数秒かかるので、文はまとめて 1 回で渡す(1 行 1 文、空白区切り)
+    # モデル読み込みに数秒かかるので、文はまとめて 1 回で渡す（1 行 1 文、空白区切り）
     r = subprocess.run([CKYLARK, "--model", model], input="\n".join(segmented) + "\n",
                        capture_output=True, text=True)
     return [Tree.fromstring(line)[0] for line in r.stdout.strip().split("\n")]  # 外側の空ラベルを外す
@@ -869,7 +869,7 @@ trees[0].pretty_print()
 ```
 
 ```python
-# 「名詞句 + 助詞」の句(助詞をP, 助詞にP など)から、助詞の前の部分を項として取り出す
+# 「名詞句 + 助詞」の句（助詞をP, 助詞にP など）から、助詞の前の部分を項として取り出す
 def arguments(tree):
     out = []
     for st in tree.subtrees(lambda t: t.label().startswith("助詞") and t.label().endswith("P")):
@@ -891,7 +891,7 @@ print(r.stdout.strip())
 ```
 
 ```python
-# 英語は WSJ(Penn Treebank)モデル。入力はトークン化済み(句読点も空白で区切る)
+# 英語は WSJ(Penn Treebank)モデル。入力はトークン化済み（句読点も空白で区切る）
 en = ckylark_parse(["The quick brown fox jumped over the lazy dog near the river ."],
                    model="ckylark/data/wsj")[0]
 en.pretty_print()

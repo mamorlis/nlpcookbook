@@ -47,7 +47,7 @@ sentences = ["query: 今日は天気が良いので散歩に行きます。", "q
              "query: 明日の会議は午後 3 時から 5 階の大会議室で行いますので、資料を 10 部印刷して持ってきてください。"]
 batch = tokenizer(sentences, padding=True, truncation=True, return_tensors="pt")
 with torch.no_grad():
-    hidden = model(**batch).last_hidden_state            # (文数, トークン数, 次元)
+    hidden = model(**batch).last_hidden_state            # （文数, トークン数, 次元）
 print(hidden.shape)
 
 mask = batch["attention_mask"].unsqueeze(-1).float()      # パディング部分を 0 にするマスク
@@ -97,7 +97,7 @@ for c in clusters:
     print([sentences[i] for i in c])
 ```
 
-- `paraphrase_mining` は全ペアの総当たりを避けてチャンク単位で計算するので、数万文でも実行できる。
+- `paraphrase_mining` はチャンク単位で総当たり計算して上位ペアだけを保持するため、巨大な $N \times N$ 行列を一度にメモリに載せずに済み、数万文でも実行できる。
 
 ## 文をクラスタリングして話題ごとにまとめる {sentence_clustering}
 
@@ -200,7 +200,7 @@ plt.tight_layout(); plt.show()
 ```
 
 ```python
-# 2 次元に落としたあとも、元の空間での近傍が保たれているかを数値で比べる (trustworthiness: 1 に近いほど良い)
+# 2 次元に落としたあとも、元の空間での近傍が保たれているかを数値で比べる（trustworthiness: 1 に近いほど良い）
 from sklearn.manifold import trustworthiness
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.model_selection import cross_val_score
@@ -459,17 +459,21 @@ def recall(q, c, score):
     top = score(q, c).argsort(axis=1)[:, -10:]
     return np.mean([len(set(a) & set(b)) / 10 for a, b in zip(truth, top)])
 
-int8 = quantize_embeddings(emb, precision="int8")
+ranges = np.vstack([corpus.min(axis=0), corpus.max(axis=0)])
+int8 = quantize_embeddings(corpus, precision="int8", ranges=ranges)   # コーパス側で次元ごとの範囲を求める
 binary = quantize_embeddings(emb, precision="ubinary")      # 1 次元 = 1 ビット
 hamming = lambda q, c: -np.unpackbits(q[:, None] ^ c[None], axis=-1).sum(-1)
 dot = lambda q, c: q.astype(np.float32) @ c.astype(np.float32).T
+steps = (ranges[1] - ranges[0]) / 255.0
+deq_dot = lambda q, c: q @ ((c.astype(np.float32) + 128) * steps + ranges[0]).T
 
 print(f"float32: {emb.nbytes / len(emb):6.0f} バイト/件  recall@10 = 1.00")
-print(f"int8   : {int8.nbytes / len(int8):6.0f} バイト/件  recall@10 = {recall(int8[:200], int8[200:], dot):.2f}")
+print(f"int8   : {int8.nbytes / len(int8):6.0f} バイト/件  recall@10 = {recall(queries, int8, deq_dot):.2f}")
 print(f"binary : {binary.nbytes / len(binary):6.0f} バイト/件  recall@10 = {recall(binary[:200], binary[200:], hamming):.2f}")
 half = emb[:, :192] / np.linalg.norm(emb[:, :192], axis=1, keepdims=True)
 print(f"前半 192 次元: {half.nbytes / len(half):4.0f} バイト/件  recall@10 = {recall(half[:200], half[200:], dot):.2f}")
 ```
 
+- `quantize_embeddings(..., precision="int8")` は次元ごとの `[min, max]` で非対称に量子化するため、生の int8 同士の内積ではなく、範囲から逆量子化してスコアを計算する（実運用のベクトル検索エンジンでは FAISS の SQ8 などが内部で扱う）。
 - バイナリ量子化で 1/32 のサイズになる。バイナリで上位 100 件を粗く取り、float32 で再スコアリングすると精度をほぼ回復できる。
 - 「先頭の次元だけ使う」方法は、マトリョーシカ表現学習 (MRL) で訓練されたモデルなら精度がほとんど落ちない（このモデルは MRL ではない）。

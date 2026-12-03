@@ -84,7 +84,7 @@ import os
 
 # ライブラリが環境変数から読む場合は、環境変数に入れておく
 os.environ["ANTHROPIC_API_KEY"] = userdata.get("ANTHROPIC_API_KEY")
-os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")     # Hugging Face (利用申請が必要なモデルのダウンロード、Hub へのアップロード)
+os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")     # Hugging Face（利用申請が必要なモデルのダウンロード、Hub へのアップロード）
 
 from huggingface_hub import whoami
 print(whoami()["name"])
@@ -126,7 +126,7 @@ import gc
 x = torch.zeros(256, 1024, 1024, device=device)   # 約 1GB を確保
 print(f"確保後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "cuda" else "CPU で実行中")
 
-del x                      # 1. 参照を消す (モデルやテンソルを指す変数をすべて)
+del x                      # 1. 参照を消す（モデルやテンソルを指す変数をすべて）
 gc.collect()               # 2. Python のガベージコレクションを走らせる
 torch.cuda.empty_cache()   # 3. PyTorch がキャッシュしている GPU メモリを返す
 print(f"解放後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "cuda" else "(GPU なし)")
@@ -138,7 +138,7 @@ print(f"解放後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "c
 
 - ノートブックでは、直前の出力 (`_`) や例外のトレースバックがテンソルへの参照を握っていて解放されないことがある。どうしても空かなければ、ランタイムを再起動するのが早い。
 - メモリ不足のときの対処: バッチサイズを下げる → 系列長 (`max_length`) を下げる → 半精度 (`fp16` / `dtype=torch.float16`) → 勾配累積 → 量子化、の順に試す。
-- 推論では `torch.inference_mode()` を忘れない。勾配用の中間結果を保持してメモリを浪費する。
+- 推論では `torch.inference_mode()` を忘れない。付けないと勾配用の中間結果を保持してメモリを浪費する。
 
 ## ライブラリのバージョンを確認・固定する {pip_versions}
 
@@ -213,7 +213,7 @@ print(torch.nn.Linear(4, 2).weight[0].tolist())
 ```
 
 ```python
-# GPU での完全な再現性が必要な場合 (遅くなることがある)
+# GPU での完全な再現性が必要な場合（遅くなることがある）
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 # torch.use_deterministic_algorithms(True)   # 非決定的な演算があるとエラーにして知らせる
@@ -225,7 +225,7 @@ print(rng.integers(0, 100, 3), torch.randperm(5, generator=g).tolist())
 ```
 
 - シードを固定しても、GPU の機種、ライブラリのバージョン、並列処理の順序が違えば結果は変わりうる。完全な再現より、「複数シードで傾向が変わらないこと」を確認するほうが大事。
-- モデルの初期化の前、データのシャッフルの前など、乱数を使う処理より前に呼ぶ。セルを実行し直すと乱数の状態が進むので、必要なら再度呼ぶ。
+- モデルの初期化の前、データのシャッフルの前など、乱数を使う処理より前に呼ぶ。セルを実行し直すと乱数の状態が進むので、必要なら再度呼ぶ。なお、`os.environ["PYTHONHASHSEED"]` は Python インタプリタの起動時にのみ参照されるため、実行中のカーネルで書き換えても現プロセスの `hash()` には効かず（新しく起動する子プロセスにだけ効く）、`set` の反復順などに依存しない書き方にすることが重要。
 - `DataLoader` で `num_workers > 0` のときは、`worker_init_fn` と `generator` も指定する。
 
 ## 処理時間を計測する {timing}
@@ -278,8 +278,8 @@ with timer("頻度の集計"):
 import cProfile, pstats
 
 def slow_pipeline():
-    words = [w for w in text.split()]
-    return sorted(set(words)), sum(len(w) for w in words), re.findall(r"処理", text)
+    words = [w for w in big_text[:400_000].split()]
+    return sorted(set(words)), sum(len(w) for w in words), re.findall(r"処理", big_text[:400_000])
 
 profiler = cProfile.Profile(); profiler.runcall(slow_pipeline)
 _ = pstats.Stats(profiler).sort_stats("cumulative").print_stats(5)
@@ -454,7 +454,7 @@ df   # 既定では 50 文字で切られる
 ```
 
 ```python
-# 一時的に設定を変える (with を抜けると元に戻る)
+# 一時的に設定を変える（with を抜けると元に戻る）
 with pd.option_context("display.max_colwidth", None, "display.max_rows", 100, "display.precision", 3):
     display(df)
 ```
@@ -509,7 +509,7 @@ df = pd.read_json("data.jsonl", lines=True)                    # pandas で読�
 df.to_json("out.jsonl", orient="records", lines=True, force_ascii=False)   # pandas で書く
 print(df)
 
-# 途中で落ちても結果を失わないよう、1 件処理するごとに追記する (API 呼び出しや長時間の推論で重要)
+# 途中で落ちても結果を失わないよう、1 件処理するごとに追記する（API 呼び出しや長時間の推論で重要）
 import os
 
 done = {json.loads(l)["id"] for l in open("results.jsonl", encoding="utf-8")} if os.path.exists("results.jsonl") else set()
@@ -535,7 +535,7 @@ import pandas as pd
 
 df = pd.DataFrame({"id": [1, 2, 3], "text": ["普通の文です。", "カンマ, と \"引用符\" を含む", "改行を\n含む文"], "label": ["A", "B", "A"]})
 
-df.to_csv("data.csv", index=False)                                # 既定は UTF-8 (BOM なし)。pandas 同士なら問題ない
+df.to_csv("data.csv", index=False)                                # 既定は UTF-8（BOM なし）。pandas 同士なら問題ない
 df.to_csv("for_excel.csv", index=False, encoding="utf-8-sig")     # Excel で開く人に渡すなら BOM 付き UTF-8
 print(open("data.csv", encoding="utf-8").read())
 print(pd.read_csv("data.csv").equals(df))
@@ -592,7 +592,7 @@ def batched(iterable, n):
         yield batch
 
 freq, n_lines = Counter(), 0
-for batch in batched(read_lines("corpus.txt.gz"), 10_000):    # 1 万行ずつ処理 (モデルの推論ならここでバッチ推論する)
+for batch in batched(read_lines("corpus.txt.gz"), 10_000):    # 1 万行ずつ処理（モデルの推論ならここでバッチ推論する）
     n_lines += len(batch)
     for line in batch:
         freq.update(line.split())
@@ -600,7 +600,7 @@ print(n_lines, "行", freq.most_common(3))
 ```
 
 ```python
-# ファイル全体を読まずに一様ランダムに k 行を選ぶ (リザーバサンプリング)
+# ファイル全体を読まずに一様ランダムに k 行を選ぶ（リザーバサンプリング）
 def reservoir_sample(iterable, k, seed=0):
     rng, sample = random.Random(seed), []
     for i, item in enumerate(iterable):

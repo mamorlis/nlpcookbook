@@ -25,7 +25,7 @@ print(tagger.parse("すもももももももものうち"))
 ```
 
 - `unidic-lite` は軽量版の UniDic。最新のフル版は `pip install unidic && python -m unidic download`（約 1GB）。
-- UniDic は短単位なので「雪国」「であった」などが細かく切れる。長めの単位が欲しければ Sudachi の C モードか IPA 辞書を使う。
+- UniDic は短単位なので「で / あっ / た」のように助動詞の連なりなどが細かく切れる（複合名詞の「国立国会図書館」なども 4 語に分かれる）。長めの単位が欲しければ Sudachi の C モードや IPA 辞書を使う。
 - `lemma` は語彙素（「だ」「有る」「トンネル-tunnel」のように代表表記になる）。活用を戻しただけの形が欲しければ `orthBase` を使う。
 
 ## 分かち書きする {wakati}
@@ -82,7 +82,7 @@ print(content_words("昨日、美しい桜の花が静かに散っていくの�
 ```
 
 - UniDic の `非自立可能` は「する・いる・ある・こと・もの」など機能語的な語をまとめて落とせて便利。
-- IPA 辞書の場合は `pos1` が「非自立」「接尾」「代名詞」「数」のものを除く。
+- IPA 辞書の場合は `pos2`（品詞細分類 1、`GenericTagger` では `f[1]`）が「非自立」「接尾」「代名詞」「数」のものを除く。
 
 ## 漢字の読みを取得してふりがな（ルビ）を付ける {furigana}
 
@@ -100,7 +100,7 @@ import regex
 tagger = Tagger()
 text = "吾輩は猫である。名前はまだ無い。"
 print("".join(w.feature.kana or w.surface for w in tagger(text)))                 # 書字形の読み
-print("".join(w.feature.pron or w.surface for w in tagger(text)))                 # 発音 (ワガハイワ…)
+print("".join(w.feature.pron or w.surface for w in tagger(text)))                 # 発音（ワガハイワ…）
 print(jaconv.kata2hira("".join(w.feature.kana or w.surface for w in tagger(text))))
 ```
 
@@ -281,7 +281,7 @@ print(Counter(compound_nouns(text)).most_common())
 import requests
 from bs4 import BeautifulSoup
 
-# 青空文庫の中谷宇吉郎『雪』の XHTML 版（Shift_JIS）。ルビ（読み）と入力者の注記を除いて本文だけにする
+# 青空文庫の中谷宇吉郎『雪』の XHTML 版 (Shift_JIS)。ルビ（読み）と入力者の注記を除いて本文だけにする
 url = "https://www.aozora.gr.jp/cards/001569/files/52468_49669.html"
 soup = BeautifulSoup(requests.get(url, timeout=60).content.decode("cp932"), "html.parser")
 for tag in soup.select("rp, rt, span.notes"):
@@ -306,7 +306,7 @@ def is_part(w):
             and f.pos3 not in ("副詞可能", "助数詞可能") and w.surface not in STOP)
 
 def noun_seqs(line):
-    """名詞の連続を (語, 品詞) のタプルで返す。先頭の接尾辞と末尾の接頭辞は外す"""
+    """名詞の連続を（語, 品詞）のタプルで返す。先頭の接尾辞と末尾の接頭辞は外す"""
     seqs, buf = [], []
     for w in list(tagger(line)) + [None]:
         if w is not None and is_part(w):
@@ -400,7 +400,7 @@ pd.DataFrame({"頻度（複合名詞）": top(freq, multi=True), "FLR": top(flr)
 
 ```python
 from fugashi import Tagger
-from spacy.lang.ja.stop_words import STOP_WORDS  # spaCy 同梱のリスト (モデル不要)
+from spacy.lang.ja.stop_words import STOP_WORDS  # spaCy 同梱のリスト（モデル不要）
 
 print(len(STOP_WORDS), sorted(STOP_WORDS)[:30])
 ```
@@ -472,7 +472,7 @@ def reading(word):
     return jaconv.kata2hira(kana)
 
 words = ["機械翻訳", "形態素解析", "言語モデル", "アテンション", "構文解析", "埋め込み", "要約", "分かち書き"]
-print(sorted(words))  # 文字コード順 (漢字が読みと無関係に並ぶ)
+print(sorted(words))  # 文字コード順（漢字が読みと無関係に並ぶ）
 for w in sorted(words, key=reading):
     print(reading(w), w, sep="\t")
 ```
@@ -493,7 +493,7 @@ from fugashi import Tagger
 from tqdm.auto import tqdm
 
 df = pd.DataFrame({"text": ["今日は良い天気ですね。", "自然言語処理を勉強しています。", "明日は雨が降るらしい。"] * 10000})
-tagger = Tagger("-Owakati")  # Tagger は 1 回だけ作って使い回す (毎回作ると非常に遅い)
+tagger = Tagger("-Owakati")  # Tagger は 1 回だけ作って使い回す（毎回作ると非常に遅い）
 
 tqdm.pandas()
 df["wakati"] = df["text"].progress_apply(lambda s: tagger.parse(s).strip())
@@ -501,7 +501,7 @@ df.head(3)
 ```
 
 ```python
-# 複数コアで並列化 (プロセスごとに Tagger を作る)
+# 複数コアで並列化（プロセスごとに Tagger を作る）
 from joblib import Parallel, delayed
 import numpy as np
 
@@ -679,7 +679,7 @@ def build_userdic(rows, name):
     assert r.returncode == 0, r.stdout + r.stderr
     return Tagger(f"-u {name}.dic")
 
-entries = [  # (表層形, 読み, 品詞・ID・コストを借りる既存語)
+entries = [  # （表層形, 読み, 品詞・ID・コストを借りる既存語）
     ("大規模言語モデル", "ダイキボゲンゴモデル", "言語"),
     ("検索拡張生成", "ケンサクカクチョウセイセイ", "生成"),
     ("参政権", "サンセイケン", "政権"),
@@ -737,7 +737,7 @@ print(f"単体テスト: {len(cases)}/{len(cases)} 件合格")
 
 ## Sudachi で分割の粒度 (A/B/C) を切り替える {sudachi_split}
 
-「国立国会図書館」を 1 語にするか「国立/国会/図書/館」にするか、用途に応じて粒度を変えたい。
+「選挙管理委員会」を 1 語にするか細かく分けるか、「国立国会図書館」を 4 語にするか 3 語にするか、用途に応じて粒度を変えたい。
 
 ```python
 !pip install -q sudachipy sudachidict_core
@@ -1072,7 +1072,7 @@ s = "太郎は図書館で借りた本を花子に渡した。"
 print(" ".join(kytea.getWS(s)))      # 単語分割だけ
 print(kytea.getTagsToString(s))      # 単語/品詞/読み
 
-# getTags は単語ごとに [品詞の候補, 読みの候補] を返す（各候補は (タグ, スコア)）
+# getTags は単語ごとに [品詞の候補, 読みの候補] を返す（各候補は（タグ, スコア））
 for w in kytea.getTags(s):
     (pos, pos_score), = w.tag[0]
     (yomi, yomi_score), = w.tag[1]
@@ -1525,7 +1525,7 @@ def hira2kata(s):
     return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in s)
 
 def span_reading(tokens, sent, target):
-    """(表層, 読み) の列から、target の文字範囲に重なる単語の読みをつなげる"""
+    """（表層, 読み）の列から、target の文字範囲に重なる単語の読みをつなげる"""
     # 表層をつなぐと元の文になると仮定している。pyopenjtalk は表層を書き換えることがあり
     # （「く」→「九」など）、長さが変わると文字位置がずれるので、写して使うときは注意する
     i = sent.index(target)
@@ -1541,7 +1541,7 @@ readers = {
     "KyTea": lambda s: [(w.surface, hira2kata(w.tag[1][0][0])) for w in kytea.getTags(s)],
     "pyopenjtalk": lambda s: [(f["string"], f["read"]) for f in pyopenjtalk.run_frontend(s)],
 }
-cases = [  # (文, 対象の語, 正しい読み)
+cases = [  # （文, 対象の語, 正しい読み）
     ("今日は朝から雨が降っている。", "今日", "キョウ"),
     ("今日では誰もがスマートフォンを持っている。", "今日", "コンニチ"),
     ("魚を市場で買って帰った。", "市場", "イチバ"),
@@ -1704,7 +1704,7 @@ from ja_sentence_segmenter.split.simple_splitter import split_newline, split_pun
 def split_regex(text):
     return [s for s in re.split(r"(?<=[。！？!?])|\n", text) if s and s.strip()]
 
-# 2. ja-sentence-segmenter: 正規化 → 改行で分割 → 句読点で分割 (括弧内は分割しない) → 分割しすぎた箇所を連結、を組み合わせる
+# 2. ja-sentence-segmenter: 正規化 → 改行で分割 → 分割しすぎた箇所を連結 → 句読点で分割（括弧内は分割しない）、を組み合わせる
 split_punc = functools.partial(split_punctuation, punctuations=r"。!?")
 concat_tail = functools.partial(concatenate_matching, former_matching_rule=r"^(?P<result>.+)(て)$", remove_former_matched=False)
 jss = make_pipeline(normalize, split_newline, concat_tail, split_punc)

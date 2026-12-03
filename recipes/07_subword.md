@@ -42,7 +42,7 @@ print(sp.encode(s))
 print(sp.decode(sp.encode(s)))
 ```
 
-- `▁` (U+2581) は空白（単語境界）を表す。デコードすると元の文に完全に戻る（可逆）のが SentencePiece の特徴。
+- `▁` (U+2581) は空白（単語境界）を表す。NFKC 正規化後かつ語彙内の文字であれば、デコードすると空白情報を含めて元の文に戻る（完全な可逆性が必要なら `byte_fallback=True` や `normalization_rule_name="identity"` を指定する）。
 - 語彙サイズは、翻訳なら 8k〜32k、小さなコーパスなら 4k〜8k が目安。
 
 ## サブワード正則化: 分割をサンプリングしてデータ拡張する {subword_regularization}
@@ -58,7 +58,7 @@ import sentencepiece as spm
 
 import io, re, urllib.request, zipfile
 
-# 青空文庫「吾輩は猫である」でモデルを学習 (前のレシピと同じ)
+# 青空文庫「吾輩は猫である」でモデルを学習（前のレシピと同じ）
 url = "https://www.aozora.gr.jp/cards/000148/files/789_ruby_5639.zip"
 with urllib.request.urlopen(url) as r:
     z = zipfile.ZipFile(io.BytesIO(r.read()))
@@ -85,7 +85,7 @@ for pieces in sp.nbest_encode(text, nbest_size=3, out_type=str):
     print(pieces)
 ```
 
-- `alpha` が小さいほど多様な（確率の低い）分割が出る。`nbest_size=-1` は全候補からサンプリング。
+- Unigram モデル (`model_type="unigram"`) では `alpha` が小さいほど多様な（確率の低い）分割が出る（BPE-dropout の `model_type="bpe"` では `alpha` がドロップアウト率になるため逆）。`nbest_size=-1` は全候補からサンプリング。
 - 学習時だけサンプリングし、評価時は最尤分割を使う。
 
 ## Hugging Face tokenizers で BPE / WordPiece を学習する {tokenizers_train}
@@ -126,7 +126,7 @@ fast.save_pretrained("my_tokenizer")
 print(AutoTokenizer.from_pretrained("my_tokenizer")("Hello Emma!"))
 ```
 
-- WordPiece にするなら `models.WordPiece` + `trainers.WordPieceTrainer` + `pre_tokenizers.Whitespace()` に差し替える。
+- WordPiece にするなら `models.WordPiece` + `trainers.WordPieceTrainer` + `pre_tokenizers.Whitespace()` + `decoders.WordPiece()` に差し替える。
 - 既存モデルと同じ方式で作り直すだけなら `old_tokenizer.train_new_from_iterator(lines, vocab_size)` が最短。
 
 ## 事前学習モデルのトークナイザを使う（日本語 BERT） {hf_tokenizer_basics}
@@ -182,7 +182,7 @@ def decode_ja(ids):
 print(decode_ja(ids))
 ```
 
-- 単純に `.replace(" ", "")` すると英単語間の空白も消える。厳密に原文へ戻したい場合は、オフセットを返すトークナイザ（この章の「トークンと元テキストの文字位置を対応付ける (offset mapping)」）を使う。
+- 単純に `.replace(" ", "")` すると英単語間の空白も消え、`decode_ja` でも MeCab の前処理段階で空白が落ちているため英単語間の空白は戻らない。ID 列から可逆に原文へ戻したい場合は SentencePiece や ByteLevel BPE を使い、元テキストが手元にありスパンを切り出したい場合は Fast トークナイザの `offset_mapping`（この章の「トークンと元テキストの文字位置を対応付ける (offset mapping)」）を使う。
 
 ## パディングと切り詰めをしてバッチのテンソルを作る {padding_truncation}
 
@@ -225,7 +225,7 @@ print(enc["token_type_ids"])  # 0 = 1 文目, 1 = 2 文目
 ```
 
 ```python
-# バッチの場合は 1 文目のリストと 2 文目のリストを渡す。長い方 (ここでは文書側) だけを切り詰める
+# バッチの場合は 1 文目のリストと 2 文目のリストを渡す。2 文目（ここでは文書側）だけを切り詰める
 questions = ["日本の首都は？", "富士山の高さは？"]
 contexts = ["日本の首都は東京である。" * 20, "富士山は標高 3776 メートルの山である。" * 20]
 batch = tokenizer(questions, contexts, truncation="only_second", max_length=32, padding=True)
@@ -251,7 +251,7 @@ for tok, (s, e) in zip(enc.tokens(), enc["offset_mapping"]):
 ```
 
 ```python
-# 文字位置 → トークン位置 (例: 「東京都立大学」= 5〜11 文字目のトークン範囲)
+# 文字位置 → トークン位置（例: 「東京都立大学」= 5〜11 文字目のトークン範囲）
 start_char, end_char = text.index("東京都立大学"), text.index("東京都立大学") + 6
 start_tok, end_tok = enc.char_to_token(start_char), enc.char_to_token(end_char - 1)
 print(start_tok, end_tok, enc.tokens()[start_tok:end_tok + 1])
@@ -277,7 +277,7 @@ print(enc.word_ids())
 ```
 
 ```python
-# 各単語の先頭サブワードにだけラベルを付け、残りと特殊トークンは -100 (損失計算で無視される)
+# 各単語の先頭サブワードにだけラベルを付け、残りと特殊トークンは -100（損失計算で無視される）
 label2id = {l: i for i, l in enumerate(sorted(set(labels)))}
 aligned, prev = [], None
 for wid in enc.word_ids():
@@ -313,7 +313,7 @@ n2 = tokenizer.add_tokens(["covid19"])                                          
 print("追加数:", n1, n2, "語彙サイズ:", len(tokenizer))
 print(tokenizer.tokenize(text))
 
-model.resize_token_embeddings(len(tokenizer))  # 埋め込み行列を広げる (忘れると範囲外アクセスで落ちる)
+model.resize_token_embeddings(len(tokenizer))  # 埋め込み行列を広げる（忘れると範囲外アクセスで落ちる）
 print(model.get_input_embeddings().weight.shape)
 ```
 
@@ -341,10 +341,10 @@ for name in ["tohoku-nlp/bert-base-japanese-v3", "bert-base-multilingual-cased",
         total += len(ids)
         unk += sum(i == tok.unk_token_id for i in ids)
     print(f"{name:36} UNK 率 {unk / total:.1%} ({unk}/{total})")
-    print("   ", tok.tokenize(texts[0]))
+    print("   ", tok.convert_ids_to_tokens(tok(texts[0], add_special_tokens=False)["input_ids"]))
 ```
 
-- WordPiece は語彙にない文字を含む単語をまるごと `[UNK]` にする。SentencePiece 系 (XLM-R) は文字単位にフォールバックするので UNK が出にくい。
+- WordPiece は語彙にない文字を含む単語をまるごと `[UNK]` にする。XLM-R のような SentencePiece 系は、NFKC 正規化に加え未知文字単体だけが `<unk>` になるため UNK が抑えられる（完全に UNK をなくすには `byte_fallback=True` や Byte-level BPE が必要）。
 - UNK が多い場合は、NFKC 正規化や異体字の置換などの前処理を検討する。
 
 ## トークン長の分布を調べて max_length を決める {token_length_dist}

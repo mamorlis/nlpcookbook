@@ -128,8 +128,8 @@ print(wv.most_similar(positive=["兄", "女"], negative=["男"], topn=3))
 print(wv.most_similar(positive=["大きい", "低い"], negative=["小さい"], topn=3))
 ```
 
-- chiVe は国語研日本語ウェブコーパス（約 1 億ページ）で学習した 300 次元の word2vec。語は Sudachi の正規化形。
-- `mc90` は頻度 90 回以上の約 41 万語 (0.5GB)。語彙を増やすなら `mc5`（約 320 万語、3GB 以上）。
+- chiVe (v1.3) は CommonCrawl の日本語ウェブページ（v1.2 までは国語研日本語ウェブコーパス）で学習した 300 次元の word2vec。語は Sudachi の正規化形。
+- `mc90` は頻度 90 回以上の約 41 万語 (0.5GB)。語彙を増やすなら `mc5`（約 253 万語、gensim 版で約 2.9GB）。
 - 入力を Sudachi で分割・正規化 (`normalized_form()`) してから引くと語彙に当たりやすい。
 
 ## 単語ベクトルでアナロジー（王 − 男 + 女 = 女王）を解く {analogy}
@@ -279,7 +279,7 @@ for s, w in scores:
 日本語と英語で別々に学習した単語ベクトルを、少数の対訳ペアで学習した線形写像で重ね合わせ、辞書にない単語の訳語を引きたい。
 
 ```python
-# MUSE の日英対訳辞書: 学習用 (よく使う語 0〜5000 番目) とテスト用 (5000〜6500 番目)
+# MUSE の日英対訳辞書: 学習用（よく使う語 0〜5000 番目）とテスト用（5000〜6500 番目）
 !wget -q https://dl.fbaipublicfiles.com/arrival/dictionaries/ja-en.0-5000.txt
 !wget -q https://dl.fbaipublicfiles.com/arrival/dictionaries/ja-en.5000-6500.txt
 ```
@@ -289,7 +289,7 @@ import gzip, urllib.request
 import numpy as np
 
 def load_vec(lang, n=50000):
-    """fastText の Common Crawl ベクトル (.vec.gz, 約 1.3GB) を、ストリーミングで頻度順の先頭 n 語だけ読む"""
+    """fastText の Common Crawl ベクトル（.vec.gz, 約 1.3GB）を、ストリーミングで頻度順の先頭 n 語だけ読む"""
     url = f"https://dl.fbaipublicfiles.com/fasttext/vectors-crawl/cc.{lang}.300.vec.gz"
     words, vecs = [], np.zeros((n, 300), dtype=np.float32)
     with urllib.request.urlopen(url) as r, gzip.open(r, "rt", encoding="utf-8") as f:
@@ -300,14 +300,14 @@ def load_vec(lang, n=50000):
             w, *v = line.rstrip().split(" ")
             words.append(w)
             vecs[i] = np.array(v, dtype=np.float32)
-    vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)  # 長さ 1 にそろえる (内積 = コサイン類似度)
+    vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)  # 長さ 1 にそろえる（内積 = コサイン類似度）
     return words, {w: i for i, w in enumerate(words)}, vecs
 
 ja_words, ja_id, JA = load_vec("ja")  # 1 言語あたり約 35MB のダウンロード
 en_words, en_id, EN = load_vec("en")
 
 def load_dict(path):
-    d = {}  # 日本語 → 英訳の集合 (訳語が複数ある語も多い)
+    d = {}  # 日本語 → 英訳の集合（訳語が複数ある語も多い）
     for line in open(path, encoding="utf-8"):
         s, t = line.split()
         if s in ja_id and t in en_id:
@@ -324,9 +324,9 @@ print("テストの例:", [(s, sorted(ts)) for s, ts in list(test.items())[:5]])
 X = JA[[ja_id[s] for s, _ in pairs]]  # 日本語側のベクトル
 Y = EN[[en_id[t] for _, t in pairs]]  # 対応する英語側のベクトル
 
-# 1. Mikolov らの翻訳行列: ‖XW − Y‖² を最小にする W (最小二乗法)
+# 1. Mikolov らの翻訳行列: ‖XW − Y‖² を最小にする W（最小二乗法）
 W_ls = np.linalg.lstsq(X, Y, rcond=None)[0]
-# 2. 直交プロクラステス: W を回転 (直交行列) に限る。XᵀY の特異値分解 UΣVᵀ から W = UVᵀ
+# 2. 直交プロクラステス: W を回転（直交行列）に限る。XᵀY の特異値分解 UΣVᵀ から W = UVᵀ
 U, _, Vt = np.linalg.svd(X.T @ Y)
 W_pro = U @ Vt
 print("WᵀW と単位行列の差:", round(float(np.abs(W_ls.T @ W_ls - np.eye(300)).max()), 3), "(最小二乗)",
@@ -349,10 +349,10 @@ for name, W in [("最小二乗", W_ls), ("プロクラステス", W_pro)]:
 
 ```python
 # CSLS: どの語の近傍にも現れる「ハブ」の英単語を割り引いて、最近傍探索の偏りを抑える
-#   CSLS(x, y) = 2 cos(Wx, y) − r_en(Wx) − r_ja(y)   (r は相手側の言語の近傍 10 語との平均類似度)
+#   CSLS(x, y) = 2 cos(Wx, y) − r_en(Wx) − r_ja(y)   （r は相手側の言語の近傍 10 語との平均類似度）
 def csls(Q, W, k=5, knn=10):
     S = JA @ W
-    S /= np.linalg.norm(S, axis=1, keepdims=True)  # 日本語の全語彙 (5 万語) を写像したもの
+    S /= np.linalg.norm(S, axis=1, keepdims=True)  # 日本語の全語彙（5 万語）を写像したもの
     r_ja = np.zeros(len(EN), dtype=np.float32)     # 英単語ごとに、写像した日本語の近傍との平均類似度
     for i in range(0, len(EN), 2000):
         sims = EN[i:i + 2000] @ S.T
@@ -371,7 +371,7 @@ for name, W in [("最小二乗", W_ls), ("プロクラステス", W_pro)]:
 ```
 
 ```python
-# うまくいく例と失敗する例 (どれも学習用の辞書にない語。猫と犬はテスト用の辞書にもない)
+# うまくいく例と失敗する例（どれも学習用の辞書にない語。猫と犬はテスト用の辞書にもない）
 examples = ["猫", "犬", "寿司", "ひまわり", "休暇", "レバー", "押す", "微分", "等しい", "ジェームス", "ディック", "土井", "三次"]
 top = csls(JA[[ja_id[w] for w in examples]] @ W_pro, W_pro)
 for w, row in zip(examples, top):
@@ -380,7 +380,7 @@ for w, row in zip(examples, top):
 ```
 
 ```python
-# 対訳ペアの数を減らすと: 300 ペアは次元数 (300) より少なく、最小二乗では W が決まらない
+# 対訳ペアの数を減らすと: 300 ペアは次元数 (300) と同程度で重複もあり、最小二乗では過学習して汎化しない
 rng = np.random.default_rng(0)
 perm = rng.permutation(len(pairs))
 for n in [300, 1000, 3000, len(pairs)]:
@@ -428,7 +428,7 @@ for d in sorted(docs, key=lambda d: -cos(sent_vec(query), sent_vec(d))):
 ```
 
 ```python
-# SIF 風の重み付け: 高頻度語の重みを下げる (順位を頻度の代わりに使った簡易版)
+# SIF 風の重み付け: 高頻度語の重みを下げる（順位を頻度の代わりに使った簡易版）
 def weighted_vec(text, a=1e-3):
     words = [w for w in re.findall(r"[a-z]+", text.lower()) if w in wv]
     weights = [a / (a + 1 / (wv.key_to_index[w] + 2) / 10) for w in words]  # Zipf 則で順位から頻度を近似

@@ -13,7 +13,7 @@
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("Helsinki-NLP/opus-100", "en-ja")     # OPUS から抽出した 100 言語の対訳 (日英は 100 万文対)
+ds = load_dataset("Helsinki-NLP/opus-100", "en-ja")     # OPUS から抽出した 100 言語の対訳（日英は 100 万文対）
 print(ds)
 for ex in ds["train"].select(range(5)):
     print(ex["translation"]["ja"], "|", ex["translation"]["en"])
@@ -59,7 +59,7 @@ for i, row in enumerate(sim):
 ```
 
 ```python
-# 相互最近傍 (双方向で互いに 1 位) かつしきい値以上のペアだけを採用すると、誤対応が減る
+# 相互最近傍（双方向で互いに 1 位）かつしきい値以上のペアだけを採用すると、誤対応が減る
 best_en, best_ja = sim.argmax(axis=1), sim.argmax(axis=0)
 pairs = [(ja[i], en[j], sim[i, j]) for i, j in enumerate(best_en) if best_ja[j] == i and sim[i, j] > 0.6]
 print(len(pairs), "ペア")
@@ -119,7 +119,7 @@ hyps = ["猫がマットの上に座っている。", "彼は昨日東京へ行�
 refs = ["猫はマットの上に座っています。", "彼は昨日、東京に行きました。", "この本は非常に面白い。"]
 
 bleu = BLEU(tokenize="ja-mecab")           # 日本語は MeCab で分割してから n-gram を数える
-result = bleu.corpus_score(hyps, [refs])   # 参照は「参照セットのリスト」で渡す (複数参照に対応するため)
+result = bleu.corpus_score(hyps, [refs])   # 参照は「参照セットのリスト」で渡す（複数参照に対応するため）
 print(result)
 print(bleu.get_signature())                # 論文にはこの署名を載せる
 ```
@@ -129,14 +129,14 @@ print(bleu.get_signature())                # 論文にはこの署名を載せ�
 for tok in ["ja-mecab", "char", "13a"]:
     print(f"{tok:10} {BLEU(tokenize=tok).corpus_score(hyps, [refs]).score:.2f}")
 
-# 英語 (デフォルトの 13a トークナイザ)。参照訳が 2 セットある場合
+# 英語（デフォルトの 13a トークナイザ）。参照訳が 2 セットある場合
 hyps_en = ["The cat sat on the mat.", "He went to Tokyo yesterday."]
 refs_en = [["The cat is sitting on the mat.", "He went to Tokyo yesterday."], ["A cat sat on the mat.", "Yesterday he traveled to Tokyo."]]
 print(BLEU().corpus_score(hyps_en, refs_en))
 ```
 
 ```python
-# 文単位の BLEU (平滑化が必要。コーパス単位の値とは性質が違う)
+# 文単位の BLEU（平滑化が必要。コーパス単位の値とは性質が違う）
 sent_bleu = BLEU(tokenize="ja-mecab", effective_order=True)
 for h, r in zip(hyps, refs):
     print(f"{sent_bleu.sentence_score(h, [r]).score:5.1f}  {h}")
@@ -161,9 +161,9 @@ from sacrebleu.metrics import BLEU, CHRF, TER
 hyps = ["猫がマットの上に座っている。", "彼は昨日東京へ行った。", "この本はとても面白いです。"]
 refs = ["猫はマットの上に座っています。", "彼は昨日、東京に行きました。", "この本は非常に面白い。"]
 
-chrf = CHRF()                 # 文字 n-gram の F スコア (既定は 6-gram まで、β=2)
+chrf = CHRF()                 # 文字 n-gram の F スコア（既定は 6-gram まで、β=2）
 chrfpp = CHRF(word_order=2)   # chrF++: 単語 1-gram, 2-gram も加える
-ter = TER(asian_support=True, normalized=True)   # 翻訳編集率: 参照に直すための編集回数 (低いほど良い)
+ter = TER(asian_support=True, normalized=True)   # 翻訳編集率: 参照に直すための編集回数（低いほど良い）
 
 print(chrf.corpus_score(hyps, [refs]), "|", chrf.get_signature())
 print(chrfpp.corpus_score(hyps, [refs]))
@@ -176,7 +176,7 @@ hyp_en, ref_en = ["He goes to schools every days."], ["He goes to school every d
 print(BLEU().corpus_score(hyp_en, [ref_en]).score, CHRF().corpus_score(hyp_en, [ref_en]).score)
 ```
 
-- chrF は文字単位なので、日本語でも単語分割の方法に左右されない。語尾だけ違う語にも部分点が入る。
+- `chrF` (`word_order=0`) は文字単位なので、日本語でも単語分割の方法に左右されない。語尾だけ違う語にも部分点が入る。一方 `chrF++` (`word_order=2`) は空白基準の単語 n-gram も加えるため、日本語の未分割文では単語単位の評価が効かない（必要なら事前に分かち書きする）。
 - いずれも表層の一致を見る指標で、言い換えは評価できない。意味を見るには BERTScore や COMET などの学習ベースの指標を併用する。
 
 ## COMET で翻訳の品質を評価する {comet gpu}
@@ -193,7 +193,7 @@ warnings.filterwarnings("ignore", module="torchmetrics|pytorch_lightning")   # �
 from comet import download_model, load_from_checkpoint
 logging.getLogger("pytorch_lightning").setLevel(logging.WARNING)   # PyTorch Lightning の動作ログ (INFO) を隠す
 
-model = load_from_checkpoint(download_model("Unbabel/wmt22-comet-da"))   # 原文・訳文・参照訳を使うモデル (約 2.3GB)
+model = load_from_checkpoint(download_model("Unbabel/wmt22-comet-da"))   # 原文・訳文・参照訳を使うモデル（約 2.3GB）
 
 data = [
     {"src": "吾輩は猫である。名前はまだ無い。", "mt": "I am a cat. I don't have a name yet.", "ref": "I am a cat. As yet I have no name."},
@@ -425,7 +425,7 @@ print(f"Spearman 差 (学習モデル − 長さ特徴のみ): {np.mean(diff_vs_
 ニューラル以前の主流だったフレーズベース統計的機械翻訳 (SMT) を、対訳コーパスから自分で組み立てたい。単語アライメント、フレーズテーブル、言語モデル、デコードまでを一通り動かす。
 
 ```python
-# Moses 本体と、単語アライメントの fast_align をビルドする (Colab で 15 分ほどかかる)
+# Moses 本体と、単語アライメントの fast_align をビルドする（Colab で 15 分ほどかかる）
 !apt-get install -y -q build-essential cmake libboost-all-dev zlib1g-dev libbz2-dev liblzma-dev > /dev/null 2>&1
 !git clone -q --depth 1 https://github.com/moses-smt/mosesdecoder
 !cd mosesdecoder && ./bjam -j4 -q > ../bjam.log 2>&1; tail -n 1 ../bjam.log
@@ -484,7 +484,7 @@ write("test", 500, "test")
 !fast_align/build/atools -i data/fwd.align -j data/rev.align -c grow-diag-final-and > data/aligned.grow-diag-final-and
 !head -n 3 data/aligned.grow-diag-final-and
 
-# 2. 言語モデル: 訳文側 (英語) の 3-gram を KenLM で学習する
+# 2. 言語モデル: 訳文側（英語）の 3-gram を KenLM で学習する
 !mosesdecoder/bin/lmplz -o 3 --discount_fallback < data/train.en > data/lm.arpa 2> /dev/null
 !mosesdecoder/bin/build_binary data/lm.arpa data/lm.blm > /dev/null 2>&1
 ```
@@ -527,7 +527,7 @@ for src, hyp, ref in list(zip(open("data/test.ja"), hyps, refs))[:8]:
 ```
 
 ```python
-# 翻訳の過程を見る: どのフレーズ対を使って訳したか (-t でフレーズの対応を出力する)
+# 翻訳の過程を見る: どのフレーズ対を使って訳したか（-t でフレーズの対応を出力する）
 !echo "ありがとう 。 本当 に 助かり まし た 。" | mosesdecoder/bin/moses -f train/model/moses.ini -t 2> /dev/null
 !echo "彼 は どこ に 行っ た の か 分から ない 。" | mosesdecoder/bin/moses -f train/model/moses.ini -t 2> /dev/null
 ```
@@ -554,11 +554,11 @@ import random
 import re
 import urllib.request
 
-# 田中コーパス (EDRDG 配布版、CC BY)。Tatoeba の日英対訳で、"A: 日本語<TAB>English#ID=..." の行が 1 対
+# 田中コーパス（EDRDG 配布版、CC BY）。Tatoeba の日英対訳で、"A: 日本語<TAB>English#ID=..." の行が 1 対
 raw = gzip.decompress(urllib.request.urlopen("https://www.edrdg.org/pub/Nihongo/examples.utf.gz").read()).decode("utf-8")
 pairs = [m.groups() for m in re.finditer(r"^A: (.+?)\t(.+?)#ID=", raw, re.M)]
 
-# 日本語・英語のどちらかが同じ対は 1 つだけ残す (学習とテストに同じ文が入るのを防ぐ)
+# 日本語・英語のどちらかが同じ対は 1 つだけ残す（学習とテストに同じ文が入るのを防ぐ）
 seen_ja, seen_en, uniq = set(), set(), []
 for ja, en in sorted(pairs):
     if ja not in seen_ja and en not in seen_en:
@@ -686,11 +686,11 @@ import urllib.request
 from datasets import Dataset
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-model_name = "Helsinki-NLP/opus-mt-ja-en"        # 日英の Marian モデル (約 300MB)
+model_name = "Helsinki-NLP/opus-mt-ja-en"        # 日英の Marian モデル（約 300MB）
 tokenizer = AutoTokenizer.from_pretrained(model_name)
 model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
 
-# 田中コーパス (EDRDG 配布版、CC BY)。日本語・英語のどちらかが同じ対は 1 つだけ残してから分ける
+# 田中コーパス（EDRDG 配布版、CC BY）。日本語・英語のどちらかが同じ対は 1 つだけ残してから分ける
 raw = gzip.decompress(urllib.request.urlopen("https://www.edrdg.org/pub/Nihongo/examples.utf.gz").read()).decode("utf-8")
 pairs = [m.groups() for m in re.finditer(r"^A: (.+?)\t(.+?)#ID=", raw, re.M)]
 seen_ja, seen_en, uniq = set(), set(), []
@@ -703,10 +703,9 @@ test = Dataset.from_list([{"ja": ja, "en": en} for ja, en in uniq[:500]])
 train = Dataset.from_list([{"ja": ja, "en": en} for ja, en in uniq[1500:31500]])   # 3 万文対だけ使う
 
 def preprocess(batch):
-    return tokenizer(batch["ja"], text_target=batch["en"], truncation=True, max_length=64)   # text_target が訳文側 (labels になる)
+    return tokenizer(batch["ja"], text_target=batch["en"], truncation=True, max_length=64)   # text_target が訳文側（labels になる）
 
 train_enc = train.map(preprocess, batched=True, remove_columns=["ja", "en"])
-test_enc = test.map(preprocess, batched=True, remove_columns=["ja", "en"])
 ```
 
 ```python
@@ -750,7 +749,7 @@ model.save_pretrained("mt-finetuned"); tokenizer.save_pretrained("mt-finetuned")
 ```
 
 - ゼロから学習するよりはるかに少ないデータと時間で、特定の分野の文体や用語に合わせられる。検証の GPU で 3 万文対・1 エポックが 1 分弱（T4 ならその 2〜3 倍）。
-- 実測の BLEU は 39.9 → 43.8。「I've」→「I have」のように短縮形を避けるなど、田中コーパスの英訳の文体に寄る。2 エポックにしても、全 13.8 万文対で学習しても 43.3〜43.6 で、それ以上は上がらなかった。
+- 実測の BLEU は 40.2 → 44.3。「I've」→「I have」のように短縮形を避けるなど、田中コーパスの英訳の文体に寄る。2 エポックにしても、全 13.8 万文対で学習しても 43.3〜43.6 で、それ以上は上がらなかった。
 - 微調整前から BLEU が高いのは、`opus-mt-ja-en` が Tatoeba を含む OPUS のデータで学習されていて、テスト文をすでに見ている可能性があるため。分野が元のモデルの学習データと重なっていると、微調整の効果は出にくい（字幕が多い opus-100 で同じことをすると、BLEU は 17.6 → 17.5 で上がらなかった）。微調整の前に、元のモデルがその分野をどれだけ訳せるかを必ず測る。
 - 学習率は小さめ (1e-5〜5e-5) にする。大きすぎると、元のモデルが持っていた一般的な翻訳能力が壊れる（破滅的忘却）。
 - 微調整後は、対象の分野だけでなく、一般的な文のテストセットでも評価する。分野内で上がって分野外で下がるのが典型的な副作用。
@@ -769,7 +768,7 @@ model.save_pretrained("mt-finetuned"); tokenizer.save_pretrained("mt-finetuned")
 import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-# 英日翻訳モデルを強化したい場合: 日本語の単言語データを「日 → 英」のモデルで英語に訳し、(機械訳の英語, 人が書いた日本語) の組を作る
+# 英日翻訳モデルを強化したい場合: 日本語の単言語データを「日 → 英」のモデルで英語に訳し、（機械訳の英語, 人が書いた日本語）の組を作る
 name = "Helsinki-NLP/opus-mt-ja-en"
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForSeq2SeqLM.from_pretrained(name).eval()
@@ -791,7 +790,7 @@ for en, ja in zip(pseudo_src, mono):
 ```
 
 ```python
-# 逆翻訳の作り方を変える: ビームサーチ (最も確からしい訳) / サンプリング (多様だが雑音が多い)
+# 逆翻訳の作り方を変える: ビームサーチ（最も確からしい訳）/ サンプリング（多様だが雑音が多い）
 torch.manual_seed(0)
 for ja in mono[2:5]:
     print(ja)
@@ -801,7 +800,7 @@ for ja in mono[2:5]:
 ```
 
 ```python
-# まとまった量を作って保存する。擬似データであることが分かる印 (タグ) を原言語側の先頭に付けておく
+# まとまった量を作って保存する。擬似データであることが分かる印（タグ）を原言語側の先頭に付けておく
 from datasets import load_dataset
 
 ds = load_dataset("Helsinki-NLP/opus-100", "en-ja", split="test")
@@ -841,8 +840,8 @@ from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 def load(name, **kwargs):
     return AutoTokenizer.from_pretrained(name, **kwargs), AutoModelForSeq2SeqLM.from_pretrained(name).eval()
 
-ja_en = load("Helsinki-NLP/opus-mt-ja-en")                                       # 逆翻訳用 (日 → 英)
-en_ja = load("facebook/nllb-200-distilled-600M", src_lang="eng_Latn")            # 訳し戻し用 (英 → 日)
+ja_en = load("Helsinki-NLP/opus-mt-ja-en")                                       # 逆翻訳用（日 → 英）
+en_ja = load("facebook/nllb-200-distilled-600M", src_lang="eng_Latn")            # 訳し戻し用（英 → 日）
 
 @torch.no_grad()
 def translate(pair, sentences, batch_size=16, **kwargs):
@@ -865,10 +864,10 @@ import pandas as pd
 import sacrebleu
 from sentence_transformers import SentenceTransformer
 
-# 指標 1: 元の日本語と、往復翻訳して戻ってきた日本語の一致度 (文単位の chrF)
+# 指標 1: 元の日本語と、往復翻訳して戻ってきた日本語の一致度（文単位の chrF）
 chrf = [sacrebleu.sentence_chrf(rt, [ja]).score for rt, ja in zip(round_trip, mono_ja)]
 
-# 指標 2: 日本語と、逆翻訳した英語の、多言語埋め込みによる類似度 (翻訳し直す必要がない)
+# 指標 2: 日本語と、逆翻訳した英語の、多言語埋め込みによる類似度（翻訳し直す必要がない）
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 e_ja = embedder.encode(["query: " + s for s in mono_ja], normalize_embeddings=True)
 e_en = embedder.encode(["query: " + s for s in pseudo_en], normalize_embeddings=True)
@@ -892,13 +891,13 @@ for metric in ["chrF", "cos"]:
     ranked = df.sort_values(metric, ascending=False)
     print(metric, {f"上位 {int(r * 100)}%": round(float(ranked.head(int(len(df) * r))["quality"].mean()), 1) for r in [0.25, 0.5, 0.75, 1.0]})
 
-# 埋め込みの類似度が高すぎる組は、訳されずに原文がそのまま残っている (コピー) ことが多い
+# 埋め込みの類似度が高すぎる組は、訳されずに原文がそのまま残っている（コピー）ことが多い
 print(df[df["cos"] > 0.97][["ja", "pseudo_en", "cos"]].head(5).to_string(index=False))
 ```
 
 - 質の高い擬似対訳なら、訳し戻したときに元の文に近いものが返ってくるはず、という考え方。一致度の低い組は、逆翻訳の時点で意味が壊れている可能性が高い。
 - 一致度の上位だけを学習に使う。しきい値を高くすると質は上がるが量が減るので、検証データの翻訳精度で決める。
-- 往復翻訳は、2 つの翻訳モデルを通すので時間がかかる。多言語の文埋め込みの類似度なら 1 回の計算で済み、対訳コーパスからの雑音の除去にも同じように使える。この実験では、埋め込みの類似度で選んだほうが、残した組の質が高かった。
+- 往復翻訳は、2 つの翻訳モデルを通すので時間がかかる。多言語の文埋め込みの類似度なら 1 回の計算で済み、対訳コーパスからの雑音の除去にも同じように使える。この実験では埋め込みの類似度 (`cos`) で選んだほうが上位 25% の平均が高く出たが、これには訳されず英語のまま残った歌詞の行などが `cos = 1.0` かつ参照訳とも一致してスコアを押し上げた影響も含まれる。
 - 埋め込みの類似度は、訳されずに原文がそのまま残った組（コピー）に最高点を付けてしまう。類似度が高すぎる組や、原文と訳文の文字列がほぼ同じ組は、別に取り除く。
 - 往復で元に戻るからといって、中間の訳が正しいとは限らない（同じ誤りを往復で打ち消すことがある）。逆に、正しい訳でも言い換えで戻ってくると一致度は下がる。あくまで目安として使う。
 - 短い文や定型文ばかりが高得点で残りやすい。残したデータの長さや内容の分布が偏っていないかを確かめる。
@@ -915,7 +914,7 @@ print(df[df["cos"] > 0.97][["ja", "pseudo_en", "cos"]].head(5).to_string(index=F
 ```python
 import re
 
-# IDS (漢字構成記述列): 漢字を「構成の型を表す記号 (⿰ 左右、⿱ 上下など) + 部品」で表したデータ
+# IDS（漢字構成記述列）: 漢字を「構成の型を表す記号（⿰ 左右、⿱ 上下など）+ 部品」で表したデータ
 ids = {}
 for line in open("ids.txt", encoding="utf-8"):
     if line.startswith("U+"):
@@ -931,7 +930,7 @@ from functools import lru_cache
 
 @lru_cache(maxsize=None)
 def decompose(char, depth=1):
-    """depth 段だけ分解する。分解できない字 (それ自体が部品) はそのまま返す"""
+    """depth 段だけ分解する。分解できない字（それ自体が部品）はそのまま返す"""
     d = ids.get(char, char)
     if depth == 0 or d == char:
         return char
@@ -945,7 +944,7 @@ for word in ["経験", "言語", "機械翻訳"]:
 ```
 
 ```python
-# 日本語の字体と中国語 (簡体字) の字体で、共有される部品がどれだけ増えるか
+# 日本語の字体と中国語（簡体字）の字体で、共有される部品がどれだけ増えるか
 STRUCTURE = set("⿰⿱⿲⿳⿴⿵⿶⿷⿸⿹⿺⿻")
 pairs = [("経験", "经验"), ("図書館", "图书馆"), ("機械", "机械"), ("発音", "发音"), ("説明", "说明"), ("電話", "电话"), ("銀行", "银行"), ("読書", "读书")]
 
@@ -963,7 +962,7 @@ for ja, zh in pairs:
 import sentencepiece as spm
 from datasets import load_dataset
 
-# 日本語と中国語のテキスト (対訳である必要はない)
+# 日本語と中国語のテキスト（対訳である必要はない）
 ja = [ex["translation"]["ja"] for ex in load_dataset("Helsinki-NLP/opus-100", "en-ja", split="train").select(range(30000))]
 zh = [ex["translation"]["zh"] for ex in load_dataset("Helsinki-NLP/opus-100", "en-zh", split="train").select(range(30000))]
 for name, depth in [("char", 0), ("ideograph", 2)]:
@@ -1208,7 +1207,7 @@ for en, ja, exp in BENCHMARK:
     sent_terms.append(list(dict.fromkeys((m[2], m[3]) for m in matches)))
 print(f"評価文数: {len(BENCHMARK)} / カバー用語数: {len({k for ps in sent_terms for k, _ in ps})}/{len(GLOSSARY)} / 総出現回数: {sum(len(ps) for ps in sent_terms)}")
 
-# 手法 1・2: NLLB (ベースラインとプレースホルダ置換)
+# 手法 1・2: NLLB（ベースラインとプレースホルダ置換）
 nllb_name = "facebook/nllb-200-distilled-600M"
 nllb_tok = AutoTokenizer.from_pretrained(nllb_name, src_lang="eng_Latn")
 nllb = AutoModelForSeq2SeqLM.from_pretrained(nllb_name, dtype=DTYPE, device_map="auto").eval()
@@ -1260,7 +1259,7 @@ gc.collect(); torch.cuda.empty_cache()
 ```
 
 ```python
-# 手法 3〜5: オープン LLM (用語集なし / 動的用語集注入 / 違反検出+再試行)
+# 手法 3〜5: オープン LLM（用語集なし / 動的用語集注入 / 違反検出+再試行）
 def load_tokenizer(name):
     tokenizer = AutoTokenizer.from_pretrained(name, padding_side="left")
     # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
@@ -1420,7 +1419,7 @@ def generate(text, n=5, **kwargs):
     return tokenizer.batch_decode(out, skip_special_tokens=True)
 
 def diversity(candidates):
-    """候補どうしの似ていなさ: 1 − (候補の組の文字 n-gram 一致度の平均)。大きいほど多様"""
+    """候補どうしの似ていなさ: 1 −（候補の組の文字 n-gram 一致度の平均）。大きいほど多様"""
     pairs = list(itertools.combinations(candidates, 2))
     return 1 - sum(sacrebleu.sentence_chrf(a, [b]).score for a, b in pairs) / len(pairs) / 100
 
@@ -1441,7 +1440,7 @@ for name_, kwargs in methods.items():
 ```
 
 ```python
-# 訳の先頭を指定して、違う出だしの訳を作る (デコーダの入力を途中まで与える)
+# 訳の先頭を指定して、違う出だしの訳を作る（デコーダの入力を途中まで与える）
 @torch.no_grad()
 def translate_with_prefix(text, prefix):
     enc = tokenizer(text, return_tensors="pt")
@@ -1455,7 +1454,7 @@ for prefix in ["申し訳", "すみません", "明日", "病院", "医者"]:
 ```
 
 ```python
-# 多様性と質の両方を測る: 多様にするほど、訳の質 (参照訳との一致) は下がりやすい
+# 多様性と質の両方を測る: 多様にするほど、訳の質（参照訳との一致）は下がりやすい
 from datasets import load_dataset
 
 ds = load_dataset("Helsinki-NLP/opus-100", "en-ja", split="test")
@@ -1759,7 +1758,7 @@ def clean(text):
 
 @torch.no_grad()
 def chat(prompts, example=None, batch_size=16, max_new_tokens=160):
-    """example=(入力, 出力) を 1 往復の会話として前に置く (1-shot)"""
+    """example=（入力, 出力）を 1 往復の会話として前に置く (1-shot)"""
     shot = [{"role": "user", "content": example[0]}, {"role": "assistant", "content": example[1]}] if example else []
     out = []
     for i in range(0, len(prompts), batch_size):
@@ -1925,7 +1924,7 @@ print(open("en.srt", encoding="utf-8").read()[:400])
 手元で動く小さな LLM に日英・英日の翻訳をさせて、翻訳専用のモデル NLLB と chrF・COMET で比べたい。LLM の出力に付く説明文などの後処理と、例を見せる (few-shot)・前後の文を見せることの効果も確かめたい。
 
 ```python
-!pip install -q unbabel-comet "setuptools<81"   # COMET のレシピと同じ。comet が使う torchmetrics は、新しい setuptools で削除された pkg_resources を読み込む
+!pip install -q unbabel-comet "setuptools<81" "pyarrow<21"   # comet が numpy<2 に下げるため pyarrow も合わせる。setuptools<81 は pkg_resources 維持のため
 ```
 
 ```python

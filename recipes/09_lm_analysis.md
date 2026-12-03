@@ -37,7 +37,7 @@ plt.tight_layout(); plt.show()
 ```python
 # 「it」がどのトークンに注意を向けているか、全層・全ヘッドの平均と、最も強く向いているヘッド
 it = tokens.index("it")
-stacked = torch.stack(attentions)[:, 0]                 # (層, ヘッド, トークン, トークン)
+stacked = torch.stack(attentions)[:, 0]                 # （層, ヘッド, トークン, トークン）
 avg = stacked[:, :, it].mean(dim=(0, 1))
 print("平均:", [(tokens[i], round(avg[i].item(), 2)) for i in avg.argsort(descending=True)[:5]])
 animal = tokens.index("animal")
@@ -102,14 +102,14 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
 model = AutoModelForCausalLM.from_pretrained(name).eval()
 
 def score(text):
-    """(対数尤度の合計, トークン数, パープレキシティ) を返す"""
+    """（対数尤度の合計, トークン数, パープレキシティ）を返す"""
     ids = tokenizer(tokenizer.bos_token + text, add_special_tokens=False, return_tensors="pt")["input_ids"]
     with torch.no_grad():
         loss = model(ids, labels=ids).loss.item()   # 1 トークンあたりの平均負対数尤度
@@ -150,7 +150,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 name = "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -185,7 +185,7 @@ HTML("".join(show(t) for t in texts))
 言語モデルが文法をどれくらい身に付けているかを調べたい。1 か所だけ違う「文法的な文」と「非文法的な文」の組（最小対）を与え、文法的なほうに高い確率を付けるかを見る。
 
 ```python
-!pip install -q datasets sentencepiece
+!pip install -q sentencepiece
 ```
 
 ```python
@@ -207,8 +207,8 @@ print(pairs.iloc[0][["good_sentence", "bad_sentence", "paradigm"]].to_dict())
 ```python
 name = "rinna/japanese-gpt2-small"
 tokenizer = AutoTokenizer.from_pretrained(name)
-# transformers 5 系の T5Tokenizer は、未知語 (大文字の英字など) を文末記号 (</s>) の ID にしてしまう。
-# 元の spiece.model から語彙とスコアを読み、分割の方式を作り直す (未知語は <unk> になる)
+# transformers 5 系の T5Tokenizer は、未知語（大文字の英字など）を文末記号 (</s>) の ID にしてしまう。
+# 元の spiece.model から語彙とスコアを読み、分割の方式を作り直す（未知語は <unk> になる）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "spiece.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id())
@@ -216,7 +216,7 @@ model = AutoModelForCausalLM.from_pretrained(name).eval()
 
 @torch.no_grad()
 def log_prob(sentence):
-    """文全体の対数確率 (各トークンの対数確率の和) と、トークン数"""
+    """文全体の対数確率（各トークンの対数確率の和）と、トークン数"""
     ids = tokenizer(sentence, return_tensors="pt")["input_ids"]
     ids = torch.cat([torch.tensor([[tokenizer.bos_token_id]]), ids], dim=1)
     logp = model(ids).logits[0, :-1].log_softmax(-1)
@@ -300,7 +300,7 @@ def encode(sent):
 
 @torch.no_grad()
 def features(model, sents, batch_size=32):
-    """全層 (埋め込み層 + 12 層) の語ごとのベクトル: (13, 語数, 768)"""
+    """全層（埋め込み層 + 12 層）の語ごとのベクトル:（13, 語数, 768）"""
     encoded = [encode(s) for s in sents]
     order = sorted(range(len(sents)), key=lambda i: len(encoded[i][0]))   # 長さの近い文をまとめてパディングを減らす
     out = [None] * len(sents)
@@ -314,14 +314,14 @@ def features(model, sents, batch_size=32):
         ids, mask = ids.to(device), mask.to(device)
         hs = torch.stack(model(input_ids=ids, attention_mask=mask, output_hidden_states=True).hidden_states)
         for j, i in enumerate(idx):
-            out[i] = hs[:, j, encoded[i][1]].half()             # 先頭サブワードのベクトル。メモリ節約のため float16 で保存 (1 モデルの学習データ分で約 1.4GB)
+            out[i] = hs[:, j, encoded[i][1]].half()             # 先頭サブワードのベクトル。メモリ節約のため float16 で保存（1 モデルの学習データ分で約 1.4GB）
     return torch.cat(out, dim=1)
 
 print("最長の文:", max(len(encode(s)[0]) for s in train + test), "サブワード")
-bert = AutoModel.from_pretrained(name).to(device).eval()   # 推論だけなので float32 のまま (T4 でも 1GB 未満)
+bert = AutoModel.from_pretrained(name).to(device).eval()   # 推論だけなので float32 のまま（T4 でも 1GB 未満）
 torch.manual_seed(0)
 random_bert = AutoModel.from_config(AutoConfig.from_pretrained(name)).to(device).eval()   # 同じ構造で重みがランダムな対照モデル
-# GPU で 1〜2 分 (CPU だと 10 分以上かかる)
+# GPU で 1〜2 分（CPU だと 10 分以上かかる）
 feats = {m: (features(model, train), features(model, test)) for m, model in [("BERT", bert), ("random BERT", random_bert)]}
 print(feats["BERT"][0].shape, f"GPU メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f} GB" if device == "cuda" else "")
 ```
@@ -341,7 +341,7 @@ control_map = dict(zip(forms, rng.choice(tags, size=len(forms), p=counts / count
 y["control"] = tuple([control_map[t["form"]] for s in d for t in s] for d in (train, test))
 
 def probe(Xtr, ytr, Xte, yte, epochs=20, return_pred=False):
-    """線形の分類器 (多クラスのロジスティック回帰) を学習し、評価データの正解率 (と予測) を返す"""
+    """線形の分類器（多クラスのロジスティック回帰）を学習し、評価データの正解率（と予測）を返す"""
     classes = {c: i for i, c in enumerate(sorted(set(ytr)))}
     ytr = torch.tensor([classes[c] for c in ytr], device=device)
     yte = torch.tensor([classes.get(c, -1) for c in yte], device=device)   # 学習データにないラベルは必ず不正解
@@ -366,7 +366,7 @@ for m, (Ftr, Fte) in feats.items():
         acc[m, task] = [probe(Ftr[l].float(), y[task][0], Fte[l].float(), y[task][1]) for l in range(Ftr.shape[0])]
         print(f"{m:12} {task:8}", " ".join(f"{a:.3f}" for a in acc[m, task]))
 
-# 参考: 文脈を見ずに「学習データでその単語に最も多く付いていたラベル」を答える (未知語は全体の最頻ラベル)
+# 参考: 文脈を見ずに「学習データでその単語に最も多く付いていたラベル」を答える（未知語は全体の最頻ラベル）
 def by_form(task):
     c = {}
     for t_, lab in zip((t["form"] for s in train for t in s), y[task][0]):
@@ -402,7 +402,7 @@ for task in ["upos", "deprel"]:
 
 ```python
 # 係り受けのラベルごとに、文脈のない層 0 と、評価データで最も良かった層を比べる
-# (層の選択に評価データを使っているので、厳密には開発データ ja_gsd-ud-dev で選ぶ)
+# （層の選択に評価データを使っているので、厳密には開発データ ja_gsd-ud-dev で選ぶ）
 best = int(np.argmax(acc["BERT", "deprel"]))
 Ftr, Fte = feats["BERT"]
 gold = np.array(y["deprel"][1])
@@ -730,7 +730,7 @@ def states(texts):
 
 pos, pos_norm = states([p for p, _ in pairs])
 neg, neg_norm = states([n for _, n in pairs])
-steer_vec = (pos - neg).mean(0)                        # 層ごとのステアリングベクトル（対の差の平均）: （層 0〜24、次元）
+steer_vec = (pos - neg).mean(0)                        # 層ごとのステアリングベクトル（対の差の平均）:（層 0〜24、次元）
 h_norm = (pos_norm + neg_norm) / 2                     # 層ごとの隠れ状態の大きさの目安（足す強さの基準にする）
 print("隠れ状態の大きさ（層 0, 3, 6, 12, 18, 23）:", [round(h_norm[l].item(), 1) for l in [0, 3, 6, 12, 18, 23]])
 print("ベクトルの大きさ / 隠れ状態の大きさ（同じ層）:", [round((steer_vec[l].norm() / h_norm[l]).item(), 2) for l in [0, 3, 6, 12, 18, 23]])
@@ -1186,6 +1186,6 @@ print("ノイズ  最後の位置:", " ".join(f"{x:.2f}" for x in rec_noise[:, :
 - この実行（4 組の平均）では、残差ストリームを国名の位置で戻すと、層 15 までは 0.86 以上戻ったが、層 16 で 0.72、層 20 で 0.36 に下がり、層 21 以降はほぼ 0 だった。逆に最後の位置で戻すと、層 15 まではほぼ 0 で、層 16 で 0.12、層 20 で 0.57、層 21 で 0.80 になった。国名の情報は層 16〜21 のあたりで国名の位置から最後の位置へ移り、間の「の首都」「は」などの位置はほとんど通らない。ただし層 18 の国名の位置の値は組によって 0.37〜0.91 と違い、移る層は組ごとにずれる。組は 4 つだけなので、層の 1〜2 個の違いは言えない。
 - 1 層だけの差し替えでは、アテンションの出力の最大は 0.28（層 21、最後の位置）、MLP の出力は 0.18（層 22、最後の位置）と小さい。ROME と同じく連続した層（ここでは 5 層）をまとめて戻すと、最後の位置のアテンションは層 18〜22 を中心にしたときに 0.51〜0.65 戻った。最後の位置の MLP も層 19〜21 を中心にしたときに 0.24〜0.36 戻るが、アテンションのほうが大きく、国名の情報を最後の位置へ運んでいるのは主にアテンションだと示唆される（ROME の「後ろの層の最後の位置のアテンション」に対応する）。国名の位置の MLP は層 1〜10 を中心にしたときに 0.16〜0.37 戻り、層 13 以降はほぼ 0 だった。ROME が主語の最後のトークンの中間層の MLP に見つけた「早い場所」に似ているが、ここでは前半の層に出た。まとめて差し替えた結果は窓の中の層の合計の効果で、局所化を大きく見せやすい (Zhang & Nanda) ので、1 層の結果と合わせて見る。
 - ROME と同じガウスノイズで壊すと、正解の確率は 0.85〜0.93 から 0.01〜0.07 に下がり、戻したときの図は置き換えの場合とおおむね同じ形になった。ただし国名の位置の値は層 10 で 0.81、層 18 で 0.49 と早めに下がり、最後の位置は層 20 で 0.79 まで戻った（置き換えでは 0.91、0.68、0.57）。壊し方と指標（確率とロジットの差）の両方が違うので、どちらの効果かはこの比較では分けられない。Heimersheim & Nanda (2024) は、確率は飽和しやすく図を実際より鋭く見せるとして、ロジットの差（対数確率の差）を最も信頼すると書いている。ここではノイズを組ごとに 1 回しか引いておらず、標準偏差も 12 か国の入力のトークンの埋め込みから測った。
-- この章の「BERT の各層に品詞や構文の情報がどれくらい入っているかを調べる（プロービング）」と「言語モデルのどの層で次のトークンの予測が固まるかを見る（logit lens と tuned lens）」は、その層から情報が読み出せることを示すだけだった。パッチングは、その位置の値を差し替えると答えが変わることを示す介入の実験で、情報がどこを通って答えに使われるかが分かる。同じプロンプトで logit lens を見ると（ヒートマップのセルの後半）、最後の位置で正解が初めて 1 位になるのは層 20〜21 で、層 18 ではまだ 148〜1,248 位だった。最後の位置を差し替えると層 16 から答えが戻り始める（層 16 で 0.12、層 19 で 0.23）ので、国名の情報は、logit lens で答えが読み出せるようになる少し前から最後の位置に届き始めている。hook の付け外しはこの章の「隠れ状態にベクトルを足して生成の感情や文体を変える（アクティベーション・ステアリング）」と同じで、ステアリングが決まった方向のベクトルをすべての位置に足すのに対し、パッチングは 1 つの位置の値を別の入力の実行の値と丸ごと入れ替える。
+- この章の「BERT の各層に品詞や構文の情報がどれくらい入っているかを調べる（プロービング）」と「言語モデルのどの層で次のトークンの予測が固まるかを見る（logit lens と tuned lens）」は、その層から情報が読み出せることを示すだけだった。パッチングは、その位置の値を差し替えると答えが変わることを示す介入の実験で、情報がどこを通って答えに使われるかが分かる。同じプロンプトで logit lens を見ると（ヒートマップのセルの後半）、最後の位置で正解が初めて 1 位になるのは層 20〜21 で、層 18 ではまだ 148〜1,545 位だった。最後の位置を差し替えると層 16 から答えが戻り始める（層 16 で 0.12、層 19 で 0.23）ので、国名の情報は、logit lens で答えが読み出せるようになる少し前から最後の位置に届き始めている。hook の付け外しはこの章の「隠れ状態にベクトルを足して生成の感情や文体を変える（アクティベーション・ステアリング）」と同じで、ステアリングが決まった方向のベクトルをすべての位置に足すのに対し、パッチングは 1 つの位置の値を別の入力の実行の値と丸ごと入れ替える。
 - ここで調べたのは、壊れた実行にきれいな値を戻す向き（Heimersheim & Nanda の denoising）で、その値だけで答えを戻せるか（十分性）を見ている。逆にきれいな実行に壊れた値を入れる向き (noising) は、その値が欠かせないか（必要性）を見るもので、結果は一致するとは限らない。複数の部品がそろって初めて働く場合は、1 か所を戻しても答えは戻らない。置き換えで壊すには 2 つの入力のトークン数と位置がそろっている必要があり、ここでは国名も首都も 1 トークンのものだけを選んだ（そろわない場合はノイズで壊す）。大きなモデルで多くの部品を調べるなら、この章の logit lens のレシピで紹介した nnsight などのライブラリが使える。
 - モデルは SB Intuitions の Sarashina2.2-0.5B（MIT ライセンス）、プロンプトと国の組は自作。トークナイザーの修正は、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。この実行は GPU で float32 を使い、パッチングのセルが 5 秒だった。GPU なしの Colab CPU でも動き、2 スレッドの CPU（ハイパースレッディングの 1 コア）で試したときは全体が約 8 分半、パッチングのセルが約 5 分だった。出力層は語彙が大きいので、`logits_to_keep=1` で最後の位置だけ計算して速くしている。

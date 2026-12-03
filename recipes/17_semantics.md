@@ -7,7 +7,7 @@
 各述語について、ガ格・ヲ格・ニ格に当たる語を求めたい。省略された主語や目的語（ゼロ代名詞）も補いたい。
 
 ```python
-!pip install -q kwja
+!pip install -q kwja "setuptools<81"   # kwja が使う torchmetrics は pkg_resources を読み込む
 ```
 
 ```python
@@ -15,7 +15,7 @@ import subprocess
 from rhoknp import Document
 
 def kwja(text, model_size="base"):
-    """KWJA を実行して、解析結果を rhoknp の Document として返す (初回はモデルのダウンロードに数分かかる)"""
+    """KWJA を実行して、解析結果を rhoknp の Document として返す（初回はモデルのダウンロードに数分かかる）"""
     result = subprocess.run(["kwja", "--text", text, "--tasks", "char,word", "--model-size", model_size],
                             capture_output=True, text=True, check=True)
     return Document.from_knp(result.stdout)
@@ -25,12 +25,12 @@ for sent in doc.sentences:
     print(sent.text)
     for bp in sent.base_phrases:
         args = bp.pas.get_all_arguments(relax=False) if bp.pas else {}
-        if args:
+        if args and "用言" in bp.features:
             print("  述語:", bp.text, {case: [str(a) for a in arguments] for case, arguments in args.items()})
 ```
 
 ```python
-# 項の種類を見る: 係り受けがある項 / 文内・文間のゼロ照応 / 文章の外を指す外界照応 (著者・読者・不特定の人)
+# 項の種類を見る: 係り受けがある項 / 文内・文間のゼロ照応 / 文章の外を指す外界照応（著者・読者・不特定の人）
 from rhoknp.cohesion import EndophoraArgument, ExophoraArgument
 
 for bp in doc.base_phrases:
@@ -45,7 +45,7 @@ for bp in doc.base_phrases:
                 print(f"{bp.text} の{case}格 = {a.exophora_referent.text} (外界照応)")
 ```
 
-- 2 文目の「帰って」「見せた」には主語が書かれていないが、前の文の「太郎」がガ格として補われる。これがゼロ照応解析。
+- 2 文目の「帰って」「見せた」には主語が書かれていないが、前の文の「太郎」がガ格として補われる。これがゼロ照応解析。なお、`bp.pas` には名詞の「ノ」格（`家に のノ格 = 太郎は`）も含まれるため、1 つ目のセルでは `"用言" in bp.features` で述語だけに絞っている。
 - KWJA は京都大学で開発された統合的な日本語解析器（BERT 系のエンコーダを使う）。形態素解析から、固有表現、係り受け、述語項構造、共参照、談話関係までを一度に行う。
 - `--model-size` は tiny / base / large。base 以上は CPU だと 1 文に数秒かかる。大量に処理するなら GPU を使う。
 - インストール時に Transformers のバージョンが入れ替わることがある。import でエラーになったらランタイムを再起動する。
@@ -112,7 +112,7 @@ def kwja(text, model_size="base"):
 text = "山田社長は新製品を発表した。彼はこの製品が同社の主力になると述べた。山田氏によると、発売は来年の春だという。"
 doc = kwja(text)
 
-# 同じものを指す基本句をまとめる (共参照クラスタ)
+# 同じものを指す基本句をまとめる（共参照クラスタ）
 clusters, seen = [], set()
 for bp in doc.base_phrases:
     if bp.global_index in seen:
@@ -148,7 +148,7 @@ for bp in doc.sentences[0].base_phrases:
 import stanza
 
 stanza.download("en", processors="tokenize,coref", verbose=False)
-nlp = stanza.Pipeline("en", processors="tokenize,coref", verbose=False)   # 多言語の XLM-R large を使うモデル (約 2GB)
+nlp = stanza.Pipeline("en", processors="tokenize,coref", verbose=False)   # 多言語の XLM-R large を使うモデル（約 2GB）
 
 text = ("Barack Obama was born in Hawaii. He was elected president in 2008, and his wife Michelle joined him in Washington. "
         "Apple unveiled a new phone on Tuesday. The company said it would go on sale next month.")
@@ -165,7 +165,7 @@ PRONOUNS = {"he", "him", "his", "she", "her", "hers", "it", "its", "they", "them
 POSSESSIVE = {"his", "her", "its", "their"}
 
 def resolve(doc):
-    """代名詞の言及を、その連鎖の代表的な言及 (最も具体的な表現) に置き換える"""
+    """代名詞の言及を、その連鎖の代表的な言及（最も具体的な表現）に置き換える"""
     replace = {}
     for chain in doc.coref:
         for m in chain.mentions:
@@ -429,7 +429,7 @@ rel_type = np.array([l.split("(")[0] for l in labels])   # "Cause-Effect(e1,e2)"
 TYPES = [t for t in dict.fromkeys(rel_type) if t != "Other"]
 
 def official_f1(gold, pred):
-    """SemEval-2010 Task 8 の公式のスコアラー（Perl）と同じ計算: 9 種類の関係ごとの F1 の平均（Other は平均に入れない）。
+    """SemEval-2010 Task 8 の公式のスコアラー (Perl) と同じ計算: 9 種類の関係ごとの F1 の平均（Other は平均に入れない）。
     方向を間違えたら不正解とし、精度は「その関係と予測した数」、再現率は「正解がその関係の数」で割る"""
     f1s = []
     for t in TYPES:
@@ -565,7 +565,7 @@ for t in parser.parse(text):
 ```
 
 ```python
-# TIMEX3 形式のタグとして出力 (TimeML。時間情報のアノテーションの標準形式)
+# TIMEX3 形式のタグとして出力（TimeML。時間情報のアノテーションの標準形式）
 for t in parser.parse("明日の朝9時に東京を出発して、3時間かけて京都に行く。"):
     print(t.to_tag())
 ```
@@ -590,7 +590,7 @@ from fugashi import Tagger
 
 tagger = Tagger()
 
-MODALITY = [  # (ラベル, 正規表現)。長い表現を先に照合する
+MODALITY = [  # （ラベル, 正規表現）。長い表現を先に照合する
     ("推量", r"かもしれない|かもしれません|かも知れない|だろう|でしょう|と思われる|らしい|ようだ|みたいだ|はずだ"),
     ("伝聞", r"そうだ$|そうです$|とのことだ|という$|といいます$|と言われている"),
     ("義務", r"なければならない|なければなりません|べきだ|べきです|ねばならない|ないといけない"),
@@ -622,7 +622,7 @@ for s in ["彼は会議に出席した。", "彼は会議に出席しなかっ�
 ```
 
 - 「なければならない」「てはいけない」の「ない」は、否定ではなく義務・禁止の一部。先にモダリティ表現を取り除いてから否定を数えるのがポイント。
-- この規則は文末の述語しか見ていない。「来なかった人が合格した」のような従属節の否定、「全員は来なかった」のような否定の作用域（スコープ）は扱えない。
+- この規則はモダリティ表現を除いた文全体から否定語と「た」を数えているため、「一度も失敗しなかった人はいないだろう。」が従属節の「た」を拾って過去になるなど、従属節の否定や時制も混ざる。また「全員は来なかった」のような否定の作用域（スコープ）は扱えない。主節の述語に限定するには係り受け解析と組み合わせる必要がある。
 - 事実性（その出来事が実際に起きたと書き手が述べているか）の判定は、否定・モダリティ・時制・条件節（「もし〜なら」）の組み合わせで決まる。医療文書の所見抽出（「〜を認めない」）などで実用上とても重要。
 - この章の前半で扱った KWJA も、基本句の素性として時制やモダリティの情報を出力する。
 
@@ -649,7 +649,7 @@ print({c: tokenizer.tokenize(c) for cs in CONNECTIVES.values() for c in cs})    
 
 @torch.no_grad()
 def connective_score(first, second, connective):
-    """接続表現を入れた文で、その接続表現のトークンを 1 つずつ [MASK] にして予測させ、対数確率の平均をとる (疑似対数尤度)"""
+    """接続表現を入れた文で、その接続表現のトークンを 1 つずつ [MASK] にして予測させ、対数確率の平均をとる（疑似対数尤度）"""
     enc = tokenizer(f"{first}{connective}、{second}", return_tensors="pt")
     ids = enc["input_ids"][0]
     conn_ids = tokenizer(connective, add_special_tokens=False)["input_ids"]
@@ -680,7 +680,7 @@ for a, b in examples:
 ```
 
 ```python
-# 明示的な接続表現のある文の組をコーパスから集めて、正解率を測る (接続表現を隠して当てさせる)
+# 明示的な接続表現のある文の組をコーパスから集めて、正解率を測る（接続表現を隠して当てさせる）
 import re
 from datasets import load_dataset
 
@@ -703,7 +703,7 @@ print({rel: len(items) for rel, items in by_rel.items()}, "→ 評価に", len(t
 import numpy as np
 import pandas as pd
 
-# 補正: 関係ごとのスコアの平均 (= その関係の接続表現が、文の中身と関係なく選ばれやすい度合い) を求める
+# 補正: 関係ごとのスコアの平均（= その関係の接続表現が、文の中身と関係なく選ばれやすい度合い）を求める
 cal_scores = [relation_scores(a, b) for a, b, _ in calibration]
 prior = {rel: float(np.mean([s[rel] for s in cal_scores])) for rel in CONNECTIVES}
 print("関係ごとの平均スコア:", {rel: round(v, 2) for rel, v in prior.items()})
@@ -891,7 +891,7 @@ DOCS = [("2026-11-20", "みなと市の山本市長は19日、市役所で記者
         ("2026-11-23", "北川選手は22日、東京で行われたマラソン大会で優勝した。北川選手は昨年の大会では途中で棄権していた。来年はアメリカで練習するかもしれない。"),
         ("2026-11-24", "会社員の男が23日、詐欺の疑いで県警に逮捕された。男は先月、高齢の女性から現金200万円をだまし取った疑いがある。その翌日には別の女性にも電話をかけていたという。")]
 
-# 正解: (述語を見つける正規表現, 誰が, 何を, どこで, いつ, 事実性)。「|」は別解、「-」は書かれていない、「*」は採点しない
+# 正解:（述語を見つける正規表現, 誰が, 何を, どこで, いつ, 事実性）。「|」は別解、「-」は書かれていない、「*」は採点しない
 # いつ: 記事の日付から計算して YYYY / YYYY-MM / YYYY-MM-DD にする。事実性: 事実 / 否定 / 未確定（予定・推量・目標）
 GOLD = [[("開[きくいけ]", "山本市長", "記者会見", "市役所", "2026-11-19", "事実"),
          ("開館", "図書館", "-", "-", "2028", "未確定"),
@@ -968,7 +968,7 @@ for block in re.findall(r"# S-ID:.*?\nEOS\n", out + "\n", flags=re.S):
 kdocs = [Document.from_knp("".join(sents[i])) for i in range(len(DOCS))]
 
 def content(bp):
-    """項の基本句を含む文節から、助詞や記号を除いた部分（「山本市長は」→「山本市長」）。文章の外を指す項 (不特定:物 など) は空"""
+    """項の基本句を含む文節から、助詞や記号を除いた部分（「山本市長は」→「山本市長」）。文章の外を指す項（不特定:物 など）は空"""
     return "".join(m.text for m in bp.phrase.morphemes if m.pos not in ("助詞", "特殊", "判定詞"))
 
 def normalize_time(t, ref):

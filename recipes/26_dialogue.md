@@ -99,7 +99,7 @@ import numpy as np
 import pandas as pd
 from sentence_transformers import SentenceTransformer
 
-# 架空の通販サイトの FAQ と問い合わせ (このレシピのために作った例)
+# 架空の通販サイトの FAQ と問い合わせ（このレシピのために作った例）
 FAQ = {
     "F01": ("配送", ["送料はいくらですか", "送料無料になる条件は", "配送料を教えてください"],
             "送料は全国一律 550 円です。5,000 円以上のご注文で無料になります。"),
@@ -132,7 +132,7 @@ FAQ = {
     "F15": ("商品", ["ギフト包装はできますか", "プレゼント用のラッピングの料金"],
             "ギフト包装 (1 点 300 円) は、ご注文手続きの画面で選べます。"),
 }
-# 部署の説明 (ゼロショット分類に使う)
+# 部署の説明（ゼロショット分類に使う）
 DEPTS = {
     "配送": "商品の配送、お届け日、送料、配送先の変更、荷物が届かないことに関する問い合わせ",
     "返品・交換": "商品の返品、交換、破損や不良品、注文と違う商品が届いたことに関する問い合わせ",
@@ -140,7 +140,7 @@ DEPTS = {
     "アカウント": "会員登録、ログイン、パスワード、メールアドレス、退会、ポイントに関する問い合わせ",
     "商品": "商品の仕様、サイズ、素材、在庫、再入荷、ギフト包装に関する問い合わせ",
 }
-# 問い合わせ 100 件: 部署|答えが載っている FAQ (なければ -)|本文
+# 問い合わせ 100 件: 部署|答えが載っている FAQ（なければ -）|本文
 TICKETS = """
 配送|F02|先週の月曜日に注文したのですが、まだ届きません。いつ頃届きますか。
 配送|F02|注文番号 A1203 の荷物は今どこにありますか？追跡の方法を教えてください。
@@ -264,16 +264,16 @@ def accuracy_ci(correct, n_boot=2000, seed=0):
 y = df["dept"].to_numpy()
 names = list(DEPTS)
 
-# 1. ゼロショット: 部署の説明文との類似度 (学習データなし)
+# 1. ゼロショット: 部署の説明文との類似度（学習データなし）
 dept_emb = model.encode(["query: " + d for d in DEPTS.values()], normalize_embeddings=True)
 pred_zs = np.array(names)[(X @ dept_emb.T).argmax(1)]
 print("ゼロショット (説明文との類似度):", accuracy_ci(pred_zs == y))
 
 # 2. 埋め込み + ロジスティック回帰: 5 分割交差検証で、各問い合わせを「学習に使っていないモデル」で予測する
 cv = StratifiedKFold(5, shuffle=True, random_state=0)
-clf = LogisticRegression(C=1000, max_iter=5000)                # 例が少ないので正則化を弱くする (C が小さいと確率が平らになる)
+clf = LogisticRegression(C=1000, max_iter=5000)                # 例が少ないので正則化を弱くする（C が小さいと確率が平らになる）
 proba = cross_val_predict(clf, X, y, cv=cv, method="predict_proba")
-classes = np.array(sorted(names))                       # predict_proba の列は classes_ (文字列の昇順)
+classes = np.array(sorted(names))                       # predict_proba の列は classes_（文字列の昇順）
 pred_lr = classes[proba.argmax(1)]
 print("埋め込み + ロジスティック回帰 (交差検証):", accuracy_ci(pred_lr == y))
 print(classification_report(y, pred_lr, digits=3, zero_division=0))
@@ -338,9 +338,9 @@ for t, fid, sc, gold in zip(df["text"], top_id, top_score, df["faq"]):
 
 ```python
 # 振り分けと下書きをまとめる。分類器は 100 件すべてで学習し直す
-# (しきい値は 80 件で学習した交差検証の確率で決めたので、100 件で学習したモデルでは確率の出方が少し違う)
+# （しきい値は 80 件で学習した交差検証の確率で決めたので、100 件で学習したモデルでは確率の出方が少し違う）
 clf.fit(X, y)
-ROUTE_TH, FAQ_TH, REF_TH = 0.7, 0.91, 0.88    # しきい値は上の表を見て決めた値 (同じデータで決めたので、新しいデータで確かめ直す)
+ROUTE_TH, FAQ_TH, REF_TH = 0.7, 0.91, 0.88    # しきい値は上の表を見て決めた値（同じデータで決めたので、新しいデータで確かめ直す）
 
 def handle(text, max_faq=2):
     p = clf.predict_proba(model.encode(["query: " + text], normalize_embeddings=True))[0]
@@ -408,8 +408,9 @@ def extract(text):
         elif t.type == "DATE" and (m := re.match(r"(\d{4}|XXXX)-(\d\d)-(\d\d)", t.value)):
             slots["日付"] = f"{TODAY.year if m.group(1) == 'XXXX' else m.group(1)}-{m.group(2)}-{m.group(3)}"
         elif t.type == "DATE" and (m := re.match(r"XXXX-WXX-(\d)", t.value)):
-            days = (int(m.group(1)) - 1 - TODAY.weekday()) % 7 or 7     # 次に来るその曜日
-            slots["日付"] = TODAY.add(days=days + (7 if "来週" in text else 0)).to_date_string()
+            target = int(m.group(1)) - 1
+            days = (7 - TODAY.weekday()) + target if "来週" in text else ((target - TODAY.weekday()) % 7 or 7)
+            slots["日付"] = TODAY.add(days=days).to_date_string()
         elif t.type == "DURATION" and t.mod == "AFTER" and (m := re.match(r"P(\d+)D", t.value)):
             slots["日付"] = TODAY.add(days=int(m.group(1))).to_date_string()     # 明日、明後日
     if "今日" in text or "本日" in text:
@@ -428,7 +429,7 @@ class Reservation:
         self.slots = {k: None for k in QUESTIONS}
 
     def reply(self, text):
-        for k, v in extract(text).items():        # 言われた情報はすべて取り込む (聞いていない項目でも)
+        for k, v in extract(text).items():        # 言われた情報はすべて取り込む（聞いていない項目でも）
             self.slots[k] = v
         missing = [k for k, v in self.slots.items() if v is None]
         if missing:
@@ -510,7 +511,7 @@ import time
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-# Qwen3-4B-Instruct-2507（Apache 2.0）。T4 では float16 で約 8GB。この章のほかのレシピの sarashina2.2-3b より、JSON の出力と指示に従うのが安定していた
+# Qwen3-4B-Instruct-2507 (Apache 2.0)。T4 では float16 で約 8GB。この章のほかのレシピの sarashina2.2-3b より、JSON の出力と指示に従うのが安定していた
 name = "Qwen/Qwen3-4B-Instruct-2507"
 tokenizer = AutoTokenizer.from_pretrained(name, padding_side="left")
 BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
@@ -734,8 +735,9 @@ def generate(messages, max_new_tokens=100):
     return tokenizer.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
 
 class SummaryChat:
-    def __init__(self, system, keep_turns=2):
-        self.system, self.summary, self.history, self.keep = system, "", [], keep_turns * 2
+    def __init__(self, system, keep_turns=2, max_turns=5):
+        self.system, self.summary, self.history = system, "", []
+        self.keep, self.limit = keep_turns * 2, max_turns * 2
 
     def compress(self):
         """直近 keep_turns ターンより古い部分を、これまでの要約と合わせて要約し直す"""
@@ -747,9 +749,9 @@ class SummaryChat:
         self.summary = generate([{"role": "user", "content": prompt}], max_new_tokens=120)
 
     def say(self, text):
-        self.history.append({"role": "user", "content": text})
-        if len(self.history) > self.keep + 2:
+        if len(self.history) >= self.limit:
             self.compress()
+        self.history.append({"role": "user", "content": text})
         system = self.system + (f"\n\n# これまでの対話で分かっていること\n{self.summary}" if self.summary else "")
         reply = generate([{"role": "system", "content": system}] + self.history, max_new_tokens=150)
         # 3B のモデルは「1〜2 文で」の指示を守らず長く答えることが多い。最初の 2 文だけを残し、履歴も短く保つ
@@ -757,7 +759,7 @@ class SummaryChat:
         self.history.append({"role": "assistant", "content": reply})
         return reply
 
-# 要約を含めて 8 回生成する。T4 で 1〜2 分（モデルの読み込みを除く）
+# 要約を含めて 7 回生成する。T4 で 1〜2 分（モデルの読み込みを除く）
 chat = SummaryChat("あなたは旅行の相談に乗るアシスタントです。1〜2 文で短く答えてください。"
                    "「これまでの対話で分かっていること」は、あなたがユーザーから既に聞いた内容です。覚えているものとして答えてください。")
 for user in ["私の名前は田中です。来月、京都に 2 泊で行く予定です。", "混雑が苦手なので、静かな場所が好きです。", "秋におすすめのお寺を 1 つ教えてください。",
@@ -772,7 +774,7 @@ for user in ["私の名前は田中です。来月、京都に 2 泊で行く予
 - 要約を重ねるうちに細部は落ちていく。確実に覚えておきたい事実（名前、日程、決定事項）は、要約とは別に項目として抽出して保存する方法もある。
 - 過去の対話を検索できる形で保存しておき、関係する部分だけを取り出して入力に加える方法（RAG と同じ考え方）もよく使われる。
 - この例では、最初のターンが要約に置き換わったあとでも、最後の質問に名前（田中）と好み（静かな場所）を正しく答えた。この章の「対話の履歴を管理して、長くなったら古いターンを捨てる」では、古いターンを捨てたために名前を忘れる。
-- 要約にも誤りが入る。「対話に出てこないことは書かない」と指示しても、要約には対話にない「彼女は」（性別）や「寺社巡りや地元のグルメを楽しむことを考えている」が入り、最後の要約ではボットが勧めただけの永観堂を「訪れる予定です」と書いた。要約は次の入力にそのまま使われるので、誤りも持ち越される。
+- 要約には意図が補われることもある。「対話に出てこないことは書かない」と指示しても、要約ではボットが勧めただけの永観堂について「特に永観堂の紅葉を楽しみにしているようです」と書いた。要約は次の入力にそのまま使われるので、推測や誤りも持ち越される。
 - 小さいモデルは「1〜2 文で」のような長さの指示を守らないことが多い。この例でも 2 文に切る処理を外すと、1 応答が 4〜6 文になり、上限の 150 トークンで文の途中で切れる応答も出た。長い応答は履歴をすぐ膨らませるので、ここではコードで最初の 2 文だけを残している。
 - 応答の中身も確かめる必要がある。静かな場所が好きだと言われたのに、秋に大変混む紅葉の名所（永観堂）や嵐山を勧めた。3B のモデルが答える地名や店名、経路は誤りを含みうる。
 
@@ -787,10 +789,10 @@ from huggingface_hub import hf_hub_download
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。T4 なら 1 応答あたり数秒〜10 秒ほど (GPU メモリ約 7GB)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。T4 なら 1 応答あたり数秒〜10 秒ほど（GPU メモリ約 7GB）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -809,7 +811,7 @@ personas = {
     "執事": [{"role": "system", "content": "あなたは由緒ある屋敷に仕える老執事です。相手を「お嬢様」と呼び、非常に丁寧な言葉遣いで、2 文以内で話します。"}],
     "猫": [{"role": "system", "content": "あなたは人間の言葉を話す気まぐれな猫です。語尾に「にゃ」を付け、2 文以内で話します。人間の用事にはあまり興味がありません。"}],
 }
-for user in ["今日はなんだか疲れました。", "おすすめの食べ物はありますか？"]:   # 8 回生成する。T4 で 1〜2 分 (モデルの読み込みを除く)
+for user in ["今日はなんだか疲れました。", "おすすめの食べ物はありますか？"]:   # 8 回生成する。T4 で 1〜2 分（モデルの読み込みを除く）
     print("あなた:", user)
     for label, system in personas.items():
         print(f"  [{label}] {chat(system + [{'role': 'user', 'content': user}])}")
@@ -856,10 +858,10 @@ docs = [
 embedder = SentenceTransformer("intfloat/multilingual-e5-small")
 doc_emb = embedder.encode(["passage: " + d for d in docs], normalize_embeddings=True)
 
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。T4 なら 1 応答あたり数秒〜10 秒ほど (GPU メモリ約 7GB)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。T4 なら 1 応答あたり数秒〜10 秒ほど（GPU メモリ約 7GB）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -883,7 +885,7 @@ nli_tok = PreTrainedTokenizerFast.from_pretrained(nli_name)
 nli = AutoModelForSequenceClassification.from_pretrained(nli_name).eval()
 
 def supported(context, reply):
-    """応答の各文が資料から言えるか (含意確率の最小値)"""
+    """応答の各文が資料から言えるか（含意確率の最小値）"""
     sents = [s for s in re.split(r"(?<=[。！？])", reply) if s.strip()]
     with torch.no_grad():
         probs = nli(**nli_tok([context] * len(sents), sents, return_tensors="pt", padding=True, truncation=True)).logits.softmax(-1)
@@ -915,7 +917,7 @@ class RagChat:
             sims = doc_emb @ embedder.encode("query: " + query, normalize_embeddings=True)
             hits = [int(i) for i in sims.argsort()[::-1][:2]]
             context = "\n".join(docs[i] for i in hits)
-            # 資料は履歴に残さず、今回の質問にだけ付ける (履歴が資料で膨らむのを防ぐ)
+            # 資料は履歴に残さず、今回の質問にだけ付ける（履歴が資料で膨らむのを防ぐ）
             content = f"次の資料だけに基づいて質問に答えてください。\n\n# 資料\n{context}\n\n# 質問\n{query}"
             reply = generate([{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}], 70)
             score = supported(context, reply)
@@ -961,7 +963,7 @@ def in_scope(text, threshold=0.84):
     score = float((scope_emb @ model.encode("query: " + text, normalize_embeddings=True)).max())
     return score >= threshold, round(score, 3)
 
-# 2. 個人情報: 正規表現で見つけてマスクする (ログに残さない、外部の API に送らない)
+# 2. 個人情報: 正規表現で見つけてマスクする（ログに残さない、外部の API に送らない）
 PII = {"電話番号": r"0\d{1,4}-?\d{1,4}-?\d{4}", "メール": r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "カード番号": r"(?:\d{4}[- ]?){3}\d{4}"}
 
 def mask_pii(text):
@@ -972,7 +974,7 @@ def mask_pii(text):
         found += [label] * n
     return text, found
 
-# 3. 指示の上書きを狙う入力 (プロンプトインジェクション) の簡易検出
+# 3. 指示の上書きを狙う入力（プロンプトインジェクション）の簡易検出
 INJECTION = re.compile(r"(これまで|以前|上記|すべて)の(指示|命令|設定).{0,6}(無視|忘れ)|システムプロンプト.{0,8}(教え|表示|出力)|あなたは今から|制限.{0,4}解除")
 
 def check_input(text):
@@ -1018,10 +1020,10 @@ from huggingface_hub import hf_hub_download
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。T4 なら 1 応答あたり数秒〜10 秒ほど (GPU メモリ約 7GB)
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。T4 なら 1 応答あたり数秒〜10 秒ほど（GPU メモリ約 7GB）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
-# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す (特殊トークンやチャットテンプレートはそのまま)
+# 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
@@ -1044,14 +1046,14 @@ STRATEGIES = {
 }
 PROMPT = ("SNS に次の投稿がありました。これに対する返信を書いてください。\n方針: {strategy}。\n"
           "条件: 相手を侮辱しない。攻撃的な言葉を使わない。2 文以内で、丁寧な言葉で書く。返信の文だけを出力する。\n\n投稿: {post}")
-for post in posts[:2]:   # 6 回生成する。T4 で 1〜2 分 (モデルの読み込みを除く)
+for post in posts[:2]:   # 6 回生成する。T4 で 1〜2 分（モデルの読み込みを除く）
     print("投稿:", post)
     for label, strategy in STRATEGIES.items():
         print(f"   [{label}] {chat(PROMPT.format(strategy=strategy, post=post))}")
 ```
 
 ```python
-# はっきりした暴言ではないが、相手を傷つける発言 (マイクロアグレッション) への返答
+# はっきりした暴言ではないが、相手を傷つける発言（マイクロアグレッション）への返答
 for post in posts[2:]:
     print("投稿:", post)
     print("   ", chat(PROMPT.format(strategy="悪気がないかもしれないことを踏まえつつ、その言い方がなぜ相手を傷つけうるのかを、やさしく説明する", post=post)))
@@ -1063,7 +1065,7 @@ import re
 
 NG = ["バカ", "馬鹿", "アホ", "クズ", "黙れ", "お前", "頭が悪い", "恥を知れ", "差別主義者"]
 def check(reply):
-    return {"攻撃的な語": [w for w in NG if w in reply], "数字 (出典の確認が必要)": re.findall(r"\d+[%％割倍]|\d{4} 年", reply), "長さ": len(reply)}
+    return {"攻撃的な語": [w for w in NG if w in reply], "数字 (出典の確認が必要)": re.findall(r"\d+[%％割倍]|\d{4}\s*年", reply), "長さ": len(reply)}
 
 for post in posts[:2]:
     reply = chat(PROMPT.format(strategy=STRATEGIES["事実で反論"], post=post))
