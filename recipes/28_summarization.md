@@ -99,29 +99,18 @@ print(round(float(np.mean([scorer.score(r, h)["rougeL"].fmeasure for r, h in zip
 ```
 
 ```python
-import io, re, tarfile, urllib.request
+import re
 import pandas as pd
 
-def load_livedoor():
-    url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
-    with urllib.request.urlopen(url) as r:
-        tar = tarfile.open(fileobj=io.BytesIO(r.read()), mode="r:gz")
-    rows = []
-    for m in tar.getmembers():
-        parts = m.name.split("/")
-        if m.isfile() and len(parts) == 3 and parts[2] != "LICENSE.txt":
-            lines = tar.extractfile(m).read().decode("utf-8").split("\n")
-            rows.append({"label": parts[1], "title": lines[2], "text": "\n".join(lines[3:])})
-    return pd.DataFrame(rows)
+# XL-Sum の日本語部分（BBC ニュースの記事と、記者が書いた冒頭の要約文）。評価用の test 分割を使う
+df = pd.read_parquet("hf://datasets/csebuetnlp/xlsum@~parquet/japanese/test/0000.parquet")
 
 def split_sentences(text):
     return [s.strip() for s in re.split(r"(?<=[。！？])|\n+", text) if s and len(s.strip()) > 5]
 
-df = load_livedoor()
-df = df[df["label"].isin(["topic-news", "sports-watch", "it-life-hack"])].sample(150, random_state=0).reset_index(drop=True)
 df["sents"] = df["text"].map(split_sentences)
-df = df[df["sents"].map(len) >= 8].reset_index(drop=True)
-print(len(df), "記事 / 平均", round(df["sents"].map(len).mean(), 1), "文")
+df = df[df["sents"].map(len) >= 8].sample(150, random_state=0).reset_index(drop=True)
+print(len(df), "記事 / 平均", round(df["sents"].map(len).mean(), 1), "文 / 参照要約の平均", round(df["summary"].str.len().mean(), 1), "文字")
 ```
 
 ```python
@@ -135,9 +124,9 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 tagger = Tagger()
 content = lambda s: [w.surface for w in tagger(s) if w.feature.pos1 in ("名詞", "動詞", "形容詞")]
 
-class Tok:
+class Tok:  # 助詞や句読点の一致で点が入らないよう、内容語だけで ROUGE を数える
     def tokenize(self, text):
-        return [w.surface for w in tagger(text)]
+        return content(text)
 
 def lead(sents, n=3):
     return sents[:n]
@@ -151,27 +140,28 @@ def lexrank(sents, n=3):
     scores = nx.pagerank(nx.from_numpy_array(sim), weight="weight")
     return [sents[i] for i in sorted(sorted(scores, key=scores.get, reverse=True)[:n])]
 
-# 人手の要約がないので、記事のタイトルを「参照要約」の代わりに使う（タイトルの語をどれだけ拾えたか = ROUGE の再現率）
+# 人手の要約を参照にする。長い出力ほど再現率が上がるので、どの手法も参照要約と同じ文字数で切りそろえ、F 値で比べる
 scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2"], tokenizer=Tok())
 rows = []
 for name, method in [("ランダムな 3 文", random_pick), ("Lead-3 (先頭 3 文)", lead), ("LexRank", lexrank)]:
-    scores = [scorer.score(title, "".join(method(sents))) for title, sents in zip(df["title"], df["sents"])]
-    rows.append({"手法": name, "ROUGE-1 再現率": np.mean([s["rouge1"].recall for s in scores]), "ROUGE-2 再現率": np.mean([s["rouge2"].recall for s in scores]),
-                 "平均文字数": np.mean([len("".join(method(s))) for s in df["sents"]])})
+    scores = [scorer.score(ref, "".join(method(sents))[:len(ref)]) for ref, sents in zip(df["summary"], df["sents"])]
+    rows.append({"手法": name, "ROUGE-1 F": np.mean([s["rouge1"].fmeasure for s in scores]),
+                 "ROUGE-2 F": np.mean([s["rouge2"].fmeasure for s in scores])})
 pd.DataFrame(rows).round(3)
 ```
 
 ```python
 i = 0
-print("タイトル:", df["title"][i])
+print("参照要約:", df["summary"][i])
 print("Lead-3 :", " ".join(lead(df["sents"][i])))
 print("LexRank:", " ".join(lexrank(df["sents"][i])))
 ```
 
-- ニュース記事は重要なことを最初に書く（逆ピラミッド型）ので、Lead-3 は非常に強い。凝った手法が Lead-3 に勝てないことは珍しくない。
-- 比べている LexRank と、日本語のトークナイザを渡した ROUGE の使い方は、この章の「重要な文を選んで抽出型要約を作る (LexRank)」と「要約を ROUGE で評価する（日本語対応）」で説明した。
-- 新しい要約手法を評価するときは、必ず Lead-3 とランダムを並べて報告する。
-- ここではタイトルを参照の代わりにした簡易な評価。本来は人手で書いた参照要約（日本語なら livedoor の 3 行要約、XL-Sum の日本語部分、WikiLingua など）を使う。
+- ニュース記事は重要なことを最初に書く（逆ピラミッド型）ので、Lead-3 は強いベースラインになる。凝った手法が Lead-3 に勝てないことは珍しくない。
+- 比べている LexRank と、日本語のトークナイザを渡した ROUGE の使い方は、この章の「重要な文を選んで抽出型要約を作る (LexRank)」と「要約を ROUGE で評価する（日本語対応）」で説明した。ここでは助詞や句読点の一致で点が入らないよう、内容語だけを数えている。
+- 出力の長さが手法ごとに違うと、長いほうが再現率で有利になる。長さをそろえて F 値で比べる。
+- 新しい要約手法を評価するときは、必ず Lead-3 とランダムを並べて報告する。150 記事程度では差が誤差の範囲のこともあるので、ブートストラップで信頼区間も出す（評価指標の章を参照）。
+- 記事のタイトルを参照の代わりにすると、タイトルは記事の冒頭をもとに書かれることが多いので Lead に有利な比較になる。参照には人手で書いた要約を使う。
 - 小説、論文、議事録のように、重要な内容が先頭にあるとは限らない文書では、Lead の優位は小さくなる。
 
 ## LLM で文章を要約する（長さと観点を指定する） {llm_summary gpu}
@@ -1882,7 +1872,7 @@ for src, out in zip(texts, simplified):
 文章の中の難しい単語を見つけ、文脈に合うやさしい単語に置き換えたい。
 
 ```python
-!pip install -q fugashi unidic-lite wordfreq
+!pip install -q fugashi unidic-lite "wordfreq[cjk]"  # 日本語の頻度を引くには cjk の追加が必要（MeCab を使う）
 ```
 
 ```python

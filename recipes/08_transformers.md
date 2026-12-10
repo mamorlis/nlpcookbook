@@ -451,15 +451,26 @@ random.seed(0); np.random.seed(0); torch.manual_seed(0)
 # 青空文庫の作品のテキストを整形したもの（globis-university/aozorabunko-clean、データセットは CC BY 4.0。
 # ここで使う作品は「作品著作権フラグ」が「なし」の、著作権の切れたもの）
 ds = load_dataset("globis-university/aozorabunko-clean", split="train")
-kyu = [ex for ex in ds if ex["meta"]["文字遣い種別"] == "新字旧仮名" and ex["meta"]["作品著作権フラグ"] == "なし"]
-shin = [ex for ex in ds if ex["meta"]["文字遣い種別"] == "新字新仮名" and ex["meta"]["作品著作権フラグ"] == "なし"]
+# 1 行は「1 作品 × 1 人物」で、人物には翻訳者・校訂者なども含まれる。著者の行だけを残し、作品ごとに 1 つにまとめる
+# （そうしないと、共著や翻訳の作品の同じ本文が学習用と評価用の両方に入る）
+def works_by_author(kana):
+    works = {}
+    for ex in ds:
+        m = ex["meta"]
+        if m["文字遣い種別"] == kana and m["作品著作権フラグ"] == "なし" and m["役割フラグ"] == "著者":
+            works.setdefault(m["作品ID"], (ex, set()))[1].add(m["人物ID"])
+    return list(works.values())
 
-# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける
-authors = sorted({ex["meta"]["人物ID"] for ex in kyu})
+kyu_works = works_by_author("新字旧仮名")
+kyu = [ex for ex, _ in kyu_works]
+shin = [ex for ex, _ in works_by_author("新字新仮名")]
+
+# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける。共著の作品は、著者の誰かが評価用なら評価用に置く
+authors = sorted({a for _, au in kyu_works for a in au})
 random.Random(0).shuffle(authors)
 test_authors = set(authors[:len(authors) // 5])
-kyu_train = [ex for ex in kyu if ex["meta"]["人物ID"] not in test_authors]
-kyu_test = [ex for ex in kyu if ex["meta"]["人物ID"] in test_authors]
+kyu_train = [ex for ex, au in kyu_works if not au & test_authors]
+kyu_test = [ex for ex, au in kyu_works if au & test_authors]
 print(f"旧仮名の作品: 学習用 {len(kyu_train)} 作品 / 評価用 {len(kyu_test)} 作品 (作者 {len(test_authors)} 人)")
 
 def paragraphs(works, min_len=20):

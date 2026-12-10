@@ -246,16 +246,23 @@ print("正解率:", round(df["correct"].mean(), 3), "(でたらめなら 0.5)")
 ```
 
 ```python
-# このデータは 2 文で 1 組（同じ登場人物で、1 語か 2 語だけ違い、答えが入れ替わる）。組の両方に正解できた割合を見る
-pair_ok = [df["correct"][i] and df["correct"][i + 1] for i in range(0, len(df) - 1, 2)]
-print("組の両方に正解:", round(np.mean(pair_ok), 3), "/ 常に同じ側を答えているだけの組:",
-      round(np.mean([df["prediction"][i] == df["prediction"][i + 1] for i in range(0, len(df) - 1, 2)]), 3))
+# このデータは原則 2 文で 1 組（1 語か 2 語だけ違い、答えが入れ替わる）だが、相方のない問題も混じっている。
+# 単純に 2 問ずつ区切ると途中から組がずれるので、隣どうしが同じ候補を持ち、答えが違うときだけ組にする
+pairs, i = [], 0
+while i < len(df) - 1:
+    if set(df["candidates"][i]) == set(df["candidates"][i + 1]) and df["answer"][i] != df["answer"][i + 1]:
+        pairs.append((i, i + 1)); i += 2
+    else:
+        i += 1
+print(len(pairs), "組")
+print("組の両方に正解:", round(np.mean([df["correct"][i] and df["correct"][j] for i, j in pairs]), 3), "/ 常に同じ側を答えているだけの組:",
+      round(np.mean([df["prediction"][i] == df["prediction"][j] for i, j in pairs]), 3))
 print("先に出てくる候補を選んだ割合:", round(np.mean([p == c[0] for p, c in zip(df["prediction"], df["candidates"])]), 3))
 for r in df[~df["correct"]].head(5).itertuples():
     print(f"× {r.text}\n     「{r.pronoun}」→ 予測: {r.prediction} / 正解: {r.answer}")
 ```
 
-- Winograd Schema Challenge は、文法的にはどちらの候補も先行詞になれるが、常識を使えば一方に決まる問題を集めたもの。1 語を変えると答えが入れ替わる 2 文が組になっている。
+- Winograd Schema Challenge は、文法的にはどちらの候補も先行詞になれるが、常識を使えば一方に決まる問題を集めたもの。1 語を変えると答えが入れ替わる 2 文が組になっている。JWSC には相方のない問題も混じっているので、組は内容（候補が同じで答えが違う）で確かめてから作る。
 - 組になっていることが重要。片方だけ正解しても、「主語を選びやすい」「先に出たほうを選びやすい」といった癖で当たっただけかもしれない。組の両方に正解した割合のほうが、実力をよく表す。
 - 日本語版 (JWSC) は英語からの翻訳で作られている。日本語ではゼロ代名詞が自然な場面でも「彼」「それ」が使われるので、やや不自然な文が含まれる。
 - 事前学習済みモデルの登場で、この種の問題の正解率は大きく上がった。ただし、Web 上の類似文を覚えているだけの可能性や、データの偏りを使っている可能性が指摘されており、改良版（WinoGrande など）が作られている。

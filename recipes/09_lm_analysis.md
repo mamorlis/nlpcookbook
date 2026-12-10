@@ -972,7 +972,7 @@ n_layers = model.config.num_hidden_layers
 # 国と首都（首都がどれも 1 トークンになるものを選んだ）。きれいな入力の国と、壊れた入力の国の組
 capital = {"日本": "東京", "フランス": "パリ", "ドイツ": "ベルリン", "イタリア": "ローマ", "イギリス": "ロンドン", "中国": "北京",
            "韓国": "ソウル", "ロシア": "モスクワ", "スペイン": "マドリード", "タイ": "バンコク", "ギリシャ": "アテネ", "エジプト": "カイロ"}
-pairs = [("フランス", "日本"), ("ドイツ", "イタリア"), ("イギリス", "中国"), ("ギリシャ", "エジプト")]
+candidates = [("フランス", "日本"), ("ドイツ", "イタリア"), ("イギリス", "中国"), ("ギリシャ", "エジプト"), ("ロシア", "スペイン"), ("韓国", "タイ")]
 template = "{}の首都は？\nA: "
 
 def encode(country):
@@ -985,11 +985,28 @@ def token_id(word):
 
 ids = encode("フランス")
 print([tokenizer.decode(i) for i in ids[0]])
-SUBJ = 1                                               # 国名の位置（先頭の BOS の次）。どの国でもトークン数は同じ
+SUBJ = 1                                               # 国名の位置（先頭の BOS の次）
+
+def only_subject_differs(clean, corrupt):
+    """2 つの入力が、国名の位置の 1 トークンだけで違うか。トークン数が同じでも、「日本の」のように
+    国名と助詞が 1 トークンにまとまると、後ろの位置まで違ってしまうので、違う位置を直接確かめる"""
+    x, y = encode(clean), encode(corrupt)
+    if x.shape != y.shape:
+        return False
+    diff = (x != y)[0].nonzero().flatten().tolist()
+    return diff == [SUBJ]
+
+pairs = []
+for clean, corrupt in candidates:
+    if only_subject_differs(clean, corrupt):
+        pairs.append((clean, corrupt))
+    else:
+        print("使わない組（国名以外の位置も違う）:", clean, corrupt, [tokenizer.decode(i) for i in encode(corrupt)[0]])
+pairs = pairs[:4]
+print("使う組:", pairs)
+
 with torch.no_grad():
     for clean, corrupt in pairs:
-        assert encode(clean).shape == encode(corrupt).shape   # 2 つの入力のトークン数がそろっていること
-        token_id(clean); token_id(corrupt)                    # 国名が 1 トークンであることを確かめる
         a, b = token_id(capital[clean]), token_id(capital[corrupt])
         lc = model(encode(clean)).logits[0, -1].float().log_softmax(-1)
         lx = model(encode(corrupt)).logits[0, -1].float().log_softmax(-1)

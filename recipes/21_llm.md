@@ -535,8 +535,9 @@ for text in texts:
     print(labels[probs.argmax()], [round(p, 3) for p in probs.tolist()], text)
 ```
 
-- 出力が必ず選択肢のどれかになり、確信度（確率）も得られる。小さなモデルでも安定する。
-- モデルは特定のラベルを好む偏りを持つ。内容のない入力でのスコアを差し引く「文脈較正」(Zhao et al., 2021) で補正できる。
+- 出力が必ず選択肢のどれかになり、確信度（確率）も得られる。生成させた文字列を解析する必要がない。
+- モデルは特定のラベルを好む偏りを持つ。この例でも較正なしでは 6 文すべてが「ポジティブ」になり、ネガティブの 3 文を誤った (3/6)。内容のない入力でのスコアを差し引く「文脈較正」(Zhao et al., 2021) をすると 5/6 になったが、偏りを引きすぎて「値段は高いが、それだけの価値はある。」がネガティブに反転した。
+- 較正は 1 つの空入力に頼ると、その入力自体の癖も差し引いてしまう。Zhao らは「N/A」や空文字列など複数の内容のない入力の平均を使っている。6 文の結果で手法の良し悪しは言えないので、ラベル付きの数百文で較正の前後を比べる。
 - トークン数の多い選択肢は不利になる。長さで割る、あるいは選択肢を「A」「B」「C」のような 1 トークンの記号にして回避する。
 - API 経由のモデルでは対数尤度が取れないことが多い。その場合は構造化出力 (enum) で選択肢を制約する（LLM の API の章の「Gemini に決まった形式（JSON スキーマ）で出力させる」「Claude に決まった形式（JSON スキーマ）で出力させる」を参照）。
 
@@ -1588,16 +1589,24 @@ questions = [
 ]
 
 def normalize_text(s):
+    """全角を半角にし、桁区切りを外し、「1万1千300」のような漢数字混じりの数を 11300 にする"""
     s = unicodedata.normalize("NFKC", s).replace(",", "")
-    return re.sub(r"(\d+(?:\.\d+)?)万(\d*)", lambda m: str(round(float(m.group(1)) * 10000) + int(m.group(2) or 0)), s)
+    def man(m):
+        return str(round(float(m[1]) * 10000) + int(m[2] or 0) * 1000 + int(m[3] or 0))
+    s = re.sub(r"(\d+(?:\.\d+)?)万(?:(\d+)千)?(\d*)", man, s)
+    return re.sub(r"(\d+)千(\d*)", lambda m: str(int(m[1]) * 1000 + int(m[2] or 0)), s)
+
+DATE = re.compile(r"\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}日?|\d{1,2}\s*月\s*\d{1,2}\s*日")
 
 def is_correct(kind, ans, keys):
     s = normalize_text(ans)
     if kind == "運賃" and keys == ["未登録"]:
-        return ("登録" in s or "案内でき" in s) and not re.search(r"\d{4,}円", s)
+        return ("登録" in s or "案内でき" in s) and not re.search(r"\d{4,}円|\d+万", s)
     if kind == "一般":
         return any(k in s.lower() for k in keys)
-    return all(k in s for k in keys)
+    # 数値は部分文字列ではなく、取り出した数と完全一致で比べる。質問の日付を書き写しただけで「5」や「9」に当たらないよう、日付は先に除く
+    nums = {n.rstrip("0").rstrip(".") if "." in n else n for n in re.findall(r"\d+(?:\.\d+)?", DATE.sub(" ", s))}
+    return all(k in nums for k in keys)
 
 torch.cuda.reset_peak_memory_stats()
 records = {}

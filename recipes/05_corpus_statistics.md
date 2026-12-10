@@ -198,8 +198,8 @@ def conditional_entropy(seq, n=2):
     grams = list(zip(*[seq[i:] for i in range(n)]))
     return entropy(grams) - entropy([g[:-1] for g in grams])
 
-ja = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。" * 3
-en = "I am a cat. As yet I have no name. I have no idea where I was born. All I remember is that I was miaowing in a dampish dark place. " * 3
+ja = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。"
+en = "I am a cat. As yet I have no name. I have no idea where I was born. All I remember is that I was miaowing in a dampish dark place."
 
 for name, text in [("日本語", ja), ("英語", en)]:
     print(f"{name}: 文字種 {len(set(text)):3}  H(1文字) = {entropy(text):.2f} bit  H(次の文字|直前の文字) = {conditional_entropy(list(text)):.2f} bit")
@@ -207,6 +207,7 @@ for name, text in [("日本語", ja), ("英語", en)]:
 
 - 文脈を長くするほど条件付きエントロピーは下がる。その極限がその言語のエントロピーレートで、言語モデルの交差エントロピー（= log2 パープレキシティ）はその上界になる。
 - 短いテキストでは過小評価になる。実際の推定には大きなコーパスが必要。
+- **この例の値で言語を比べてはいけない。** 日本語の例は 70 文字ほどに 40 種以上の文字が出てきて、ほとんどの文字が 1 回しか出ない。そのため直前の文字で次の文字がほぼ決まってしまい、H(次の文字|直前の文字) が英語よりずっと小さく出る。実際の大きなコーパスでは、文字種の多い日本語のほうが 1 文字あたりのエントロピーは大きい。同じ文を何回か繰り返しても分布は変わらないので、推定は良くならない。比べるなら、青空文庫の作品のような数十万文字のテキストで計算する。
 
 ## 品詞の分布を調べる・比べる {pos_distribution}
 
