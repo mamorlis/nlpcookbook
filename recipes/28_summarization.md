@@ -169,6 +169,11 @@ print("LexRank:", " ".join(lexrank(df["sents"][i])))
 文章の内容を、自分の言葉でまとめ直した要約（生成型要約）が欲しい。長さや、何に注目するかを指定したい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -222,6 +227,11 @@ for focus in ["財源と費用に注目して、2 文で要約してください
 ## ニュース記事を 3 行に要約する {three_line_summary gpu}
 
 記事を「3 つの箇条書き」にまとめたい。形式が崩れた出力を検出して、決まった形に整えたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import re
@@ -618,6 +628,11 @@ for (who, u), b in zip(meeting, hyp):
 モデルに一度に入らない（あるいは入れると後半を読み飛ばす）長い文書を要約したい。分割して要約し、それをまとめ直す。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import io, re, urllib.request, zipfile
 import sentencepiece as spm
 import torch
@@ -688,6 +703,11 @@ print(final)
 ## 大量の口コミから観点ごとの賛否をまとめる（意見の要約） {opinion_summarization gpu}
 
 1 つのホテルについての数百件の口コミから、「立地は 9 割が高評価、部屋の狭さへの不満が多い」のように、観点ごとの賛否の割合と代表的な意見をまとめた要約を作りたい。要約が多数派の意見を正しく伝えているか、少数の強い苦情を誇張していないかも確かめたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import numpy as np
@@ -1002,6 +1022,11 @@ with torch.no_grad():
 話者付きの会議の書き起こしから、決定事項・ToDo（担当者と期限）・論点を JSON で抜き出し、議事録にまとめたい。書き起こしにない担当者や期限を作っていないかも確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import re
 import unicodedata
 
@@ -1248,6 +1273,11 @@ print(f"# 議事録: リリース準備会議\n参加者: {'、'.join(speakers)}
 利用規約や契約書の新旧 2 つの版を比べて、追加・削除・変更された条項を一覧にし、変更の要点を短くまとめたい。条番号がずれても正しく対応づけ、「できる」が「しなければならない」に変わるような小さな変更も見落とさないようにしたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q fugashi unidic-lite
 ```
 
@@ -1481,6 +1511,11 @@ print(chat(f"利用規約の改定内容を条項ごとにまとめたもので�
 ## 記事の見出しを生成して実際の見出しと比べる {headline_generation gpu}
 
 記事の本文から、内容を一言で表す見出し（タイトル）を作りたい。極端に短い要約として、生成結果を実際の見出しと比べたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q rouge-score fugashi unidic-lite
@@ -1771,6 +1806,11 @@ print(f"【】を含む: 実際 {np.mean([bool(tag(t)) for t in test['title']]):
 難しい文章を、子どもや日本語を学んでいる人にも読める、やさしい文章に書き換えたい。本当にやさしくなったか、意味が保たれているかも確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q fugashi unidic-lite regex "wordfreq[cjk]"
 ```
 
@@ -1955,6 +1995,11 @@ for s in [sentence, "医師は患者に対し、速やかに治療を開始す�
 ## 文体を変換する（です・ます調、だ・である調、敬語） {style_transfer_ja gpu}
 
 文章の文体を、です・ます調とだ・である調の間で揃え直したい。くだけた文を丁寧な文に言い換えたい。活用形を使った規則と LLM で変換し、文体が変わったか、意味が保たれているか、余計な書き換えがないかを測って比べる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q fugashi unidic-lite
@@ -2371,6 +2416,11 @@ for (c, ref), r_out, l_out in zip(CASUAL, rule["くだけ→敬語"], llm_out["�
 ## 表の数値から文章を作り、数値の誤りを検査する (data-to-text) {data_to_text gpu}
 
 試合結果や決算のような表のデータから、短い記事の文章を作りたい。生成した文章の数値や名前が表と合っているかを自動で確かめ、テンプレートで作る方法とも比べたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q fugashi unidic-lite

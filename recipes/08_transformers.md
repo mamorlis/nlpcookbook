@@ -105,6 +105,11 @@ for claim in ["売上高は増加した。", "営業利益は増加した。", "
 言語モデルが「次に何が来る」と予測しているのか、上位候補と確率を直接見たい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -152,6 +157,11 @@ print(compare("富士山があるのは", ["日本", "中国", "アメリカ"]))
 ## テキスト生成のデコード方法（貪欲法・ビームサーチ・サンプリング）を比べる {generation_decoding}
 
 言語モデルに文章の続きを生成させたい。`temperature` や `top_p` などの設定で出力がどう変わるかを確かめたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import sentencepiece as spm

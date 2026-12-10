@@ -757,6 +757,11 @@ for i in range(6):
 日本語学習者の書いた文の誤りを訂正したい。LLM（GPU を使う）に訂正させ、参照訂正と比べて評価する。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets
 ```
 
@@ -928,6 +933,11 @@ for s, c in miss:
 複数の訂正システムの出力のうちどれが良いかを LLM に判定させたい。その判定が人の評価とどれくらい合うかを確かめる（評価指標の評価 = メタ評価）。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import itertools
 import numpy as np
 import sentencepiece as spm
@@ -1080,6 +1090,11 @@ for threshold in [0.001, 0.01, 0.05]:
 学習者に、誤りを直した結果だけでなく、「なぜ誤りなのか」「どう直せばよいか」の説明を返したい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import difflib
 import sentencepiece as spm
 import torch
@@ -1153,6 +1168,11 @@ print(check(s, c, comment))
 ## 日本語の文章の校正すべき箇所を指摘する（表記ゆれ・冗長な表現・ら抜き言葉） {proofreading_ja gpu}
 
 報告書やメールの下書きから、表記ゆれ、冗長な言い回し、ら抜き言葉、二重敬語、長すぎる文、同じ助詞の連続を見つけて、書き直しの案と一緒に指摘したい。形態素解析による規則、textlint、手元の LLM の 3 つを比べる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q fugashi unidic-lite

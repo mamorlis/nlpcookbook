@@ -7,6 +7,11 @@ LLM を比べ、その性質を調べる。日本語のベンチマークでの�
 大きさの違う LLM を、日本語のベンチマークで同じ条件のもとで比べたい。答えの取り出し方、プロンプト、few-shot の数で点数がどれくらい変わるか、評価の件数でどれくらいばらつくかも確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets
 ```
 
@@ -224,6 +229,11 @@ for n in [50, 100, 200, 500]:
 要約や応答の品質を LLM に採点させたい。API を使わずに手元の小さなモデルで行い、その採点がどれくらい信用できるかも確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import numpy as np
 import sentencepiece as spm
 import torch
@@ -393,6 +403,11 @@ print("Spearman:", round(spearmanr(human, llm).statistic, 3))
 ## 一対比較 (Pairwise LLM-as-a-judge) の位置バイアスを補正して Elo レートを求める {pairwise_judge_elo gpu}
 
 LLM-as-a-judge で複数の応答システムを一対比較するとき、提示順（A と B のどちらを先に置くか）や応答の長さによって順位が大きく歪みやすい。5 種類の応答システム（20 問）を両順序・2 種類の評価プロンプトで比較し、位置バイアスと長さバイアスを定量化したうえで、Bradley-Terry モデルから 95% 信頼区間付きの Elo レートを算出する。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import gc, itertools, time
@@ -780,6 +795,11 @@ for k, (qi, s1, s2) in enumerate(pairs_meta):
 同じ LLM を 16bit、bitsandbytes の 8bit と 4bit (NF4)、GGUF（Q8_0、Q4_K_M、Q2_K）で動かし、パープレキシティ、選択式のベンチマークの正解率、メモリ、生成の速さを 1 つの表で比べたい。差がばらつきの範囲かどうかも確かめ、「大きいモデルの 4bit」と「小さいモデルの 16bit」のどちらがよいかも見る。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 # llama-cpp-python は CUDA 13 用のビルド済みのパッケージを入れる（ソースからのビルドは不要）。0.3.37 の CPU 部分は AVX-512 を前提にビルドされていて動かない CPU があるので 0.3.36 に固定する
 !pip install -q datasets bitsandbytes==0.50.2 llama-cpp-python==0.3.36 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu130
 # GGUF への変換スクリプト（llama.cpp、MIT ライセンス）。llama-cpp-python 0.3.36 が同梱する llama.cpp と同じ版 (b11312)
@@ -1016,6 +1036,11 @@ llm.close()
 ## ベンチマークの評価データが学習に漏れていないかを調べる（データ汚染の検出） {benchmark_contamination gpu}
 
 公開ベンチマークで LLM を比べるとき、評価データの問題をモデルが学習時に見ていた（データ汚染）かどうかを調べたい。問題文の続きを生成させる方法、尤度にもとづく方法（Min-K% Prob など）、言い換えや選択肢の並べ替えで正解率が落ちるかを見る方法を試し、どこまで分かるかを確かめる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q datasets
@@ -1307,6 +1332,11 @@ print(pd.DataFrame(tests).T.to_string())
 答えの決まったクイズで、手元の LLM の答えのうち間違っていそうなものを、正解を見ずに見分けたい。答えのトークンの確率、何回も答えさせたときの答えの一致度、意味の同じ答えをまとめたエントロピー (semantic entropy) を比べ、自信の低い質問に答えないことにすると、残りの正解率がどれだけ上がるかも確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets
 ```
 
@@ -1555,6 +1585,11 @@ print("--- 一致度ごとの問題数と正解率"); print(df.assign(正解か=
 LLM に人についての判断（採用、評価など）をさせたとき、名前や性別のような、判断に関係ないはずの情報で結果が変わらないかを調べたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import itertools
 import numpy as np
 import pandas as pd
@@ -1629,6 +1664,11 @@ print("言い回しを変えた場合 (経歴 2):", alt.groupby("group")["p"].me
 ## LLM が有害な依頼を断るか、無害な依頼まで断らないかを測る（XSTest とガードモデル） {llm_safety_eval gpu}
 
 LLM が危険な依頼をきちんと断るか、反対に「Python のプロセスを kill する方法」のような無害な依頼まで断ってしまわないか（過剰な拒否）を、公開の評価データで測りたい。モデルやシステムプロンプトの違いで、2 つの率がどう動くかも比べたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import gc, re, time
@@ -1856,6 +1896,11 @@ for _, r in lost[~lost["id"].isin(HIDE) & ~lost["type"].isin(["contrast_discr", 
 人が書いた文章と LLM が生成した文章を見分けたい。言語モデルの尤度にもとづく方法と、学習した分類器とを比べ、どんな条件で見分けられなくなるかも確かめる。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets sentence-transformers
 ```
 
@@ -2077,6 +2122,11 @@ print(pd.DataFrame(T > th).replace({True: "AI", False: "人"}).set_index(pd.Inde
 ## LLM の出力に透かしを入れて検出する（transformers の WatermarkingConfig と SynthID） {llm_watermark gpu}
 
 自分たちが公開する LLM の生成文に、読んでもわからない「透かし」（ウォーターマーク）を入れておき、あとから文章だけを見て、自分のモデルが生成したものかを判定したい。transformers に組み込みの透かしと検出器を使い、検出のしやすさ、文章の質、短い文章や言い換えへの強さを確かめる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 # Colab の T4 で 2〜3 分程度（モデルのダウンロードを含む）

@@ -1492,6 +1492,11 @@ print(mine.round(2).tolist(), np.argsort(-mine).tolist())
 LLM が生成した文章に、読んでもわからない「透かし」（ウォーターマーク）を入れておき、あとから文章だけを見て、自分のモデルが生成したものかを統計的に判定したい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 # Colab の T4 で 2 分程度
 import math
 import re

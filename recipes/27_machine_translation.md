@@ -222,6 +222,11 @@ print("システムスコア:", round(out.system_score, 4))
 正解の訳（参照訳）がない状況で、機械翻訳の出力がどれくらい良いかを見積もりたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets sentence-transformers
 ```
 
@@ -1081,6 +1086,11 @@ for tag in ["<polite>", "<plain>"]:
 機械翻訳で社内用語や専門用語を、あらかじめ定めた定訳（対訳辞書）どおりに統一して訳させたい。NLLB のプレースホルダ置換と、LLM への動的用語集プロンプト注入および違反検出・再試行を比べ、用語遵守率と翻訳品質を確かめる。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q "sacrebleu[ja]" sentencepiece sacremoses
 ```
 
@@ -1478,6 +1488,11 @@ for name_, kwargs in methods.items():
 ## 古文を現代語に訳す {classical_to_modern gpu}
 
 古文を現代語に訳したい。LLM に訳させ、訳の例を示したり、誤訳しやすい語の語釈を与えたりすると訳が良くなるかも試す。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q sacrebleu

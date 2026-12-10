@@ -652,6 +652,11 @@ for text, row in zip(texts, sims):
 （T4 の GPU ランタイムで、全体で 10〜15 分程度かかる。）
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q fugashi unidic-lite
 ```
 
@@ -898,6 +903,11 @@ for method, a in augs.items():
 人手のラベル付きデータがほとんどない。手元の LLM に (1) ラベルごとの例文を書かせる、(2) ラベルのない文書にラベルを付けさせる、の 2 通りで学習データを作り、軽い分類器（TF-IDF + ロジスティック回帰、文埋め込み + ロジスティック回帰）を学習したい。人手のラベルが各クラス 10 件ある場合と比べて、合成データの量と精度の関係や、生成した文の偏りも確かめる。
 
 （T4 の GPU ランタイムで、モデルのダウンロードを含めて全体で 15〜20 分程度かかる。）
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import io, random, tarfile, urllib.request

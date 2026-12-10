@@ -92,6 +92,11 @@ for text in ["太郎は図書館で本を読んだ。", "太郎は図書館が�
 ある文がどれくらい「自然」かを、言語モデルの確率で数値化したい。文法性判定や、生成文の流暢さの評価に使える。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import math
 import sentencepiece as spm
 import torch
@@ -137,6 +142,11 @@ for good, bad in pairs:
 ## トークンごとのサプライザルを色で可視化する {surprisal}
 
 文のどの部分が言語モデルにとって「意外」だったのかを見たい。誤りの検出や、読みにくさの分析に使える。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import math
@@ -428,6 +438,11 @@ for lab, n in Counter(gold).most_common(12):
 デコーダの言語モデルが「日本の首都は」の次に「東京」を出すとき、その予測は何層目で現れるのかを知りたい。各層の隠れ状態に最終層の正規化と出力層をそのまま当てて読む logit lens と、層ごとに小さな変換を学習してから読む tuned lens で、層ごとの予測を図にする。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q tuned-lens nnsight datasets sentencepiece matplotlib-fontja
 ```
 
@@ -667,6 +682,11 @@ show_top(tuned_lens("日本の首都は")[0])
 ## 隠れ状態にベクトルを足して生成の感情や文体を変える（アクティベーション・ステアリング） {activation_steering gpu}
 
 追加の学習をせずに、言語モデルの生成をポジティブな内容やです・ます調に寄せたい。対になる文（肯定的な文と否定的な文など）の隠れ状態の差の平均を「ステアリングベクトル」とし、生成のときに特定の層の出力（残差ストリーム）に足す。足す層と強さを変えて、感情分類器で効果を、パープレキシティと distinct-2 で文の崩れ方を測る。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q matplotlib-fontja
@@ -939,6 +959,11 @@ for alpha in [0.25, 0.5, 1.0]:
 ## 隠れ状態を差し替えて、答えを決めている層と位置を突き止める（アクティベーション・パッチング） {activation_patching}
 
 言語モデルが「フランスの首都は」に「パリ」と答えるとき、国名の情報がどの層のどの位置を通って答えに届くのかを、介入の実験で確かめたい。国名だけが違う 2 つの入力（きれいな入力と壊れた入力）を用意し、壊れた入力の実行のある層・ある位置の出力を、きれいな入力の実行の値に差し替えて、答えがどれだけ戻るかを層 × 位置のヒートマップにする。残差ストリーム（層の出力）全体のほか、アテンションと MLP の出力も分けて比べる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q matplotlib-fontja

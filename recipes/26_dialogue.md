@@ -649,6 +649,11 @@ for x, p in [(x, p) for x, p in zip(test, pred_oracle) if norm(x["gold"]) != nor
 LLM と何ターンも対話を続けたい。履歴が長くなると入力が膨らんで遅くなり、やがて上限を超えるので、長さを管理したい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -708,6 +713,11 @@ for user in ["私の名前は田中です。来月、京都に 2 泊で行く予
 ## 古い対話を要約して長い対話を続ける {chat_summary_memory gpu}
 
 長い対話で、古いターンを単に捨てると大事な情報を忘れてしまう。捨てる前に要約して、記憶として持ち越したい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import re
@@ -783,6 +793,11 @@ for user in ["私の名前は田中です。来月、京都に 2 泊で行く予
 チャットボットに一貫した性格や話し方を持たせたい。システムプロンプトと発話例でどこまで制御できるかを確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -837,6 +852,11 @@ print("発話例あり:", chat(system + shots + [question]))
 ## 資料を調べて答えるチャットボットを作る（複数ターンの RAG） {chat_rag gpu}
 
 対話の流れを踏まえながら、手元の資料を検索して答えるチャットボットを作りたい。雑談と資料に基づく回答を両立させたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import sentencepiece as spm
@@ -1016,6 +1036,11 @@ for reply in ["日曜日は 20 時まで営業しております。", "アレル
 差別的・攻撃的な投稿に対して、削除するだけでなく、冷静に反論したり、言われた側に寄り添ったりする返答を作りたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -1084,6 +1109,11 @@ for post in posts[:2]:
 ## 対話システムの応答を評価する（参照あり・参照なしの指標と LLM による判定） {dialogue_eval gpu}
 
 対話システムの応答の良し悪しを、自動で評価したい。人が「対話が破綻している」かを判定したデータを使い、どの評価方法が人の判断と合うかを確かめたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q bert-score sacrebleu fugashi unidic-lite
@@ -1297,6 +1327,11 @@ print("GPU メモリの最大使用量:", round(torch.cuda.max_memory_allocated(
 作ったチャットボットを、ノートブックのセルではなく、チャット画面で試したい。他の人にも URL を渡して触ってもらいたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q gradio
 ```
 
@@ -1354,6 +1389,11 @@ demo.launch(share=True)   # Colab では share=True にすると、72 時間有�
 ## 音声で話せる対話システムを作る（音声認識・LLM・音声合成） {voice_dialogue gpu}
 
 マイクに話しかけると声で答えるボットを作りたい。音声認識 (Whisper) で書き起こし、LLM で応答を作り、音声合成 (Open JTalk) で読み上げる 3 段をつなぎ、話し終えてから返事が聞こえるまでの遅延がどこで生じるかを測る。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 # pyopenjtalk は PyPI にソースだけがあり、インストール時にビルドする（Colab で 2〜5 分ほど）

@@ -1758,6 +1758,11 @@ for name, f in splitters.items():
 音声認識の書き起こしのように句読点のない日本語の文章に、読点「、」と句点「。」を付けたい。句読点を消した文章から学習データを作り、文字単位の BERT で「各文字の後ろに何が来るか」を当てる。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q fugashi unidic-lite
 ```
 

@@ -313,6 +313,11 @@ for s in ["太郎は図書館で本を借りた。", "雨が降ったので、�
 説明文を読んだ人が内容を理解できたかを確かめる 4 択の問題を、LLM で自動で作りたい。作った問題のうち、本文を読めば正解でき、読まなくても当てられず、正解が 1 つに決まるものだけを残す。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets==4.8.5
 ```
 

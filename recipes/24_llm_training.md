@@ -7,6 +7,11 @@
 指示チューニング前のベースモデルは、質問を渡しても答えて止まるとは限らない。公開の日本語の指示データで、LoRA により少ないメモリで指示チューニング (SFT) を行い、学習前・学習後・公式の指示チューニング版の応答を同じ指示で比べたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
 ```
 
@@ -270,6 +275,11 @@ print(f"LoRA の重みのファイル: {size / 1e6:.0f} MB")
 「良い応答」と「悪い応答」の組（選好データ）から、LLM がより好まれる応答を出すように調整したい。報酬モデルを別に作らずに済む DPO を、LoRA と組み合わせて行う。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
 ```
 
@@ -457,6 +467,11 @@ print(f"GPU メモリの最大使用量: {torch.cuda.max_memory_allocated() / 1e
 ## 選好データから報酬モデルを学習して応答を採点する（Bradley-Terry モデル） {reward_model_train gpu}
 
 「良い応答」と「悪い応答」の組（選好データ）から、質問と応答に対して 1 つの実数スコアを返す報酬モデルを LoRA で学習したい。学習前後での選好の正解率や長さバイアスを確かめ、同じテストデータで公開の 1.7B 報酬モデルや文字数ベースライン・DPO と比べる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import random, time
@@ -682,6 +697,11 @@ print(f"GPU メモリの最大使用量: {torch.cuda.max_memory_allocated() / 1e
 ## 報酬モデルで N 個の応答を採点して最良を選ぶ (Best-of-N) {reward_best_of_n gpu}
 
 LLM に同じ質問への応答を N 個サンプリングさせ、公開の報酬モデルで採点して最も点の高いものを選びたい (Best-of-N)。N を増やすと品質がどれだけ上がるかを、正解のある課題と別の判定役で確かめ、報酬モデルの偏り（報酬ハッキング）も調べる。選んだ最良と最悪の組を DPO の選好データにしたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import itertools, json, random, re, time, unicodedata
@@ -931,6 +951,11 @@ print("\n質問:", p["prompt"][0]["content"], "\n[chosen]", p["chosen"][0]["cont
 算数の文章題のように正解を機械的に判定できる課題で、正解なら報酬を与える関数を書き、LLM が自分で生成した答えから強化学習 (GRPO) で学ばせたい。学習の前後で、学習に使っていない問題の正解率を比べる。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q trl==1.18.0 peft==0.21.2 torchao==0.18.0   # Colab に入っている古い torchao (0.10) のままだと peft の import が失敗する
 ```
 
@@ -1100,6 +1125,11 @@ for label, hits in [("形が直った", ~b_strict & b_loose & a_strict), ("学�
 ## 学習した複数のアダプタを重みの足し引きで合成・調整する（タスク算術とモデルマージ） {task_arithmetic_merge gpu}
 
 異なる課題向けに学習した複数の LoRA アダプタから重み差分（タスクベクトル）を取り出し、スカラー倍で効果の強弱や打ち消しを調整したり、単一のモデルへ統合（マージ）したりしたい。単純な線形加算で干渉が起きる場合と、TIES-Merging で符号の衝突を解消して合成する場合を比べる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q peft

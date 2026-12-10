@@ -7,6 +7,11 @@
 LLM が知らない情報（社内文書、最新情報）について、関連文書を検索してから答えさせたい。GPU なしで動かしたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -235,6 +240,11 @@ print([r[3] for r in search("出張のホテル代はいくらまで？", limit=
 対話の途中の「それはいくら？」のような質問は、そのままでは検索に当たらない。質問を検索向けに書き換えたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -306,6 +316,11 @@ for q in ["カードで払いたいんだけど", "大人数で行きたい"]:
 ## 回答に出典を付けさせ、その出典を検証する {rag_citation}
 
 RAG の回答がどの資料に基づいているかを示したい。LLM が付けた出典番号が本当に根拠になっているかも確かめたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import re
@@ -394,6 +409,11 @@ verify("営業時間は土日は 20 時までです [2]。クレジットカー�
 ## 答えが資料にないときに「わかりません」と答えさせる {rag_refusal}
 
 検索結果に答えがないのに、LLM が無理に答えを作ってしまうのを防ぎたい。検索の段階と生成の段階の両方で歯止めをかける。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import sentencepiece as spm
@@ -863,6 +883,11 @@ print(f"忠実性が 0.5 未満の回答 (資料にないことを述べてい�
 正解の文字列を含むかどうかの判定では、言い換えた正答を誤りにしてしまう。回答が正解と同じ内容かを、LLM に判定させたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import numpy as np
 import pandas as pd
 import sentencepiece as spm
@@ -947,6 +972,11 @@ for a in ["日曜日は 20 時まで営業しています。", "定休日は月�
 ## RAG 全体を評価して設定を比べる {rag_eval_pipeline gpu}
 
 RAG を「検索できたか」「正しく答えたか」「資料に基づいているか」「答えがないときに断れたか」に分けて測り、設定（渡す文書の数など）を数値で比べたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q datasets
@@ -1059,6 +1089,11 @@ results[3][["q", "hit", "correct", "refused", "faithful", "answer"]].head(8)
 RAG の正答率が低い。検索が悪いのか、LLM の読み取りが悪いのかを 1 問ずつ切り分けて、直すべき箇所を特定したい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q datasets
 ```
 
@@ -1154,6 +1189,11 @@ print(f"現在の正答率 {(df['category'] == '正答').mean():.2f} / 正解段
 ## プロンプトインジェクションを再現し、防御で成功率がどう変わるか測る {prompt_injection gpu}
 
 ユーザーの入力や、検索で拾った文書に紛れ込んだ指示で、LLM が本来の指示を破ってしまう（プロンプトインジェクション）。手元の LLM で直接・間接の両方の攻撃を再現して成功する割合を測り、防御を重ねると成功率がどう変わるかを比べたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import re
