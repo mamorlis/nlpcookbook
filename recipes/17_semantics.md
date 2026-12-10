@@ -192,6 +192,11 @@ print(resolve(doc))
 「狙撃兵はテロリストを撃った。彼は悪漢だったからだ。」の「彼」が誰を指すかのように、文法だけでは決まらず、常識が必要な照応の問題をモデルに解かせたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import re, urllib.request
 import numpy as np
 import pandas as pd
