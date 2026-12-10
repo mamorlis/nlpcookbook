@@ -20,7 +20,7 @@ print(word_tokenize(text)[:10])
 ```
 
 ```python
-# SNS テキスト向け: 顔文字・ハッシュタグ・メンションを壊さない
+# SNS テキスト向け: 顔文字・ハッシュタグ・URL を壊さない。strip_handles=True でメンション (@...) を除去する
 from nltk.tokenize import TweetTokenizer
 
 tt = TweetTokenizer(strip_handles=True, reduce_len=True)
@@ -55,6 +55,8 @@ print(seg_ja.segment("これはペンです。それは「マーカーです。�
 for span in pysbd.Segmenter(language="en", clean=False, char_span=True).segment("Hello World. My name is Jonas."):
     print(span.start, span.end, repr(span.sent))
 ```
+
+- pySBD は 2021 年の 0.3.4 から更新がない。現行の環境でも動くが、新しい略語などへの対応は期待できない。
 
 ## Moses 方式でトークナイズ・デトークナイズする {sacremoses}
 
@@ -105,6 +107,7 @@ for a, b in pairs:
 ```
 
 - `casefold()` は比較専用の強い小文字化 (ß → ss)。表示用には使わない。
+- 上の `canonical` は、Unicode 標準（3.13 節）の互換 caseless 一致を簡略化したもの。厳密に比べるなら、標準の定義や `NFKC_Casefold` を参照する。
 - トルコ語の `İ/ı` のように言語依存の規則は Python 標準では扱えない（PyICU などが必要）。
 
 ## 英語の短縮形を展開する (I'm → I am) {contractions}
@@ -122,7 +125,7 @@ for s in ["I'm sure you'll love it, but they don't.", "She's been there. He's ha
     print(contractions.fix(s))
 ```
 
-- `'s` は is / has / 所有格の曖昧性があり、機械的な展開では区別できない。
+- `'s` は is / has / 所有格の曖昧性があり、機械的な展開では区別できない。上の出力の「She is been there.」（正しくは She has been）がその例。
 
 ## アクセント記号を外す・非 ASCII 文字を ASCII にする {unidecode}
 
@@ -145,6 +148,7 @@ for s in ["Crème brûlée à la café", "Dvořák, Gödel, Erdős, Søren, Łó
 ```
 
 - `strip_accents` は濁点も結合文字として落とす（ガ→カ）ので、日本語が混ざるテキストでは対象をラテン文字に限定する。
+- `strip_accents` は、`ø` や `Ł` のように結合文字に分解できない文字は変えない（出力の Søren、Łodz）。`unidecode` はこれも ASCII にする。
 - `unidecode` は漢字を中国語読みにするため、日本語には使えない（東京 → Dong Jing）。
 
 ## 語幹を取り出す（ステミング） {stemming}
@@ -225,7 +229,8 @@ for t in nlp("Time flies like an arrow; fruit flies like a banana."):
     print(f"{t.text:8}{t.pos_:7}{t.tag_:5}{spacy.explain(t.tag_)}")
 ```
 
-- `pos_` は Universal Dependencies の粗い品詞、`tag_` は Penn Treebank の細かい品詞。
+- `pos_` は Universal Dependencies の粗い品詞、`tag_` は Penn Treebank の細かい品詞。NLTK の `tagset="universal"` は Petrov ら (2012) の 12 タグ（`CONJ`、`.` など）で、UD の品詞（`CCONJ`、`PUNCT` など）とは別物。
+- この 2 文は品詞の曖昧性の定番の例で、出力には誤りがある。NLTK は `fruit` を接続詞 (CC) とし、どちらの文にも動詞を付けていない。spaCy は 2 文目の `flies` を名詞にしたが、`like` は前置詞のままで、正しくは動詞 (VBP)。
 
 ## 英語のストップワードを除去する {stopwords_en}
 
@@ -256,7 +261,8 @@ print(len(stop), len(ENGLISH_STOP_WORDS), len(STOP_WORDS))
 print(stopwords.fileids()[:10], "...")  # NLTK は多言語対応
 ```
 
-- `not` や `no` もストップワードに入っている。感情分析では否定が消えて意味が逆になるので、`stop - {"not", "no"}` のように残す。
+- `not` や `no` もストップワードに入っている。感情分析では否定が消えて意味が逆になるので、`stop - {"not", "no", "nor"}` のように残す。
+- ただし短縮形の否定は別に扱う必要がある。`word_tokenize` は `isn't` を `is` + `n't` に分け、`n't` は `isalpha()` で落ちる。NLTK のリストには `don't` `isn't` なども入っている。`n't` を `not` に置き換えてからフィルタする。
 - BERT などのニューラルモデルにはストップワード除去は不要（むしろ有害）。
 
 ## 英語テキストを定番の手順でクリーニングする {clean_text_en}
@@ -266,13 +272,12 @@ print(stopwords.fileids()[:10], "...")  # NLTK は多言語対応
 ```python
 import html
 import re
-import string
 import unicodedata
 
 def clean(text, lower=True, remove_punct=True, remove_digits=False):
+    text = re.sub(r"<[^>]+>", " ", text)                 # HTML タグ（エスケープを戻す前に除く。&lt; b &gt; を本文として残すため）
     text = html.unescape(text)
     text = unicodedata.normalize("NFKC", text)
-    text = re.sub(r"<[^>]+>", " ", text)                 # HTML タグ
     text = re.sub(r"https?://\S+|www\.\S+", " ", text)   # URL
     text = re.sub(r"\S+@\S+", " ", text)                 # メールアドレス
     if lower:
@@ -280,7 +285,7 @@ def clean(text, lower=True, remove_punct=True, remove_digits=False):
     if remove_digits:
         text = re.sub(r"\d+", " ", text)
     if remove_punct:
-        text = text.translate(str.maketrans(string.punctuation, " " * len(string.punctuation)))
+        text = re.sub(r"[^\w\s]|_", " ", text)            # ASCII 以外の記号（— “ ” など）も空白に
     return re.sub(r"\s+", " ", text).strip()
 
 raw = "<p>Check out https://example.com !!!  It&#39;s   GREAT — e-mail me at foo@bar.com (ASAP), 100%.</p>"
@@ -288,6 +293,7 @@ print(clean(raw))
 print(clean(raw, lower=False, remove_punct=False))
 ```
 
+- `string.punctuation` は ASCII の記号だけなので、`—` や `“ ”` が残る。ここでは文字・数字・空白以外をすべて空白にしている。
 - 記号を「削除」ではなく「空白に置換」するのがコツ（`e-mail` が `email` ではなく `e mail` になるが、`word,word` がくっつく事故を防げる）。
 - 事前学習済みモデルを使う場合は、こうした前処理はせずに生のテキストを渡す。
 
@@ -314,6 +320,8 @@ print(p.ordinal(23), "/", p.number_to_words(1234), "/", p.join(["apples", "banan
 for n in [0, 1, 2]:
     print(f"Found {p.no('error', n)} in {n} {p.plural('file', n)}.")
 ```
+
+- 既定では古典的でない複数形を返すので、`corpus` が `corpuses` になる。NLP の文脈で使う `corpora` が欲しいときは `p.classical(all=True)` にする。
 
 ## 数値を単語で読み上げる形にする (num2words) {num2words}
 
@@ -343,6 +351,8 @@ def spell_out(text, lang="en"):
 print(spell_out("I have 3 cats and 12 dogs, which cost 99.5 dollars."))
 ```
 
+- この `spell_out` は桁区切りや年を想定していない。「1,000」は「one,zero」になり、「2026」は年ではなく数として読まれる。カンマ区切りの数、年、電話番号などは別に扱う（音声合成の前処理では、文脈で `to="year"` などを選ぶ）。
+
 ## テキストが何語で書かれているか判定する (langdetect) {langdetect}
 
 多言語が混ざったデータから日本語の行だけを取り出したい、言語ごとに処理を分けたい。
@@ -362,7 +372,8 @@ for t in texts:
     print(detect(t), [str(p) for p in detect_langs(t)][:2], t, sep="\t")
 ```
 
-- 短い文字列（「OK」「東京大学」）は誤判定しやすい。漢字だけだと日本語か中国語か区別できない。
+- 短い文字列（「OK」「東京大学」）は誤判定しやすい。漢字だけだと日本語か中国語か区別できず、上の出力のように韓国語と判定されることさえある。
+- langdetect は 2021 年の 1.0.9 から更新がない。新しく使うなら次のレシピの lingua を勧める。
 - 数字や記号しかない文字列は例外 `LangDetectException` になるので、`try` で囲む。
 
 ## 高精度な言語判定と、混在テキストの言語区間検出 (lingua) {lingua}
@@ -394,7 +405,8 @@ for r in detector.detect_multiple_languages_of(mixed):
     print(r.language.name, "|", mixed[r.start_index:r.end_index])
 ```
 
-- 全言語を対象にするなら `LanguageDetectorBuilder.from_all_languages()`（メモリを 1GB 程度使う）。
+- 全言語を対象にするなら `LanguageDetectorBuilder.from_all_languages()`。現行の 2.x は Rust 実装で、全言語でもメモリは数百 MB 程度（パッケージは約 170MB）。
+- `detect_multiple_languages_of` は実験的な機能とされている。
 
 ## 中国語を単語分割する (jieba) {jieba}
 
@@ -424,12 +436,14 @@ jieba.add_word("大语言模型")  # 単語を辞書に追加
 print(jieba.lcut("大语言模型很强大"))
 ```
 
+- jieba は 2020 年の 0.42.1 から更新がない。現行の環境でも動く（import 時に pkg_resources の警告が出ることがある）。
+
 ## 中国語の簡体字と繁体字を変換する (OpenCC) {opencc}
 
 簡体字と繁体字を相互に変換したい。台湾・香港の語彙や字体の違いも吸収したい。
 
 ```python
-!pip install -q opencc-python-reimplemented
+!pip install -q opencc   # 公式の OpenCC。更新の止まった opencc-python-reimplemented と同じ opencc モジュールなので、両方は入れない
 ```
 
 ```python
@@ -442,5 +456,6 @@ print(OpenCC("s2hk").convert("自然语言处理的应用里面"))  # 香港の�
 print(OpenCC("tw2sp").convert("電腦軟體和滑鼠"))          # 台湾の語彙 → 大陸の語彙・簡体字
 ```
 
-- 文字単位の置換ではなく語単位の辞書変換なので、「发」→「發/髮」のような 1 対多の対応も文脈で解決される。
+- 文字単位の置換ではなく語句の辞書（最長一致）で変換するので、辞書にある語（头发→頭髮、发展→發展）なら「发」→「發/髮」のような 1 対多の字も正しく選ばれる。文脈を見るわけではないので、辞書にない語の中の「发」は常に「發」になる。
+- `s2twp` でも辞書にない語は台湾の語彙にならない（上の出力の「计算机」は「電腦」ではなく「計算機」のまま）。
 - 設定名は `s2t` `t2s` `s2tw` `s2twp` `tw2s` `tw2sp` `s2hk` `hk2s` など。
