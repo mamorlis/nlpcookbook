@@ -66,22 +66,26 @@ from fugashi import Tagger
 
 tagger = Tagger()
 KEEP = {"名詞", "動詞", "形容詞", "形状詞", "副詞"}
+STOP_LEMMA = {"為る", "居る", "有る", "成る", "事", "物", "所"}  # する・いる・ある・なる・こと・もの・ところ
 
 def content_words(text):
-    words = []
+    words, prev = [], None
     for w in tagger(text):
         f = w.feature
-        if f.pos1 not in KEEP:
-            continue
-        if f.pos2 in ("非自立可能", "数詞"):   # 「する」「いる」「こと」や数字を除く
+        aux = f.pos2 == "非自立可能" and prev is not None and prev.feature.pos2 == "接続助詞"  # 「見ている」「散っていく」の補助用言
+        prev = w
+        if f.pos1 not in KEEP or f.pos2 == "数詞" or f.lemma in STOP_LEMMA or aux:
             continue
         words.append(f.orthBase or w.surface)  # 未知語は orthBase が None
     return words
 
 print(content_words("昨日、美しい桜の花が静かに散っていくのを3人で眺めていました。"))
+print(content_words("大切なことを話す。天気が良いので映画を見る。"))
 ```
 
-- UniDic の `非自立可能` は「する・いる・ある・こと・もの」など機能語的な語をまとめて落とせて便利。
+- UniDic の `非自立可能` は「補助用言にもなりうる」という語彙の属性で、文中での使われ方は表さない。`pos2 == "非自立可能"` で一律に落とすと、「天気が良い」の「良い」や「映画を見る」の「見る」のような本動詞・本形容詞まで消える。一方「こと」「もの」は普通名詞なので、この条件では落ちない。
+- そこで、機能語的な語は語彙素 (`lemma`) のストップリストで落とし、「見ている」「散っていく」のように「て」に続く非自立可能の用言だけを補助用言として落としている。
+
 - IPA 辞書の場合は `pos2`（品詞細分類 1、`GenericTagger` では `f[1]`）が「非自立」「接尾」「代名詞」「数」のものを除く。
 
 ## 漢字の読みを取得してふりがな（ルビ）を付ける {furigana}

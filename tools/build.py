@@ -286,7 +286,7 @@ def preinstall(recipes: list[Recipe]) -> None:
 
     for line in sorted({ln.strip() for r in recipes for kind, src in r.cells if kind == "code"
                         for ln in src.splitlines() if ln.startswith("!pip install")}):
-        res = subprocess.run([sys.executable, "-m", "pip", *shlex.split(line)[1:]],
+        res = subprocess.run([sys.executable, "-m", "pip", *shlex.split(line, comments=True)[1:]],
                              capture_output=True, text=True)
         if res.returncode:
             print(f"pip failed: {line}\n{res.stderr[-800:]}", flush=True)

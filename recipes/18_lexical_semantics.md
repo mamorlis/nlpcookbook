@@ -305,7 +305,7 @@ for name, seeds in SEEDS.items():
 
 - 意味ドリフトは、多くのパターンと共起する一般的な語（「もの」「作品」「こと」）が一度入ると、そこから無関係なパターンと語が芋づる式に増えていく現象。
 - 簡略化した Espresso の反復は、行列のべき乗法と同じ計算になっている。繰り返すほどシードの情報が消え、どのシードでも同じ順位（グラフの中心性）に収束する。これは HITS アルゴリズムが権威ノードを求める計算と同じ。
-- フォン・ノイマン カーネルは、α が小さいとシードの近くを重視し、大きいとグラフ全体の中心性に近づく。正則化ラプラシアンは、ハブを通る経路を割り引くので、一般的な語に流れにくい（その代わり、頻度の低い語が上位に来やすい）。
+- フォン・ノイマン カーネルは、α が小さいとシードの近くを重視し、大きいとグラフ全体の中心性に近づく。正則化ラプラシアンは、β が小さいときはハブを通る経路を割り引くので、一般的な語に流れにくい（その代わり、頻度の低い語が上位に来やすい）。ただし β を大きくすると順位は次数の大きい語（ハブ）の順に近づき、上の β=100 のように「もの」「作品」のような一般的な語が上位に入る。
 - 実際の Espresso は、各反復で信頼度の高いパターンと語だけを少数ずつ残すことで、ドリフトを遅らせている。反復回数を増やしすぎない、一般的すぎるパターンをストップリストで除く、といった対策も使われる。
 - どの方法でも、パラメータ（α、β、反復回数）で「シードへの近さ」と「広がり」の釣り合いを調整することになる。少数の正解データで確かめながら決める。
 - 少数の正解をグラフの辺に沿って広げる考え方は、文書の分類にも使える（テキスト分類の章の「少数のラベルをグラフで広げて分類する（scikit-learn の LabelSpreading）」）。ハブを通って違うものに広がってしまう問題も共通している。
@@ -1006,7 +1006,7 @@ print("位置合わせで見て変化が大きい:", sorted(sample, key=procrust
 ```
 
 - 近傍語の比較は、ベクトル空間どうしを重ねる必要がない。別々のモデル、別々の次元数、別々の手法で作ったベクトルでも比べられる。
-- 位置合わせによる方法は、文脈全体の変化（連想の変化など）を広く拾う。近傍語による方法は、入れ替え可能な語の変化、つまり語義そのものの変化に敏感だとされている。
+- Hamilton ら (2016) は、位置合わせによる（全体の）指標は規則的な言語変化（語義の変化、主観化など）に、近傍語による（局所の）指標は文化的な変化（指す物事や話題の変化）に敏感だと報告している。
 - 近傍の数 K によって結果が変わる。小さいと偶然の入れ替わりに左右され、大きいと変化が薄まる。
 - 2 つの方法の順位はある程度一致するが、同じではない。複数の指標で上位に来る語から調べるのが堅実。
 
@@ -1230,19 +1230,22 @@ model = AutoModel.from_pretrained(name).eval()
 
 @torch.no_grad()
 def usage_vectors(word, sentences, batch_size=32):
-    """文の中の対象語の位置にあたるトークンのベクトル (最終層) を取り出す"""
+    """文の中の対象語の位置にあたるトークンのベクトル (最終層) と、ベクトルを取れた文を返す"""
     word_ids = tokenizer(word, add_special_tokens=False)["input_ids"]
-    vectors = []
+    vectors, kept = [], []
     for i in range(0, len(sentences), batch_size):
         enc = tokenizer(sentences[i:i + batch_size], return_tensors="pt", padding=True, truncation=True, max_length=128)
         hidden = model(**enc).last_hidden_state
-        for ids, h in zip(enc["input_ids"].tolist(), hidden):
+        for sent, ids, h in zip(sentences[i:i + batch_size], enc["input_ids"].tolist(), hidden):
             for j in range(len(ids) - len(word_ids) + 1):
                 if ids[j:j + len(word_ids)] == word_ids:
-                    vectors.append(h[j:j + len(word_ids)].mean(0).numpy()); break
-    return np.stack(vectors)
+                    vectors.append(h[j:j + len(word_ids)].mean(0).numpy()); kept.append(sent); break
+    return np.stack(vectors), kept
 
-vectors = {k: usage_vectors(k[0], v) for k, v in usages.items()}
+# 対象語がトークンの切れ目と合わない文は飛ばされるので、ベクトルを取れた文も一緒に持っておく
+results = {k: usage_vectors(k[0], v) for k, v in usages.items()}
+vectors = {k: vec for k, (vec, _) in results.items()}
+kept = {k: sents for k, (_, sents) in results.items()}
 print({k: v.shape[0] for k, v in vectors.items()})
 ```
 
@@ -1276,7 +1279,7 @@ for t in TARGETS:
 def show_clusters(word, k=4, n=2):
     a, b = vectors[word, "旧"], vectors[word, "新"]
     _, labels, p, q = jsd(a, b, k)
-    sents = usages[word, "旧"][:len(a)] + usages[word, "新"][:len(b)]
+    sents = kept[word, "旧"] + kept[word, "新"]   # ベクトルと 1 対 1 に対応する文
     for c in np.argsort(q - p):
         print(f"[クラスタ {c}] 旧 {p[c]:.0%} → 新 {q[c]:.0%}")
         for s in [s for s, l in zip(sents, labels) if l == c][:n]:
