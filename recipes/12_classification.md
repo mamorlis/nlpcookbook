@@ -694,7 +694,8 @@ augs = {}   # 手法名 → {文の番号: [言い換え 1, 言い換え 2]}
 # (1) EDA: 同義語の置換・同義語の挿入・語の入れ替え・語の削除のどれか 1 つを、文の約 1 割の語に施す
 import nltk
 nltk.download("wordnet", quiet=True)
-nltk.download("omw-1.4", quiet=True)   # 日本語 WordNet (NICT) を含む多言語 WordNet
+nltk.download("omw-1.4", quiet=True)   # 日本語 WordNet (NICT) を含む多言語 WordNet（NLTK のバージョンによって 1.4 か 2.0 を使う）
+nltk.download("omw-2.0", quiet=True)
 from fugashi import Tagger
 from nltk.corpus import wordnet as wn
 
