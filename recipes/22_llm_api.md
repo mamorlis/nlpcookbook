@@ -162,10 +162,13 @@ response = client.models.generate_content(
     contents=f"次の文から固有表現を抽出し、1 文で要約してください。\n\n{text}",
     config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=Extraction),
 )
-result: Extraction = response.parsed          # スキーマに沿って検証済みの Pydantic オブジェクト
-for e in result.entities:
-    print(e.label, e.text, "(原文にある)" if e.text in text else "(原文にない!)")
-print(result.summary)
+result: Extraction | None = response.parsed   # スキーマに沿って検証済みの Pydantic オブジェクト
+if result is not None:
+    for e in result.entities:
+        print(e.label, e.text, "(原文にある)" if e.text in text else "(原文にない!)")
+    print(result.summary)
+else:
+    print("パース失敗:", response.text)
 ```
 
 ```python
@@ -177,7 +180,10 @@ class Sentiment(BaseModel):
 for review in ["画面がきれいで操作も軽快。買ってよかった。", "届いてすぐ壊れた。サポートの対応も遅い。"]:
     r = client.models.generate_content(model=MODEL, contents=f"次のレビューの感情を判定してください。\n\n{review}",
                                        config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=Sentiment))
-    print(r.parsed.label, "|", r.parsed.reason)
+    if r.parsed is not None:
+        print(r.parsed.label, "|", r.parsed.reason)
+    else:
+        print("パース失敗:", r.text)
 ```
 
 - `response_mime_type="application/json"` と `response_schema` を指定すると、スキーマに従う JSON だけが生成されるように制約される。`response.parsed` で Pydantic のオブジェクトとして受け取れる。
@@ -266,9 +272,13 @@ elif job.state.name != "JOB_STATE_SUCCEEDED":
 ```
 
 ```python
-for r in job.dest.inlined_responses:
-    review = reviews[int(r.metadata["key"])]
-    print((r.response.text.strip() if r.response else f"エラー: {r.error}"), "|", review)
+if job.state.name != "JOB_STATE_SUCCEEDED":
+    raise RuntimeError(f"バッチが失敗しました: {job.state.name} ({job.error})")
+by_key = {r.metadata["key"]: r for r in (job.dest.inlined_responses or []) if r.metadata}
+for i, review in enumerate(reviews):
+    r = by_key.get(str(i))
+    out = (r.response.text or "").strip() if r and r.response else (f"エラー: {r.error}" if r else "応答なし")
+    print(out, "|", review)
 ```
 
 - バッチは非同期で処理される代わりに、料金が通常の約半額になる。急がない大量の処理（データのラベル付け、評価、翻訳など）に向く。

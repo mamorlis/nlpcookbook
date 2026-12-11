@@ -14,7 +14,7 @@ def aozora(url):
     with urllib.request.urlopen(url) as r:
         z = zipfile.ZipFile(io.BytesIO(r.read()))
     raw = z.read(z.namelist()[0]).decode("cp932")           # 青空文庫のテキストは Shift_JIS
-    header, _, body = re.split(r"-{50,}", raw)[:3]           # 冒頭の「テキスト中に現れる記号について」を除く
+    header, _, body = re.split(r"-{50,}", raw, maxsplit=2)   # 冒頭の「テキスト中に現れる記号について」を除く
     body = body.split("底本：")[0]                            # 末尾の底本情報を除く
     body = re.sub(r"《.+?》", "", body)                       # ルビ: 吾輩《わがはい》
     body = re.sub(r"［＃.+?］", "", body)                     # 入力者注: ［＃「言＋墟のつくり」、第4水準2-88-74］

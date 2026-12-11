@@ -67,7 +67,7 @@ files.download("outputs.zip")
 - アップロードしたファイルはランタイムが切れると消える。繰り返し使うデータは Drive か、Hugging Face Hub / GitHub に置く。
 - 数百 MB を超えるファイルはブラウザ経由だと遅く不安定。Drive に置いてマウントするほうが確実。
 
-## API キーをシークレット機能で安全に扱う {colab_secrets norun}
+## API キーをシークレット機能で安全に扱う {colab_secrets key norun}
 
 API キーやアクセストークンをノートブックに直接書かずに使いたい。ノートブックを共有しても漏れないようにしたい。
 
@@ -378,6 +378,7 @@ print("再開するチェックポイント:", last)
 import torch
 
 def save_checkpoint(path, model, optimizer, scheduler, epoch, step):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
     torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
                 "epoch": epoch, "step": step, "torch_rng": torch.get_rng_state()}, tmp)
