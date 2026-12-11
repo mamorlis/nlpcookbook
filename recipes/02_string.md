@@ -47,7 +47,7 @@ print(decoded[:20])
 ```python
 import ftfy
 
-broken = "日本語".encode("utf-8").decode("latin-1")
+broken = "日本語".encode("utf-8").decode("cp1252")   # UTF-8 を Windows の西欧向け (cp1252) で読んだ化け方
 print(broken)
 print(ftfy.fix_text(broken))
 print(ftfy.fix_text("The Mona Lisa doesnâ€™t have eyebrows."))
@@ -144,7 +144,7 @@ print(neologdn.normalize("Ｃｏｋｅ ｚｅｒｏ　を　飲む"))
 ```
 
 - mecab-ipadic-NEologd の正規化ルールの実装。日本語文字間の空白は消え、英単語間の空白は残る。
-- NFKC とは挙動が異なる（全角記号を残すなど）ので、どちらを使うかはタスク次第。
+- NFKC とは挙動が異なる。たとえばチルダ（～〜）を削除する（「1～3 個」の範囲が消える。NFKC は「~」にする）、ハイフンや長音記号のゆれを「-」「ー」にまとめる、日本語の間の空白を消す。どちらを使うかはタスク次第。
 
 ## 旧字体・歴史的仮名遣いの文章を新字体・現代仮名遣いに直す {kyujitai_kana gpu}
 
@@ -388,7 +388,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 name = "Qwen/Qwen3-4B-Instruct-2507"     # Alibaba の Qwen チーム、Apache 2.0
 tok = AutoTokenizer.from_pretrained(name, padding_side="left")
-BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
+BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere 以降（A100、L4 など）。T4 では float16 を使う
 llm = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16 if BF16 else torch.float16, device_map="auto").eval()
 
 INSTRUCTION = ("次の文章の旧字体を新字体に、歴史的仮名遣いを現代仮名遣いに直してください。"
@@ -459,7 +459,7 @@ import re
 def squeeze(text, max_repeat=2):
     # 同じ 1 文字が max_repeat 回を超えて続いたら max_repeat 回に
     text = re.sub(r"(.)\1{%d,}" % max_repeat, lambda m: m.group(1) * max_repeat, text)
-    # 「ww」「笑笑」のような 2 文字以上の繰り返しにも対応
+    # 「やばいやばい…」「ははは…」のような 2 文字以上の単位の繰り返しにも対応（「ww」「笑笑」は上の 1 文字の繰り返しで縮む）
     text = re.sub(r"(..+?)\1{%d,}" % max_repeat, lambda m: m.group(1) * max_repeat, text)
     return text
 
@@ -537,10 +537,10 @@ SNS やウェブのテキストから URL や @メンションなどのノイズ
 ```python
 import re
 
-text = "新しい論文出ました！ https://example.com/paper?id=1 @hanako さんありがとう #NLP #自然言語処理 RT @foo: すごい"
+text = "新しい論文出ました！ https://example.com/paper?id=1 @hanakoさんありがとう #NLP #自然言語処理 RT @foo: すごい"
 
-URL = re.compile(r"https?://[\w/:%#$&?()~.=+\-]+")
-MENTION = re.compile(r"@\w+:?")
+URL = re.compile(r"https?://[A-Za-z0-9_/:%#$&?()~.=+\-]+")
+MENTION = re.compile(r"@[A-Za-z0-9_]+:?")  # ユーザー名は ASCII 英数字と _ だけ
 HASHTAG = re.compile(r"[#＃](\w+)")
 
 t = URL.sub("", text)
@@ -550,7 +550,8 @@ print(HASHTAG.sub(r"\1", t))     # # だけ消して語は残す
 print(re.sub(r"\s+", " ", HASHTAG.sub(r"\1", t)).strip())  # 余分な空白も整理
 ```
 
-- 日本語は URL の直後に空白なしで本文が続くことがあるので、URL のパターンは ASCII 文字に限定しておく。
+- 日本語は URL やメンションの直後に空白なしで本文が続くことがあるので、URL とメンションのパターンは ASCII 文字に限定しておく。Python 3 の `\w` は日本語の文字にも一致するので、`@\w+` と書くと「@hanakoさんありがとう」がまるごと消える。
+- ハッシュタグは「#自然言語処理」のように日本語のタグもあるので `\w` のままでよい。
 - 消す代わりに `<URL>` `<USER>` のような特殊トークンに置換すると、情報を残せる。
 
 ## 電話番号・郵便番号・メールアドレスを正規表現で抜き出す {regex_patterns}
@@ -564,11 +565,11 @@ import unicodedata
 PATTERNS = {
     "郵便番号": r"(?<![\d-])\d{3}-\d{4}(?![\d-])",
     "電話番号": r"(?<!\d)0\d{1,4}-\d{1,4}-\d{4}(?!\d)",
-    "メール": r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
+    "メール": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",
     "金額": r"(?:¥|￥)?\d{1,3}(?:,\d{3})+円?|\d+円",
 }
 
-text = "〒１９１-００６５ 東京都日野市。電話 042-585-0000、携帯 090-1234-5678、連絡先 taro.yamada+nlp@example.ac.jp、参加費 3,000円"
+text = "〒１９１-００６５ 東京都日野市。電話 042-585-0000、携帯 090-1234-5678、連絡先はtaro.yamada+nlp@example.ac.jpまで、参加費 3,000円"
 text = unicodedata.normalize("NFKC", text)  # 先に全角を半角へ
 for name, pat in PATTERNS.items():
     print(name, re.findall(pat, text))
@@ -584,6 +585,7 @@ def mask(text):
 print(mask(text))
 ```
 
+- メールアドレスのパターンは ASCII に限定する。`\w` で書くと、「連絡先はtaro@…まで」のように空白なしで続く日本語まで取り込み、マスクで本文も消える。
 - 氏名や住所は正規表現では取れない。固有表現抽出の章を参照。
 
 ## 絵文字を検出・除去・テキスト化する {emoji}
@@ -680,7 +682,7 @@ for line in lines:
 ```python
 import regex
 
-text = "👨‍👩‍👧と🇯🇵でがんばる"
+text = "👨‍👩‍👧と🇯🇵で\u304b\u3099んは\u3099る"   # 「が」「ば」は か・は + 結合用の濁点 (U+3099) の 2 文字で書いている
 graphemes = regex.findall(r"\X", text)  # \X = 拡張書記素クラスタ
 print(len(text), "←len()")
 print(len(graphemes), "←書記素数")
@@ -689,6 +691,7 @@ print("先頭 3 文字:", "".join(graphemes[:3]))
 ```
 
 - 文字数制限での切り詰めは書記素単位で行わないと、絵文字が壊れて文字化けする。
+- 濁点を結合文字 (U+3099) で書いた「が」は、見た目は 1 文字でも `len()` では 2 になる。macOS のファイル名などから来た文字列でよく起きる（NFC 正規化で 1 文字にまとまる）。
 
 ## 全角を 2 として表示幅を数える・揃える {display_width}
 
@@ -764,12 +767,14 @@ def to_wareki(d):
             n = d.year - start.year + 1
             return f"{era}{'元' if n == 1 else n}年{d.month}月{d.day}日"
     raise ValueError("明治より前は未対応")
+    # 注意: 日本が太陽暦に切り替えたのは明治 6 年（1873 年）。それより前の日付は旧暦との換算が必要で、このコードの月日は合わない
 
 print(wareki_to_seireki("平成元年に生まれ、令和5年に卒業した。"))
 print(to_wareki(date(2019, 4, 30)), to_wareki(date(2019, 5, 1)), to_wareki(date(2026, 11, 13)))
 ```
 
 - 数字が全角・漢数字の場合は、先に NFKC 正規化と漢数字変換をかけておく。
+- 1873 年 1 月 1 日（明治 5 年 12 月 3 日）より前は旧暦なので、`to_wareki` の月日はずれる（年号の年は合う）。
 
 ## 日付・時刻の表現を datetime に変換する {date_parse}
 
@@ -936,7 +941,7 @@ pd.DataFrame(rows)
 
 - 簡易な方法で揃うのは全角・漢数字・ハイフンまで。市区町村の境目（「四日市」で切れた）や正式な表記（「霞ヶ関」が残った）は辞書がないと決められない。地名の漢数字（「一番町」）は規則で守るので漏れはありうる。
 - normalize-japanese-addresses は都道府県を補い（京都府）、通り名を除き、「24-2-2-3-3」を「二十四軒二条二丁目」と読めた。分けるのは町丁目までで、番地と建物名は addr に残る。
-- normalize-japanese-addresses は町丁目の一覧を API から取る（住所全体は送らない）。API の最終更新は 2023 年 11 月で（2026 年 11 月に確認）、新しい町名はない可能性がある。
+- normalize-japanese-addresses は町丁目の一覧を API から取る（住所全体は送らない）。API の最終更新は 2023 年 11 月で（2026 年 11 月に確認）、新しい町名はない可能性がある。Python 版のパッケージも 2024 年 3 月の 0.0.9 から更新がなく、Geolonia 側は新しい住所データと JavaScript 版に移っているので、この API がいつまで使えるかは分からない。
 - jageocoder は手元の辞書で照合し、合併前の「浦和市」を「さいたま市浦和区」に直せた（normalize-japanese-addresses は level=1）。「東京千代田区」と「24-2-2-3-3」は照合できなかった。
 - 「北区」「中央区」だけだと、normalize-japanese-addresses は東京都と決め打ちし、jageocoder は候補をすべて返す（中央区は 2 つ）。このコードは先頭の候補だけを使うので、都道府県などで絞る。
 - 街区レベルの辞書には住居番号（「1号」）がない。住居番号まで入った版 (jukyo_all) は zip で 4.5GB ある。公開デモサーバも使えるが、リクエスト数に上限があり、住所がサーバに送られる。
@@ -963,7 +968,10 @@ print(" ".join(item["hepburn"] for item in result))
 print("".join(item["hira"] for item in result))
 ```
 
-- 辞書ベースなので文脈による読み分け（「今日」きょう/こんにち）は苦手。精度が要るなら形態素解析器の読みを使う（日本語の形態素解析と文分割の章を参照）。
+- 助詞の「は」も `ha` になる（ヘボン式では助詞は wa と書くのが普通）。
+- pykakasi は GPL-3.0-or-later。リポジトリは Codeberg に移り、最終リリースは 2.3.0（2024 年 6 月）。
+- 辞書ベースなので文脈による読み分け（「今日」きょう/こんにち）は苦手。精度が要るなら形態素解析器の読みを使う（日本語の形態素解析と文分割の章の「漢字の読みを取得してふりがな（ルビ）を付ける」を参照）。
+- ローマ字をかなにする逆向きの変換は、日本語入力の章の「ローマ字をかなに変換する」を参照。
 
 ## 文字 n-gram を作る {char_ngram}
 
@@ -1023,7 +1031,7 @@ ref, hyp = "the cat sat on the mat".split(), "the cat sit on mat".split()
 print(Levenshtein.distance(ref, hyp), Levenshtein.editops(ref, hyp))
 ```
 
-- 「東工大」のような略称や「ひとつばし」のような読みの違いは、文字の編集距離では拾えない。読みに変換してから比べるか、別名辞書を使う。
+- 「ひとつばし」のような読みの違いは、文字の編集距離では拾えない。読みに変換してから比べる。「東工大」は `WRatio` の部分一致でたまたま 1 位になったが、略称一般には頼れないので別名辞書を使う（東京工業大学は 2024 年に東京医科歯科大学と統合して東京科学大学になったので、どちらに寄せるかも辞書でしか決められない）。
 - RapidFuzz は C++ 実装で、数百万件の突き合わせにも使える（`process.cdist` で行列計算）。
 
 ## 取引先の会社名・住所・代表者名の表記ゆれを名寄せする（エンティティ解決） {entity_resolution}
@@ -1136,7 +1144,7 @@ pd.concat([A.head(3), B[["b_id", "name", "address", "rep", "true", "kind"]].head
 ```
 
 ```python
-# 正規化: NFKC (この章の「Unicode 正規化 (NFKC) で全角英数・半角カナを揃える」) → 法人格の除去、住所は丁目・番・号をハイフンに
+# 正規化: NFKC（この章の「Unicode 正規化 (NFKC) で全角英数・半角カナを揃える」）→ 法人格の除去、住所は丁目・番・号をハイフンに
 # 住所の正規化はこの章の「日本の住所の表記ゆれを正規化して要素に分ける」の簡易な方法を縮めたもの
 import re
 import unicodedata
@@ -1149,7 +1157,7 @@ PREF_RE = re.compile(r"^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)")
 CITY_RE = re.compile(r"^(.+?市.+?区|.+?[市区町村])")
 
 def strip_legal(s):  # 法人格を除き、空白を詰める前の社名（埋め込みに使う）
-    s = unicodedata.normalize("NFKC", s).lower()  # ㈱ →（株）、（株）→（株）、全角英数 → 半角、半角カナ → 全角
+    s = unicodedata.normalize("NFKC", s).lower()  # ㈱・全角の（株）→ 半角の (株)、全角英数 → 半角、半角カナ → 全角
     return re.sub(r"\s+", " ", LEGAL_RE.sub("", s)).strip(" ,.")
 
 def norm_name(s):
@@ -1189,7 +1197,7 @@ def block(key_names):
             index[k, KEYS[k](r)].add(r.a_id)
     return {r.b_id: set().union(*(index[k, KEYS[k](r)] for k in key_names)) for r in B.itertuples()}
 
-true_pairs = {(r.b_id, r.true) for r in B.itertuples() if r.true}
+true_pairs = {(r.b_id, r.true) for r in B.itertuples() if pd.notna(r.true)}   # 欠損 (NaN) は真偽値では True になるので notna で判定
 for keys in [["市区"], ["社名の先頭 2 文字"], ["市区", "社名の先頭 2 文字"]]:
     cands = block(keys)
     n = sum(map(len, cands.values()))
@@ -1198,7 +1206,7 @@ for keys in [["市区"], ["社名の先頭 2 文字"], ["市区", "社名の先�
 ```
 
 ```python
-# 候補ペアごとに、社名・住所・代表者名の類似度を RapidFuzz で求める (この章の「編集距離とあいまい文字列マッチング (RapidFuzz)」)
+# 候補ペアごとに、社名・住所・代表者名の類似度を RapidFuzz で求める（この章の「編集距離とあいまい文字列マッチング (RapidFuzz)」）
 from rapidfuzz import fuzz
 
 cands = block(["市区", "社名の先頭 2 文字"])
@@ -1245,7 +1253,7 @@ for name, cols in FEATS.items():
 
 def outcomes(score, th, split):
     """B の各レコードについて最も確率の高い候補を 1 つ選び、しきい値以上なら「同じ会社」と判定する。
-    レコードごとに (判定したか, 正しい相手か, 本当は A にあるか) を返す"""
+    レコードごとに（判定したか, 正しい相手か, 本当は A にあるか）を返す"""
     p = pairs[pairs.split_b == split].sort_values(score, ascending=False).drop_duplicates("b_id").set_index("b_id")
     b = B[B.split == split].set_index("b_id")
     pred = (p[score] >= th).reindex(b.index, fill_value=False)
@@ -1356,7 +1364,7 @@ for w in vocab:
 B.make_automaton()
 
 t = time.perf_counter(); n1 = sum(1 for _ in B.iter(big)); t1 = time.perf_counter() - t
-t = time.perf_counter(); n2 = sum(1 for w in vocab[:500] if w in big); t2 = time.perf_counter() - t
+t = time.perf_counter(); n2 = sum(1 for w in vocab[:500] if w in big); t2 = time.perf_counter() - t   # in は有無だけを見て最初の出現で止まる（全出現の列挙はしない）
 print(f"Aho-Corasick (5 万語): {t1:.3f} 秒")
 print(f"単純な in 判定 (500 語): {t2:.3f} 秒 → 5 万語なら約 {t2 * 100:.1f} 秒")
 ```

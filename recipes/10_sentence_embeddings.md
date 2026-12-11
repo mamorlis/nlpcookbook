@@ -1,6 +1,6 @@
 # 文埋め込みとクラスタリング
 
-文をベクトルにして意味の近さを測る。言い換えの検出、クラスタリング、可視化、対照学習による文埋め込みモデルの学習。検索への応用は「検索」の章を参照。
+文をベクトルにして意味の近さを測る。言い換えの検出、クラスタリング、可視化、対照学習による文埋め込みモデルの学習。検索への応用は「検索」の章、クラスタから話題の特徴語を取り出したり、アンケートの回答を話題ごとに集計したりする応用は「トピックとキーワードの抽出」の章を参照。
 
 ## 文をベクトルにして意味の近さを測る (Sentence Transformers) {sentence_embeddings}
 
@@ -25,8 +25,8 @@ sim = model.similarity(emb, emb)  # コサイン類似度の行列
 pd.DataFrame(sim.numpy(), index=[s[:12] for s in sentences], columns=range(len(sentences))).round(2)
 ```
 
-- E5 は類似度が全体に高く出て、幅が狭い。ここでは無関係な文どうしでも 0.72〜0.84 ある。値の大きさではなく順位で比べる。いちばん近いのは言い換えの文 0 と文 1（0.91）。
-- 多言語モデルなので英語の文も比べられるが、無関係な文との差は小さい。英訳（文 3）にいちばん近いのは文 0（0.85）だが、文 0 と無関係な会議の文（文 2）も 0.84 ある。文 1 と英訳は 0.81 で、文 1 と文 2 の 0.82 より低い。
+- E5 は類似度が全体に高く出て、幅が狭い。ここでは無関係な文どうしでも 0.72〜0.84 ある。値の大きさではなく順位で比べる。いちばん近いのは言い換えの文 0 と文 1 (0.91)。
+- 多言語モデルなので英語の文も比べられるが、無関係な文との差は小さい。英訳（文 3）にいちばん近いのは文 0 (0.85) だが、文 0 と無関係な会議の文（文 2）も 0.84 ある。文 1 と英訳は 0.81 で、文 1 と文 2 の 0.82 より低い。
 - モデルごとにプレフィックスの約束が違う（E5: `query:` / `passage:`、Ruri: `検索クエリ:` / `検索文書:` など）。モデルカードを必ず確認する。
 - 日本語特化なら `cl-nagoya/ruri-v3-310m` や `sbintuitions/sarashina-embedding-v2-1b` など。[JMTEB](https://github.com/sbintuitions/JMTEB) のリーダーボードが参考になる。
 
@@ -90,14 +90,14 @@ for score, i, j in pairs[:8]:
 ```
 
 ```python
-# しきい値以上のペアをつないで、重複グループにまとめる
+# ある文を中心に、しきい値以上似ている文を 1 つのグループにまとめる（似た文のさらに先はたどらない）
 clusters = util.community_detection(model.encode(["query: " + s for s in sentences], convert_to_tensor=True),
                                     threshold=0.89, min_community_size=2)
 for c in clusters:
     print([sentences[i] for i in c])
 ```
 
-- `paraphrase_mining` は全ペアの総当たりを避けてチャンク単位で計算するので、数万文でも実行できる。
+- `paraphrase_mining` はチャンク単位で総当たり計算して上位ペアだけを保持するため、巨大な $N \times N$ 行列を一度にメモリに載せずに済み、数万文でも実行できる。
 
 ## 文をクラスタリングして話題ごとにまとめる {sentence_clustering}
 
@@ -136,8 +136,8 @@ for c in np.unique(labels):
 
 - k-means は 4 つの話題（不具合・ログイン・料金・解約）にきれいに分かれる。階層的クラスタリングはクラスタ数を 5 つと決め、不具合を「落ちる・クラッシュ」と「重い・遅い」に分けた。
 - 結果はモデルとリンケージ（クラスタ間の距離の測り方）で大きく変わる。`intfloat/multilingual-e5-small` に平均リンケージ (`linkage="average"`) を使うと、クラスタが 3〜6 個になるしきい値では、どれも「解約方法がわからない」がログインの群に、「起動するとクラッシュします」と「サインインの画面でエラーが出る」が同じ群に入った。E5 は類似度が全体に高く出て差が小さいので、こうした短い文の細かい区別には向かない。
-- しきい値はモデルとリンケージによって適切な値が違う。少量のデータで目視して決める。`compute_distances=True` を付けて学習すると、`agg.distances_` に結合したときの距離が並ぶので、間が大きく空いたところをしきい値にするとよい。
-- 各クラスタの名前付けは、クラスタ内の代表文（中心に最も近い文）を見るか、LLM に要約させるとよい。
+- しきい値はモデルとリンケージによって適切な値が違う。少量のデータで目視して決める。`distance_threshold` を指定したこのコードでは、`agg.distances_` に結合したときの距離が並ぶ（`n_clusters` を指定するときは `compute_distances=True` が必要）ので、間が大きく空いたところをしきい値にするとよい。
+- 各クラスタの名前付けは、クラスタ内の代表文（中心に最も近い文）を見るか、LLM に要約させるとよい。クラスタの特徴語で名前を付ける方法と、LLM でラベルを付ける方法は、トピックとキーワードの抽出の章の「文埋め込みとクラスタリングでトピックを作る（BERTopic 方式）」と「アンケートの自由記述を話題ごとに集計して報告する（LLM によるラベル付け）」を参照。
 
 ## 文埋め込みを PCA・t-SNE・UMAP で 2 次元に可視化して比べる {embedding_visualization}
 
@@ -214,7 +214,9 @@ for name, Z in coords.items():
 
 - PCA は線形の射影で、軸に意味がある（分散が最大の方向）が、2 次元では情報の大半が落ちる。全体の広がりを見るのに向く。高速で、結果が毎回同じ。
 - t-SNE は近い点同士を近くに置くことを重視する。クラスタははっきり見えるが、クラスタ間の距離や大きさには意味がない。`perplexity`（近傍の数の目安）で見え方が変わる。
-- UMAP は t-SNE に近い見え方で、大域的な配置も比較的保たれる。件数が多いと t-SNE より速い（図の 23.2 秒は、初回の実行に numba のコンパイルの時間が入るため）。新しい点を後から同じ空間に射影することもできる (`transform`)。
+- UMAP は t-SNE に近い見え方で、大域的な配置も比較的保たれる。件数が多いと t-SNE より速い（図の 23.2 秒は、初回の実行に numba のコンパイルの時間が入るため。また `random_state` を固定すると、再現性のために 1 スレッドで動く）。新しい点を後から同じ空間に射影することもできる (`transform`)。
+- umap-learn 0.6.0（2026 年 11 月）以降では、`compatibility_layout` を指定しないと「将来の版で既定が変わり、別の配置になる」という FutureWarning が出る。同じ図を再現したいなら `umap.UMAP(..., compatibility_layout=True)` を指定する（0.5 系にはない引数なので、版も `umap-learn>=0.6` にそろえる）。
+- 5 分割交差検証で計算している「2 次元での kNN 正解率」（k 近傍法）は、データ全体を使って可視化用に射影済みの 2 次元座標 `Z` の上で、2 次元プロット上のクラスタの分離具合を測るための指標であり、未知データに対する下流の分類器としての評価ではない（そもそも t-SNE には未知の点を同じ空間に射影する `transform` がない）。
 - どの手法でも、2 次元の図は「眺める」ためのもの。クラスタリングや類似度の計算は、元の高次元のベクトルで行う。
 - 点にマウスを載せて原文を見たいなら Plotly: `px.scatter(x=Z[:,0], y=Z[:,1], color=df["label"], hover_name=df["title"])`。
 
@@ -263,7 +265,7 @@ from transformers.utils import logging
 
 logging.set_verbosity_error()   # モデルを読むたびに出る「使わない重み」の一覧を出さない
 random.seed(0); np.random.seed(0); torch.manual_seed(0)
-BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
+BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere 以降（A100、L4 など）。T4 では float16 を使う
 
 # 学習データ: 日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、CC BY-SA 3.0 / GFDL）の先頭の記事から文を切り出す
 # streaming=True なので全体（約 4GB）はダウンロードしない
@@ -288,7 +290,7 @@ print(len(jsts_valid), "組 /", len(jsts_test), "組", jsts_test[1])
 ```python
 from scipy.stats import spearmanr
 from sentence_transformers import SentenceTransformer
-from sentence_transformers.evaluation import EmbeddingSimilarityEvaluator
+from sentence_transformers.sentence_transformer.evaluation import EmbeddingSimilarityEvaluator   # 5.4 より前の版では sentence_transformers.evaluation
 
 name = "tohoku-nlp/bert-base-japanese-v3"   # 東北大の日本語 BERT (Apache 2.0)。MLM で事前学習しただけで、文埋め込み用の学習はしていない
 
@@ -314,8 +316,8 @@ print(f"学習前の BERT (平均プーリング): JSTS 検証の Spearman = {de
 import shutil
 from transformers import PrinterCallback
 from sentence_transformers import SentenceTransformerTrainer, SentenceTransformerTrainingArguments
-from sentence_transformers.training_args import BatchSamplers
-from sentence_transformers.losses import MultipleNegativesRankingLoss, CachedMultipleNegativesRankingLoss
+from sentence_transformers.sentence_transformer.training_args import BatchSamplers   # 5.4 より前の版では sentence_transformers.training_args
+from sentence_transformers.sentence_transformer.losses import MultipleNegativesRankingLoss, CachedMultipleNegativesRankingLoss   # 5.4 より前の版では sentence_transformers.losses
 
 def train(train_ds, batch_size=64, scale=20.0, lr=3e-5, seed=0, eval_steps=50):
     """train_ds の 1 列目と 2 列目の同じ行が正例、バッチ内の他の行の 2 列目（と 3 列目）が負例。scale は 1 / 温度"""
@@ -434,7 +436,7 @@ print(f"最大メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f}GB")
 - JSTS のテストセット（1589 組）の Spearman は、学習前の平均プーリングで 0.7536、教師なし SimCSE で 0.7543〜0.7624（乱数の種 3 つ、平均 0.7585）になった。seed=2 (0.7588) と学習前との差 (+0.0052) のブートストラップの 95% 信頼区間は −0.0078〜+0.0185 で 0 をまたぎ、この規模ではばらつきと区別できない。検証セットでも 0.7409 から 0.750〜0.756 にしか上がっていない。損失は 100 ステップで 0.0002 まで下がり、同じ文の組を当てる課題はすぐに簡単になってしまう。日本語 SimCSE の報告（Tsukagoshi ら 2023）は、約 100 万文で学習し、ハイパーパラメータとチェックポイントを開発セット (JSICK) で選んで、同じ BERT で JSTS の検証セットが 74.09（学習前、平均プーリング）から 78.70（5 回の平均）に上がったと報告している。教師なしで効果を出すには、文の数を大きく増やす必要がある。
 - 順位 (Spearman) はほとんど変わらなくても、類似度の値は大きく変わる。ランダムな文の組のコサイン類似度の平均は 0.834 から 0.108 に、「猫が…」と「株価が…」は 0.755 から 0.060 に下がった。学習前は、人手の類似度が 0〜1 の組の平均が 0.888、4〜5 の組の平均が 0.967 で、どの組も高い値に詰まっていて（異方性）、0〜1 の組の 90 パーセンタイル (0.924) と 4〜5 の組の 10 パーセンタイル (0.942) の差は 0.02 しかない。学習後は 0.523 と 0.657 で、差が 0.13 に広がった。この章の「BERT の出力から文ベクトルを自分で作る (mean pooling)」で、素の BERT の平均ベクトルは類似度の計算にあまり向かないとしたのはこの点である。値をしきい値に使うなら、モデルを替えるたびにしきい値を決め直す。
 - 温度を 1.0 にすると、損失は 3.2 付近で下げ止まり（ln 64 ≈ 4.16 から少ししか下がらない）、Spearman はテストで 0.7312、検証でも最良が 0.7227 で、どちらも学習前より悪い。チェックポイントの選択は、学習前のモデルより悪くなるのは防げない。温度 0.01 (0.7729) は、温度 0.05・バッチ 64 の seed=0 (0.7624) を 0.01 上回ったが、種による幅 (0.008) と同じくらいで、種 1 つだけなので優劣は言えない。バッチ 256 は 0.7605 だった。バッチ 256 は全部で 50 ステップしかなく、12 ステップ目のチェックポイントが選ばれたので、ほとんど学習していない。論文の付録は、学習率を合わせればバッチサイズにはあまり敏感でない、としている。ここではテストセットで比べているが、実務でハイパーパラメータを選ぶときは検証セットの値で選ぶ。
-- 教師あり SimCSE（JSNLI の含意を正例、矛盾をハードネガティブ）は 0.8259 で、学習前との差は +0.0720（95% 信頼区間 +0.0542〜+0.0903。評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照）だった。選ばれたのは最初の 50 ステップ目のチェックポイントで、少ない組でも効く。JSNLI は SNLI を機械翻訳して自動で絞り込んだものである。また SNLI の元は Flickr30k の画像の説明文、JSTS は YJ Captions（MS COCO の画像の日本語説明文）で、分野が近いことも効いている可能性がある。JSNLI の仮説には短い同じ文がよく出るので、`BatchSamplers.NO_DUPLICATES` で同じ文が同じバッチに入らないようにしている（Sentence Transformers の説明が `MultipleNegativesRankingLoss` に勧めている設定）。
+- 教師あり SimCSE（JSNLI の含意を正例、矛盾をハードネガティブ）は 0.8259 で、学習前との差は +0.072（95% 信頼区間 +0.054〜+0.090。評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照）だった。選ばれたのは最初の 50 ステップ目のチェックポイントで、少ない組でも効く。JSNLI は SNLI を機械翻訳して自動で絞り込んだものである。また SNLI の元は Flickr30k の画像の説明文、JSTS は YJ Captions（MS COCO の画像の日本語説明文）で、分野が近いことも効いている可能性がある。JSNLI の仮説には短い同じ文がよく出るので、`BatchSamplers.NO_DUPLICATES` で同じ文が同じバッチに入らないようにしている（Sentence Transformers の説明が `MultipleNegativesRankingLoss` に勧めている設定）。
 - 検索の章の「検索用の埋め込みモデルを自分のデータで微調整する」も同じ `MultipleNegativesRankingLoss` を使っている。Sentence Transformers の説明でも、既定の設定（コサイン類似度、scale=20 = 温度 0.05）は InfoNCE や SimCSE の損失とも呼ばれるとしている。違うのは正例の組の作り方だけで、検索の章は（クエリ, 文書）、教師なし SimCSE は（文, 同じ文）、教師ありは（前提, 含意）に矛盾を足した三つ組である。
 - データとモデルの出典とライセンス: 日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、JGLUE の JSTS（ヤフー、CC BY-SA 4.0）、JSNLI（京都大学、CC BY-SA 4.0）、tohoku-nlp/bert-base-japanese-v3 (Apache 2.0)。Sentence Transformers は Apache 2.0。SimCSE の損失と学習ループを自分で書く版は、付録「仕組みを理解するための実装」の「SimCSE の損失と学習ループを自分で書いて、素の BERT から文埋め込みモデルを作る」にある。
 
@@ -445,7 +447,7 @@ print(f"最大メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f}GB")
 ```python
 import numpy as np
 from sentence_transformers import SentenceTransformer
-from sentence_transformers.quantization import quantize_embeddings
+from sentence_transformers import quantize_embeddings
 from sklearn.datasets import fetch_20newsgroups
 
 docs = [d[:500] for d in fetch_20newsgroups(subset="train", remove=("headers", "footers", "quotes")).data if len(d) > 200][:2000]
@@ -458,17 +460,28 @@ def recall(q, c, score):
     top = score(q, c).argsort(axis=1)[:, -10:]
     return np.mean([len(set(a) & set(b)) / 10 for a, b in zip(truth, top)])
 
-int8 = quantize_embeddings(emb, precision="int8")
+ranges = np.vstack([corpus.min(axis=0), corpus.max(axis=0)])
+int8 = quantize_embeddings(corpus, precision="int8", ranges=ranges)   # コーパス側で次元ごとの範囲を求める
 binary = quantize_embeddings(emb, precision="ubinary")      # 1 次元 = 1 ビット
 hamming = lambda q, c: -np.unpackbits(q[:, None] ^ c[None], axis=-1).sum(-1)
 dot = lambda q, c: q.astype(np.float32) @ c.astype(np.float32).T
+steps = (ranges[1] - ranges[0]) / 255.0
+deq_dot = lambda q, c: q @ ((c.astype(np.float32) + 128) * steps + ranges[0]).T
 
 print(f"float32: {emb.nbytes / len(emb):6.0f} バイト/件  recall@10 = 1.00")
-print(f"int8   : {int8.nbytes / len(int8):6.0f} バイト/件  recall@10 = {recall(int8[:200], int8[200:], dot):.2f}")
+print(f"int8   : {int8.nbytes / len(int8):6.0f} バイト/件  recall@10 = {recall(queries, int8, deq_dot):.2f}")
 print(f"binary : {binary.nbytes / len(binary):6.0f} バイト/件  recall@10 = {recall(binary[:200], binary[200:], hamming):.2f}")
 half = emb[:, :192] / np.linalg.norm(emb[:, :192], axis=1, keepdims=True)
 print(f"前半 192 次元: {half.nbytes / len(half):4.0f} バイト/件  recall@10 = {recall(half[:200], half[200:], dot):.2f}")
 ```
 
-- バイナリ量子化で 1/32 のサイズになる。バイナリで上位 100 件を粗く取り、float32 で再スコアリングすると精度をほぼ回復できる。
+```python
+# 再スコアリング: バイナリで上位 100 件を粗く取り、その 100 件だけを float32 のベクトルで並べ直す
+cand = (-hamming(binary[:200], binary[200:])).argsort(axis=1)[:, :100]
+top = np.array([c[(corpus[c] @ q).argsort()[-10:]] for q, c in zip(queries, cand)])
+print(f"binary → float32 で再スコアリング: recall@10 = {np.mean([len(set(a) & set(b)) / 10 for a, b in zip(truth, top)]):.2f}")
+```
+
+- `quantize_embeddings(..., precision="int8")` は次元ごとの `[min, max]` で非対称に量子化するため、生の int8 同士の内積ではなく、範囲から逆量子化してスコアを計算する（実運用のベクトル検索エンジンでは FAISS の SQ8 などが内部で扱う）。
+- バイナリ量子化で 1/32 のサイズになる。バイナリで上位 100 件を粗く取り、float32 で再スコアリングすると、recall@10 は 0.57 から 0.98 に戻る（float32 のベクトルはメモリではなくディスクに置いておき、候補の分だけ読む）。
 - 「先頭の次元だけ使う」方法は、マトリョーシカ表現学習 (MRL) で訓練されたモデルなら精度がほとんど落ちない（このモデルは MRL ではない）。

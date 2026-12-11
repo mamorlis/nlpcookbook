@@ -1,6 +1,6 @@
 # Colab と Python の小技
 
-Colab で NLP の実験をするときに、毎回調べることになる定番の操作と、テキストのファイルを扱うときの Python の小技（JSON Lines、CSV / TSV、メモリに載らない大きなファイル）。
+Colab で NLP の実験をするときに、毎回調べることになる定番の操作と、テキストのファイルを扱うときの Python の小技（JSON Lines、CSV / TSV、メモリに載らない大きなファイル）、グラフの日本語を文字化けさせずに表示する方法。NLP パイプラインのモジュール分割・テストや高速化・ボトルネック計測については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の第 5 章 5-5 節（ツールキットの作成）も参照。
 
 ## Google Drive をマウントしてファイルを読み書きする {colab_drive norun}
 
@@ -76,7 +76,7 @@ from google.colab import userdata
 
 # 左サイドバーの 🔑 アイコンから名前と値を登録し、「ノートブックからのアクセス」をオンにしておく
 api_key = userdata.get("ANTHROPIC_API_KEY")
-print("取得できた:", bool(api_key), "/ 先頭:", api_key[:7] + "...")   # 値そのものは絶対に表示しない
+print("取得できた:", bool(api_key))   # 値そのものは、先頭の数文字であっても表示しない
 ```
 
 ```python
@@ -129,16 +129,16 @@ print(f"確保後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "c
 del x                      # 1. 参照を消す（モデルやテンソルを指す変数をすべて）
 gc.collect()               # 2. Python のガベージコレクションを走らせる
 torch.cuda.empty_cache()   # 3. PyTorch がキャッシュしている GPU メモリを返す
-print(f"解放後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "cuda" else "(GPU なし)")
+print(f"解放後: {torch.cuda.memory_allocated() / 1e9:.2f} GB" if device == "cuda" else "（GPU なし）")
 ```
 
 ```python
-!nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv 2>/dev/null || echo "GPU なし (ランタイム → ランタイムのタイプを変更 → T4 GPU)"
+!nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv 2>/dev/null || echo "GPU なし（ランタイム → ランタイムのタイプを変更 → T4 GPU）"
 ```
 
 - ノートブックでは、直前の出力 (`_`) や例外のトレースバックがテンソルへの参照を握っていて解放されないことがある。どうしても空かなければ、ランタイムを再起動するのが早い。
 - メモリ不足のときの対処: バッチサイズを下げる → 系列長 (`max_length`) を下げる → 半精度 (`fp16` / `dtype=torch.float16`) → 勾配累積 → 量子化、の順に試す。
-- 推論では `torch.inference_mode()` を忘れない。勾配用の中間結果を保持してメモリを浪費する。
+- 推論では `torch.inference_mode()` を忘れない。付けないと勾配用の中間結果を保持してメモリを浪費する。
 
 ## ライブラリのバージョンを確認・固定する {pip_versions}
 
@@ -153,7 +153,7 @@ for pkg in ["torch", "transformers", "datasets", "tokenizers", "sentence-transfo
     try:
         print(f"{pkg:24}{md.version(pkg)}")
     except md.PackageNotFoundError:
-        print(f"{pkg:24}(未インストール)")
+        print(f"{pkg:24}（未インストール）")
 ```
 
 ```python
@@ -215,7 +215,7 @@ print(torch.nn.Linear(4, 2).weight[0].tolist())
 # GPU での完全な再現性が必要な場合（遅くなることがある）
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
-# torch.use_deterministic_algorithms(True)   # 非決定的な演算があるとエラーにして知らせる
+# torch.use_deterministic_algorithms(True)   # 非決定的な演算があるとエラーにして知らせる。GPU では事前に os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8" も要る
 
 # グローバルな乱数に頼らず、専用の乱数生成器を使うのが安全
 rng = np.random.default_rng(0)
@@ -224,7 +224,7 @@ print(rng.integers(0, 100, 3), torch.randperm(5, generator=g).tolist())
 ```
 
 - シードを固定しても、GPU の機種、ライブラリのバージョン、並列処理の順序が違えば結果は変わりうる。完全な再現より、「複数シードで傾向が変わらないこと」を確認するほうが大事。
-- モデルの初期化の前、データのシャッフルの前など、乱数を使う処理より前に呼ぶ。セルを実行し直すと乱数の状態が進むので、必要なら再度呼ぶ。
+- モデルの初期化の前、データのシャッフルの前など、乱数を使う処理より前に呼ぶ。セルを実行し直すと乱数の状態が進むので、必要なら再度呼ぶ。なお、`os.environ["PYTHONHASHSEED"]` は Python インタプリタの起動時にのみ参照されるため、実行中のカーネルで書き換えても現プロセスの `hash()` には効かず（新しく起動する子プロセスにだけ効く）、`set` の反復順などに依存しない書き方にすることが重要。
 - `DataLoader` で `num_workers > 0` のときは、`worker_init_fn` と `generator` も指定する。
 
 ## 処理時間を計測する {timing}
@@ -277,8 +277,8 @@ with timer("頻度の集計"):
 import cProfile, pstats
 
 def slow_pipeline():
-    words = [w for w in text.split()]
-    return sorted(set(words)), sum(len(w) for w in words), re.findall(r"処理", text)
+    words = [w for w in big_text[:400_000].split()]
+    return sorted(set(words)), sum(len(w) for w in words), re.findall(r"処理", big_text[:400_000])
 
 profiler = cProfile.Profile(); profiler.runcall(slow_pipeline)
 _ = pstats.Stats(profiler).sort_stats("cumulative").print_stats(5)
@@ -355,7 +355,7 @@ from transformers import TrainingArguments
 args = TrainingArguments(
     output_dir=CKPT_DIR,                 # チェックポイントを Drive に直接書く
     save_strategy="steps", save_steps=500,
-    save_total_limit=2,                  # 古いものを消して Drive の容量を節約（最新の 2 つだけ残す）
+    save_total_limit=2,                  # 古いものを消して Drive の容量を節約（load_best_model_at_end=True のときは、最良のものと最新のものが残る）
     eval_strategy="steps", eval_steps=500,
     load_best_model_at_end=True,
     num_train_epochs=3, per_device_train_batch_size=32, report_to="none",
@@ -373,23 +373,26 @@ print("再開するチェックポイント:", last)
 ```
 
 ```python
-# 自前の学習ループの場合: モデルだけでなく、オプティマイザ・エポック数・乱数の状態も一緒に保存する
+# 自前の学習ループの場合: モデルだけでなく、オプティマイザ・学習率スケジューラ・エポック数・乱数の状態（ここでは torch の CPU の乱数だけ）も一緒に保存する
 import torch
 
-def save_checkpoint(path, model, optimizer, epoch, step):
+def save_checkpoint(path, model, optimizer, scheduler, epoch, step):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
-    torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "epoch": epoch, "step": step,
-                "torch_rng": torch.get_rng_state()}, tmp)
-    os.replace(tmp, path)                # 書き込み途中で切断されても壊れたファイルが残らないようにする
+    torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
+                "epoch": epoch, "step": step, "torch_rng": torch.get_rng_state()}, tmp)
+    os.replace(tmp, path)                # 書き込み途中で切断されても、壊れたファイルが残りにくいようにする
 
-def load_checkpoint(path, model, optimizer):
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    model.load_state_dict(ckpt["model"]); optimizer.load_state_dict(ckpt["optimizer"]); torch.set_rng_state(ckpt["torch_rng"])
+def load_checkpoint(path, model, optimizer, scheduler):
+    ckpt = torch.load(path, map_location="cpu")
+    model.load_state_dict(ckpt["model"]); optimizer.load_state_dict(ckpt["optimizer"]); scheduler.load_state_dict(ckpt["scheduler"])
+    torch.set_rng_state(ckpt["torch_rng"])
     return ckpt["epoch"], ckpt["step"]
 ```
 
 - モデルの重みだけを保存して再開すると、オプティマイザの状態や学習率スケジュールが初期化されて、学習が乱れる。
+- 自前のループの例が保存する乱数は、torch の CPU の状態だけである。GPU の乱数 (`torch.cuda.get_rng_state_all()`) や `random`、NumPy の状態、データのどこまで読んだかは保存していないので、再開後の結果は、中断しなかった場合と完全には同じにならない。
+- Drive 上で消したファイルはゴミ箱に移るだけで、ゴミ箱を空にするか 30 日たつまで容量に数えられる。大きなチェックポイントを何度も書き換えるときは、ときどきゴミ箱を空にする。`os.replace` による置き換えも、Drive のマウント上で確実とは限らないので、心配ならランタイムのディスクに保存してから Drive にコピーする。
 - 保存の間隔は「失っても許せる時間」で決める（15〜30 分に 1 回が目安）。保存自体にも時間と Drive の容量がかかる。
 - 無料枠は最長 12 時間、操作がないとさらに早く切れる。数時間を超える学習は、最初から再開を前提に組む。
 
@@ -432,7 +435,7 @@ print("クエリ:", box.value, "/ top_k:", slider.value)
 ```
 
 - `#@param` は Colab 専用のコメント記法。他の環境ではただのコメントとして無視され、右辺の値がそのまま使われるので、コードとしては普通に動く。
-- フォームの値を変えると、セルのコード（右辺の値）が書き換わる。セルを再実行して初めて反映される。
+- フォームの値を変えると、セルのコード（右辺の値）が書き換わる。セルを再実行して初めて反映される。`#@title` の行に `{ run: "auto" }` を付けておくと、値を変えたときにセルが自動で再実行される。
 - `#@title` を付けて `display-mode: "form"` にすると、コードを隠してフォームだけを見せられる。
 - ipywidgets の部品（テキスト欄・スライダー・`Output` の中の表示）は、セルを実行したときだけ現れる。保存されたノートブックを GitHub などで開いても表示されない。上の例では、最後の `print` の行だけが普通の出力として残る。
 
@@ -512,7 +515,14 @@ print(df)
 # 途中で落ちても結果を失わないよう、1 件処理するごとに追記する（API 呼び出しや長時間の推論で重要）
 import os
 
-done = {json.loads(l)["id"] for l in open("results.jsonl", encoding="utf-8")} if os.path.exists("results.jsonl") else set()
+done = set()
+if os.path.exists("results.jsonl"):
+    with open("results.jsonl", encoding="utf-8") as f:
+        for l in f:
+            try:
+                done.add(json.loads(l)["id"])
+            except json.JSONDecodeError:                        # 書き込みの途中で落ちると、最後の行が途中で切れていることがある
+                continue
 with open("results.jsonl", "a", encoding="utf-8") as f:
     for r in records:
         if r["id"] in done:
@@ -522,7 +532,7 @@ with open("results.jsonl", "a", encoding="utf-8") as f:
 print(open("results.jsonl", encoding="utf-8").read())
 ```
 
-- CSV と違って、改行・カンマ・引用符を含むテキストやリスト・入れ子の構造を安全に扱える。NLP のデータ交換では事実上の標準。
+- CSV は引用符の扱いがツールごとに違って壊れやすいが、JSON Lines は改行・カンマ・引用符を含むテキストをそのまま扱え、リストや入れ子の構造も持てる。NLP のデータ交換では事実上の標準。
 - 1 行ずつ読めるので、メモリに載らない巨大なファイルも処理できる。`.jsonl.gz` のまま `gzip.open(path, "rt")` で読める。
 
 ## CSV / TSV の文字化けと列ずれを避ける {csv_io}
@@ -614,5 +624,38 @@ print(reservoir_sample(read_lines("corpus.txt.gz"), 3))
 ```
 
 - `f.readlines()` や `f.read().split("\n")` は全体をメモリに載せるので、大きなファイルでは使わない。
+- Python 3.12 以降なら、自前の `batched` の代わりに `from itertools import batched` が使える（タプルを返す）。
 - 行数だけ知りたいなら `!zcat corpus.txt.gz | wc -l`、先頭を見たいなら `!zcat corpus.txt.gz | head` が速い。
 - 表形式なら `pd.read_csv(path, chunksize=100_000)`、Hugging Face Datasets なら `streaming=True` が同じ役割をする。
+
+## matplotlib で日本語を文字化けさせずに表示する {matplotlib_ja}
+
+グラフの軸ラベルや凡例の日本語が □□□（豆腐）になるのを直したい。
+
+```python
+!pip install -q matplotlib-fontja
+```
+
+```python
+import matplotlib.pyplot as plt
+import matplotlib_fontja  # import するだけで IPAex ゴシックが既定のフォントになる
+
+words, counts = ["猫", "主人", "人間", "先生", "迷亭"], [270, 933, 280, 250, 340]
+plt.bar(words, counts)
+plt.title("単語の出現頻度"); plt.xlabel("単語"); plt.ylabel("頻度")
+plt.show()
+```
+
+```python
+# seaborn を使う場合は、set_theme がフォントを上書きするので後からもう一度設定する
+import seaborn as sns
+
+sns.set_theme(style="whitegrid")
+matplotlib_fontja.japanize()
+sns.barplot(x=words, y=counts)
+plt.title("seaborn でも日本語")
+plt.show()
+```
+
+- 以前の定番 `japanize-matplotlib` は Python 3.12 以降で動かない（distutils 廃止のため）。`matplotlib-fontja` はその後継。
+- 別のフォントを使いたいときは `!apt-get -y install fonts-noto-cjk` して `plt.rcParams["font.family"] = "Noto Sans CJK JP"`。あとから入れたフォントは matplotlib のフォント一覧に入っていないので、先に `matplotlib.font_manager.fontManager.addfont("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")` で登録する。

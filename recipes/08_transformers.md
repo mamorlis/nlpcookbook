@@ -37,8 +37,8 @@ for r in fill("彼は医者なので、病院で[MASK]いる。", targets=["働�
 import torch
 from transformers import AutoModel, AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModel.from_pretrained("bert-base-uncased").eval()
+tokenizer = AutoTokenizer.from_pretrained("google-bert/bert-base-uncased")
+model = AutoModel.from_pretrained("google-bert/bert-base-uncased").eval()
 
 def word_vector(sentence, word):
     words = sentence.split()
@@ -95,13 +95,19 @@ for claim in ["売上高は増加した。", "営業利益は増加した。", "
 ```
 
 - NLI は「ゼロショット分類」「事実整合性の評価」「言い換えの検証」などの部品として広く使われる。
-- 語彙の重なりが大きいと含意と判定しやすい、といった表面的な手がかりへの依存（アーティファクト）が知られている。過信は禁物。
+- 語彙の重なりが大きいと含意と判定しやすい、といった表面的なヒューリスティックへの依存 (McCoy et al., 2019 の HANS) や、仮説文だけに含まれる手がかり（アノテーションのアーティファクト、Gururangan et al., 2018）への依存が知られている。過信は禁物。
 - 日本語のデータセットには JNLI (JGLUE)、JSICK、JaNLI などがある。
-- mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.23 で確認、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。上流で直れば不要になる。
+- mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.23 で確認、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。2026 年 12 月の 5.27.0 では `AutoTokenizer` でも正しく分割されることを確かめた（上流で修正済み）ので、5.27 以降ならこの回避策は不要。
+- JNLI で文ペアの分類器を学習し、仮説文だけで学習したモデルと比べてデータの偏りを確かめる例は、意味解析の章の「文ペアを分類する BERT を学習し、仮説文だけでどこまで当たるかを調べる（含意関係認識、JNLI）」を参照。
 
 ## 次に来るトークンの確率分布を見る {next_token_probs}
 
 言語モデルが「次に何が来る」と予測しているのか、上位候補と確率を直接見たい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import sentencepiece as spm
@@ -153,6 +159,11 @@ print(compare("富士山があるのは", ["日本", "中国", "アメリカ"]))
 言語モデルに文章の続きを生成させたい。`temperature` や `top_p` などの設定で出力がどう変わるかを確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -198,6 +209,8 @@ print("top_k=20        :", generate(do_sample=True, temperature=1.0, top_p=1.0, 
 
 ```python
 import time
+from statistics import median
+import pandas as pd
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -212,25 +225,40 @@ texts = [base[2] if i % 8 == 0 else base[i % 2] for i in range(96)]   # 8 件に
 @torch.inference_mode()
 def predict(texts, batch_size, sort_by_length=False):
     order = sorted(range(len(texts)), key=lambda i: len(texts[i])) if sort_by_length else list(range(len(texts)))
+    padding = 0
     preds = [None] * len(texts)
     for i in range(0, len(order), batch_size):
         idx = order[i:i + batch_size]
-        batch = tokenizer([texts[j] for j in idx], padding=True, truncation=True, max_length=256, return_tensors="pt").to(device)
+        batch = tokenizer([texts[j] for j in idx], padding=True, truncation=True, max_length=256, return_tensors="pt")
+        padding += (batch.attention_mask == 0).sum().item()
+        batch = batch.to(device)
         for j, p in zip(idx, model(**batch).logits.argmax(-1).tolist()):
             preds[j] = model.config.id2label[p]
-    return preds
+    return preds, padding
 
 print("device:", device)
-predict(texts[:32], batch_size=32)   # 初回は GPU の初期化に時間がかかるので、計測の前に 1 回動かしておく
-for label, kwargs in [("1 件ずつ", dict(batch_size=1)), ("バッチ 32", dict(batch_size=32)), ("バッチ 32 + 長さでソート", dict(batch_size=32, sort_by_length=True))]:
-    t = time.perf_counter()
-    preds = predict(texts, **kwargs)
-    print(f"{label:22} {time.perf_counter() - t:5.2f} 秒  {preds[:3]}")
+reference, _ = predict(texts, 1)
+rows = []
+for label, size, sort in [("1 件ずつ", 1, False), ("バッチ 32", 32, False), ("バッチ 32 + 長さでソート", 32, True)]:
+    predict(texts, size, sort)  # 各条件でウォームアップ
+    seconds = []
+    for _ in range(3):
+        if device == "cuda":
+            torch.cuda.synchronize()
+        start = time.perf_counter()
+        preds, padding = predict(texts, size, sort)
+        if device == "cuda":
+            torch.cuda.synchronize()
+        seconds.append(time.perf_counter() - start)
+    rows.append({"条件": label, "秒（中央値）": round(median(seconds), 3),
+                 "パディング数": padding, "予測一致数": sum(a == b for a, b in zip(preds, reference)),
+                 "全件数": len(texts)})
+print(pd.DataFrame(rows).to_string(index=False))
 ```
 
 - `torch.inference_mode()`（または `no_grad()`）で勾配計算を止める。忘れるとメモリを浪費し、遅くなる。
 - 長さの近い文を同じバッチにまとめると、パディングが減って速くなる。結果は元の順番に戻す。
-- この 96 件では、検証の GPU で 1 件ずつ 0.31 秒 → バッチ + 長さでソートで 0.04 秒（約 8 倍）。T4 では値が変わる。件数が多いほど、またモデルが大きいほど差は広がる。さらに `model.half()`（半精度）で速度とメモリが改善する。
+- 予測一致数を全件数と比べ、元の順番で同じラベルになったか確かめる。時間はトークン化・転送・予測を含む。バッチ 32 の 2 行で、パディング数と時間の変化を比べる。
 - CPU では、長さを揃えずにバッチにすると、長い文に合わせたパディングの計算が重く、1 件ずつより遅くなることがある。
 - GPU の処理時間を測るときは、最初の 1 回（初期化やカーネルの準備を含む）を計測から外す。
 - `pipeline(..., device=0, batch_size=32)` でも同様のバッチ処理ができる。
@@ -241,10 +269,12 @@ for label, kwargs in [("1 件ずつ", dict(batch_size=1)), ("バッチ 32", dict
 
 ```python
 import torch
-from transformers import AutoConfig, AutoModel
+from transformers import AutoConfig, AutoModel, AutoModelForCausalLM
 
-for name in ["intfloat/multilingual-e5-small", "bert-base-uncased", "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"]:
-    model = AutoModel.from_pretrained(name)
+# 生成モデルは、生成に使う AutoModelForCausalLM で読み、出力層 (LM ヘッド) まで含めて数える
+for name, cls in [("intfloat/multilingual-e5-small", AutoModel), ("google-bert/bert-base-uncased", AutoModel),
+                  ("sbintuitions/sarashina2.2-0.5b-instruct-v0.1", AutoModelForCausalLM)]:
+    model = cls.from_pretrained(name, dtype=torch.float32)
     n = sum(p.numel() for p in model.parameters())
     emb = model.get_input_embeddings().weight.numel()
     print(f"{name:46} {n / 1e6:7.1f}M パラメータ (うち埋め込み {emb / n:.0%})  float32 で {model.get_memory_footprint() / 1e9:.2f} GB")
@@ -263,7 +293,8 @@ for label, n in [("0.5B", 0.5e9), ("7B", 7e9), ("70B", 70e9)]:
     print(f"{label:5} float32 {memory_gb(n, 32):6.1f} GB / float16 {memory_gb(n, 16):6.1f} GB / 8bit {memory_gb(n, 8):5.1f} GB / 4bit {memory_gb(n, 4):5.1f} GB")
 ```
 
-- 推論時のメモリ ≒ パラメータ数 × 1 パラメータのバイト数 + α（活性化や KV キャッシュ）。学習時は勾配とオプティマイザの状態で、さらに 3〜4 倍必要。
+- 推論時のメモリ ≒ パラメータ数 × 1 パラメータのバイト数 + α（活性化や KV キャッシュ）。学習時は勾配とオプティマイザの状態も要る。float32 で Adam なら、1 パラメータあたり 重み 4 + 勾配 4 + Adam の 2 つの状態 8 = 16 バイト（重みだけの 4 倍）に、活性化の分が加わる。
+- `AutoModel` は出力層を含まない本体だけを読む。Sarashina2.2 は埋め込みと出力層の重みを共有しない (`tie_word_embeddings=False`) ので、出力層（語彙 102,400 × 1,280 ≈ 131M）の分だけ本体より大きい。出力では 793.0M パラメータ・float32 で 3.17 GB で、名前の「0.5B」より大きい（出力層を含めずに数えた本体は 662M）。下の目安表の「0.5B」は名前どおりの 5 億パラメータで計算しているので、実際のモデルはパラメータ数を数えて確かめる。
 - T4 (16GB) なら、float16 で 7B 級がぎりぎり、4bit 量子化なら 13B 級まで載る。
 - `torch.cuda.memory_allocated()` や `!nvidia-smi` で実際の使用量を確認できる。
 
@@ -275,12 +306,12 @@ for label, n in [("0.5B", 0.5e9), ("7B", 7e9), ("70B", 70e9)]:
 import os
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-name = "distilbert-base-multilingual-cased"
+name = "distilbert/distilbert-base-multilingual-cased"
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=3, id2label={0: "negative", 1: "neutral", 2: "positive"})
 
 model.save_pretrained("my-model")       # 重み (model.safetensors) と設定 (config.json)
-tokenizer.save_pretrained("my-model")   # トークナイザも必ず同じ場所に保存する
+tokenizer.save_pretrained("my-model")   # トークナイザーも必ず同じ場所に保存する
 for f in sorted(os.listdir("my-model")):
     print(f"{os.path.getsize('my-model/' + f) / 1e6:8.2f} MB  {f}")
 ```
@@ -433,15 +464,26 @@ random.seed(0); np.random.seed(0); torch.manual_seed(0)
 # 青空文庫の作品のテキストを整形したもの（globis-university/aozorabunko-clean、データセットは CC BY 4.0。
 # ここで使う作品は「作品著作権フラグ」が「なし」の、著作権の切れたもの）
 ds = load_dataset("globis-university/aozorabunko-clean", split="train")
-kyu = [ex for ex in ds if ex["meta"]["文字遣い種別"] == "新字旧仮名" and ex["meta"]["作品著作権フラグ"] == "なし"]
-shin = [ex for ex in ds if ex["meta"]["文字遣い種別"] == "新字新仮名" and ex["meta"]["作品著作権フラグ"] == "なし"]
+# 1 行は「1 作品 × 1 人物」で、人物には翻訳者・校訂者なども含まれる。著者の行だけを残し、作品ごとに 1 つにまとめる
+# （そうしないと、共著や翻訳の作品の同じ本文が学習用と評価用の両方に入る）
+def works_by_author(kana):
+    works = {}
+    for ex in ds:
+        m = ex["meta"]
+        if m["文字遣い種別"] == kana and m["作品著作権フラグ"] == "なし" and m["役割フラグ"] == "著者":
+            works.setdefault(m["作品ID"], (ex, set()))[1].add(m["人物ID"])
+    return list(works.values())
 
-# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける
-authors = sorted({ex["meta"]["人物ID"] for ex in kyu})
+kyu_works = works_by_author("新字旧仮名")
+kyu = [ex for ex, _ in kyu_works]
+shin = [ex for ex, _ in works_by_author("新字新仮名")]
+
+# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける。共著の作品は、著者の誰かが評価用なら評価用に置く
+authors = sorted({a for _, au in kyu_works for a in au})
 random.Random(0).shuffle(authors)
 test_authors = set(authors[:len(authors) // 5])
-kyu_train = [ex for ex in kyu if ex["meta"]["人物ID"] not in test_authors]
-kyu_test = [ex for ex in kyu if ex["meta"]["人物ID"] in test_authors]
+kyu_train = [ex for ex, au in kyu_works if not au & test_authors]
+kyu_test = [ex for ex, au in kyu_works if au & test_authors]
 print(f"旧仮名の作品: 学習用 {len(kyu_train)} 作品 / 評価用 {len(kyu_test)} 作品 (作者 {len(test_authors)} 人)")
 
 def paragraphs(works, min_len=20):
@@ -641,13 +683,13 @@ print(f"正解率の差 {diff.mean():+.3f}  95% 信頼区間 [{np.percentile(boo
 ```
 
 - 事前学習済みのモデルを、ラベルのない分野のテキストでマスク言語モデルとして学習し直してから微調整する方法は、ドメイン適応事前学習 (domain-adaptive pretraining) と呼ばれる (Gururangan et al., 2020)。医療・法律・社内文書などでも、テキストを差し替えれば同じ手順で使える。
-- この実行（約 500 万トークン、1,250 ステップ）では、学習に使っていない作者の旧仮名の文で、隠した語の損失が 3.356 → 2.928、1 位の正解率が 0.425 → 0.470 に改善した。fill-mask の個々の例はまちまちで、「彼は何も言は[MASK]かつた。」の「な」は 1 位 (0.99) になったが、「雨が降つて[MASK]る。」の「ゐ」は 0.30 → 0.23 と下がった。個々の例よりも、多くの位置で数えた損失や正解率で判断する。
-- モデルは CC-100 で 1M ステップ学習したあと Wikipedia（2023 年 1 月の版）でさらに 1M ステップ学習されている（モデルカード）ので、Wikipedia は元の分野にあたる。Wikipedia では損失が 1.711 → 1.744、正解率が 0.667 → 0.641 と少し悪くなり、「私は毎朝[MASK]を飲みます。」の 1 位は「コーヒー」から「酒」に変わった。学習を長く続けたり学習率を大きくしたりすると元の分野の性能が大きく落ちることがあり、破滅的忘却と呼ばれる（機械翻訳の章の「学習済みの翻訳モデルを自分の分野のデータでファインチューニングする」の注意書きも参照）。元の分野のテキストを混ぜる、学習率やステップ数を抑える、といった対策がある（ここでは試していない）。
+- この実行（約 500 万トークン、1,250 ステップ）では、学習に使っていない作者の旧仮名の文で、隠した語の損失が 3.344 → 2.900、1 位の正解率が 0.431 → 0.479 に改善した。新仮名の文学作品でも、損失 3.081 → 2.996、正解率 0.462 → 0.464 とわずかに良くなった。fill-mask の個々の例はまちまちで、「彼は何も言は[MASK]かつた。」の「な」は 1 位 (0.98) になったが、「雨が降つて[MASK]る。」の「ゐ」は 0.30 → 0.21 と下がった。個々の例よりも、多くの位置で数えた損失や正解率で判断する。
+- モデルは CC-100 で 1M ステップ学習したあと Wikipedia（2023 年 1 月の版）でさらに 1M ステップ学習されている（モデルカード）ので、Wikipedia は元の分野にあたる。評価に使った記事（20231101 のダンプの先頭 300 記事）の本文も、ほぼそのまま事前学習で見ている可能性が高い。そのため Wikipedia の損失の低さと悪化には、分野の忘却だけでなく、学習データの記憶が薄れた分も含まれうる。Wikipedia では損失が 1.711 → 1.743、正解率が 0.667 → 0.641 と少し悪くなり、「私は毎朝[MASK]を飲みます。」の 1 位は「コーヒー」から「酒」に変わった。学習を長く続けたり学習率を大きくしたりすると元の分野の性能が大きく落ちることがあり、破滅的忘却と呼ばれる（機械翻訳の章の「学習済みの翻訳モデルを自分の分野のデータでファインチューニングする」の注意書きも参照）。元の分野のテキストを混ぜる、学習率やステップ数を抑える、といった対策がある（ここでは試していない）。
 - 評価の「1 位の正解率」は、この章の「マスクされた単語を BERT に予測させる (fill-mask)」の 1 位の予測が当たる割合を、隠した全トークンで数えたもの。言語モデルの確率と内部を調べるの章の「マスク言語モデルで文の自然さを測る（疑似対数尤度）」は 1 トークンずつ隠して文長の回数だけ推論するが、ここでは語の 15% を同時に隠して 1 回で済ませている。隠す位置を固定しているので前後の比較はできるが、疑似対数尤度の値とは比べられない。
 - tohoku-nlp/bert-base-japanese-v3 は、MeCab の 1 語のサブワードをまとめて隠す whole word masking で事前学習されている（モデルカード）。評価と追加学習でもそれにそろえた。`DataCollatorForLanguageModeling(whole_word_mask=True)` は fast トークナイザーの文字位置を使うので、MeCab を使うこのモデルのトークナイザーでは使えず、「##」の付くサブワードを手がかりに自分で書いた。
-- 下流の分類（小説か随筆・評論か）では、正解率の平均が 0.821 → 0.827 で、差 +0.006 の 95% 信頼区間（作品 577 件を単位にしたブートストラップ）は [-0.002, +0.014] と 0 をまたいだ。シードによっても 0.01〜0.02 程度動く（元の BERT は 0.811〜0.830）。マスク言語モデルの損失が大きく改善しても、分類の精度が上がるとは限らないので、下流のタスクで、シードを変えた複数回の実行で確かめる。
+- 下流の分類（小説か随筆・評論か）では、正解率の平均が 0.822 → 0.827 で、差 +0.006 の 95% 信頼区間（作品 577 件を単位にしたブートストラップ）は [-0.002, +0.014] と 0 をまたいだ。シードによっても 0.01 程度動く（元の BERT は 0.818〜0.829）。マスク言語モデルの損失が大きく改善しても、分類の精度が上がるとは限らないので、下流のタスクで、シードを変えた複数回の実行で確かめる。
 - 保存した `AutoModelForMaskedLM` には、分類で使う pooler の層が含まれない。そのまま `AutoModelForSequenceClassification` で読むと pooler がランダムに初期化され、元のモデルとの比較が不公平になるので、上のコードでは pooler を元のモデルから取り、エンコーダーだけを差し替えた。
-- データは青空文庫（globis-university/aozorabunko-clean、CC BY 4.0。著作権の切れた作品だけを収録）と日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、モデルは東北大学の BERT (Apache 2.0)。数値は検証の GPU で float16 の経路（`BF16 = False`、T4 と同じ dtype）で実行したもので、GPU メモリの最大使用量は 4.9 GB だった。追加学習したモデルは `bert-kyukana` に保存される。同じランタイムなら、fill-mask の `model=` や疑似対数尤度の `name` に `"bert-kyukana"` を渡せば使える。別のノートブックで使うなら、この章の「モデルを保存・読み込みする、Hub にアップロードする」のように Google ドライブに保存するか Hub に上げる。
+- データは青空文庫（globis-university/aozorabunko-clean、CC BY 4.0。著作権の切れた作品だけを収録）と日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、モデルは東北大学の BERT (Apache 2.0)。数値は Colab の T4（float16 の経路、`BF16 = False`）で実行したもので、GPU メモリの最大使用量は 4.9 GB だった。追加学習したモデルは `bert-kyukana` に保存される。同じランタイムなら、fill-mask の `model=` や疑似対数尤度の `name` に `"bert-kyukana"` を渡せば使える。別のノートブックで使うなら、この章の「モデルを保存・読み込みする、Hub にアップロードする」のように Google ドライブに保存するか Hub に上げる。
 
 ## 統制した自前のコーパスで小さな GPT を事前学習する (Trainer) {gpt_from_scratch gpu}
 
@@ -914,3 +956,85 @@ for s in [0, 200, 1000, 5000]:
 - 最小対は検証用の記事の文から機械的に作ったもので、人手で確かめていない。「が」と「を」を入れ替えても文法的なままの組や、1 組の差が助詞以外の要因で決まる組も混ざりうる。系統的に調べるなら、言語モデルの確率と内部を調べるの章の「言語モデルの文法知識を最小対で調べる (BLiMP / JBLiMP)」のような人手で作った最小対を使う。生成文は、学習前はでたらめなトークンの列、200 ステップと 1,000 ステップでは記号や断片が並ぶだけで、5,000 ステップで「日本の首都は、東京都千代田区にある。」のあとに「概要」のような Wikipedia の見出しが続く文章になった（各チェックポイントで 1 回ずつサンプリングしただけなので、傾向として見る程度にとどめる）。
 - 13.8M パラメータで、GPU メモリの最大使用量は 2.6 GB。数値と生成文は、検証の GPU（T4 と同じ float16 の経路）での 1 回の結果で、学習のセルは 326 秒（うち `trainer.train()` は 308 秒）だった。T4 はこれより遅い。GPU が違うと計算の細部が変わり、生成文などは別のものになりうる。版をそろえるなら `!pip install -q transformers==5.22.1 datasets==4.8.5` のように固定する（検証は transformers 5.22.1、datasets 4.8.5、tokenizers 0.23.3、torch 2.14.1）。
 - データは日本語版 Wikipedia（wikimedia/wikipedia の 20231101.ja、データセットカードによれば CC BY-SA 3.0 と GFDL）と青空文庫（globis-university/aozorabunko-clean、CC BY 4.0）。ライブラリは transformers、datasets、tokenizers が Apache 2.0、fugashi が MIT と BSD 3 条項、unidic-lite がパッケージは MIT で、同梱の UniDic 2.1.2 の辞書は GPL、LGPL、BSD のいずれかを選べる（パッケージに同梱の COPYING による）。トークナイザーの学習は、サブワードとトークナイザの章の「Hugging Face tokenizers で BPE / WordPiece を学習する」を参照。仕組みを自分で実装して確かめる版は、付録「仕組みを理解するための実装」の「小さな GPT を日本語のテキストでゼロから事前学習する（学習ループを自分で書く）」にある。
+
+## 日本語 BERT の学習を GPU メモリに収める {bert_training_memory gpu}
+
+日本語の口コミ 8 件で分類器を 1 回更新するのに、何秒と何 MiB かかるだろうか。入力と初期重みをそろえ、バッチの分割、勾配チェックポイント、系列長の効果を順に測る。
+
+```python
+!pip install -q fugashi unidic-lite
+```
+
+```python
+import gc
+import time
+from statistics import median
+
+import pandas as pd
+import torch
+from transformers import AutoModelForSequenceClassification, AutoTokenizer, set_seed
+
+if not torch.cuda.is_available():
+    raise RuntimeError("Colab のランタイムを GPU に変更してください")
+print(torch.cuda.get_device_name())
+name = "tohoku-nlp/bert-base-japanese-char-v2"
+tok = AutoTokenizer.from_pretrained(name)
+reviews = ["操作が簡単で助かった。", "説明が少なく迷った。", "届くのが早かった。", "箱が壊れていた。",
+           "音が静かで快適だった。", "動作が遅くて困った。", "色も形も気に入った。", "すぐ電池が切れた。"]
+# 長さの異なる教材用の入力を作る。偶数番が好意的、奇数番が否定的。
+texts = [s * (i + 1) for i, s in enumerate(reviews)]
+labels = torch.tensor([1, 0] * 4, device="cuda")
+lengths = [len(ids) for ids in tok(texts)["input_ids"]]
+```
+
+```python
+def measure(batch_size, checkpoint, max_length):
+    set_seed(0)
+    model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=2).cuda().train()
+    if checkpoint:
+        model.gradient_checkpointing_enable()
+    opt = torch.optim.AdamW(model.parameters(), lr=2e-5)
+    batch = tok(texts, truncation=True, padding="max_length", max_length=max_length,
+                return_tensors="pt").to("cuda")
+    accumulation = len(texts) // batch_size
+
+    def update():
+        opt.zero_grad(set_to_none=True)
+        for start in range(0, len(texts), batch_size):
+            part = slice(start, start + batch_size)
+            inputs = {k: v[part] for k, v in batch.items()}
+            loss = model(**inputs, labels=labels[part]).loss
+            (loss / accumulation).backward()
+        opt.step()
+
+    update()  # Adam の状態と CUDA カーネルを準備する
+    torch.cuda.synchronize()
+    fixed = torch.cuda.memory_allocated()  # 更新の合間に常に持っている分: 重み・勾配・Adam の 2 つの状態
+    torch.cuda.reset_peak_memory_stats()
+    seconds = []
+    for _ in range(3):
+        start = time.perf_counter()
+        update()
+        torch.cuda.synchronize()
+        seconds.append(time.perf_counter() - start)
+    return {"バッチ": batch_size, "累積回数": accumulation, "チェックポイント": checkpoint,
+            "系列長": max_length, "切り詰め件数": sum(n > max_length for n in lengths),
+            "固定分 MiB": round(fixed / 2**20),
+            "ピーク MiB": round(torch.cuda.max_memory_allocated() / 2**20),
+            "ピーク−固定分 MiB": round((torch.cuda.max_memory_allocated() - fixed) / 2**20),
+            "秒/更新（中央値）": round(median(seconds), 3)}
+
+rows = []
+# 後ろの 2 行は、中間結果（活性化）が大きくなるよう系列長を 512 にして、チェックポイントの有無を比べる
+for setting in [(8, False, 128), (2, False, 128), (2, True, 128), (2, True, 32), (8, False, 512), (8, True, 512)]:
+    gc.collect()
+    torch.cuda.empty_cache()
+    rows.append(measure(*setting))
+print(pd.DataFrame(rows).to_string(index=False))
+```
+
+- 1 行目と 2 行目はどちらも 8 件で 1 回更新する。勾配累積では小分けの損失を累積回数で割る。バッチを分けると、同時に保持する中間結果（活性化）が減る。
+- 「固定分」は、更新の合間にも持ち続けている重み・勾配・Adam の 2 つの状態の量で、float32 なら 1 パラメータあたり 16 バイトになる。このモデル（約 9 千万パラメータ）では 16 バイト × 9.06e7 ≈ 1380 MiB で、表の 1403〜1460 MiB とほぼ合う。系列長 128 までの 4 行では、ピークの大半がこの固定分で、活性化などの上乗せ（ピーク − 固定分）は 350 MiB 程度しかない。そのため、バッチを 8 から 2 に分けても、チェックポイントを有効にしても、ピークは 20 MiB ほどしか減らない。
+- 活性化の差が見えるのは後ろの 2 行で、系列長を 512 にすると上乗せが 2216 MiB に増え、ピークは 3675 MiB になる。ここで勾配チェックポイントを有効にすると、上乗せは 340 MiB まで減り、そのかわり 1 回の更新は 0.70 秒から 0.93 秒に遅くなる（逆伝播のときに中間結果を計算し直すため）。2 行目と 3 行目（系列長 128）でも、チェックポイントで 0.25 秒が 0.28 秒になっている。
+- 4 行目は系列長を 32 に縮めた例で、ピークは 3 行目と同じ 1750 MiB のまま、末尾が切れた口コミが 5 件出る。系列長を縮めるのは、メモリよりも、収まらない入力が増えることに注意して決める。
+- ピークは PyTorch が割り当てた量で、CUDA のコンテキストやキャッシュの分は含まない（`!nvidia-smi` の値はこれより大きい）。計測は同じ 8 件を繰り返す教材用の設定で、分類精度を評価するには別の検証データが要る。数値は Colab の T4 での 1 回の実行。

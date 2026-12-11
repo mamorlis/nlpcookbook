@@ -2,6 +2,7 @@
 """recipes/*.md から Colab 用ノートブック (notebooks/**/*.ipynb) と README の目次を生成する。
 
     python tools/build.py              # ノートブックと目次を生成 (実行はしない)
+    python tools/build.py --lint       # 書式・相互参照・表記ルールを検査し、警告があれば終了コード 1
     python tools/build.py --run        # 未実行・変更ありのレシピを実行して出力を埋め込む
     python tools/build.py --run -k bm25  # スラッグに bm25 を含むレシピだけ実行
     python tools/build.py --run --force  # すべて再実行
@@ -11,12 +12,16 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import concurrent.futures as cf
 import hashlib
 import json
 import re
+import shlex
+import subprocess
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +30,18 @@ SRC = ROOT / "recipes"
 OUT = ROOT / "notebooks"
 REPO = "mamorlis/nlpcookbook"
 BRANCH = "main"
+COLAB_BADGE = "https://colab.research.google.com/assets/colab-badge.svg"
+STARTER_SLUGS = ("nfkc", "janome", "wikipedia_api")
+README_FOOTER = (
+    "\n\n## 使い方\n\n"
+    "- **Colab で開く**: 目次のバッジをクリックします。自分用に書き換えるときは「ドライブにコピーを保存」してください。\n"
+    "- **Google Drive に置く**: `notebooks/` 以下を Drive の `Colab Notebooks/nlpcookbook/` にコピーすれば、Drive から直接開けます。\n\n"
+    "## レシピの追加・修正\n\n"
+    "ノートブックは `recipes/*.md` から自動生成しています。`.ipynb` を直接編集せず、Markdown を編集してから\n"
+    "`python tools/build.py` を実行してください。詳しくは [CONTRIBUTING.md](https://github.com/mamorlis/nlpcookbook/blob/main/CONTRIBUTING.md) を参照。\n\n"
+    "## ライセンス\n\n"
+    "[Apache License 2.0](https://github.com/mamorlis/nlpcookbook/blob/main/LICENSE)\n"
+)
 
 HEAD_RE = re.compile(r"^## (.+?)\s*\{([a-z0-9_]+)((?:\s+[a-z]+)*)\}\s*$")
 FENCE_RE = re.compile(r"^```python\s*$")
@@ -141,7 +158,7 @@ def code_cell(src: str) -> dict:
 
 
 def to_notebook(r: Recipe) -> dict:
-    badge = f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({r.colab_url})"
+    badge = f"[![Open In Colab]({COLAB_BADGE})]({r.colab_url})"
     notes = []
     if "gpu" in r.tags:
         notes.append("GPU ランタイム推奨（ランタイム → ランタイムのタイプを変更 → T4 GPU）")
@@ -153,6 +170,8 @@ def to_notebook(r: Recipe) -> dict:
     cells = [md_cell(head)]
     for kind, src in r.cells:
         cells.append(md_cell(src) if kind == "markdown" else code_cell(src))
+    for index, cell in enumerate(cells):
+        cell["id"] = f"cell-{index}"
     meta = {
         "colab": {"provenance": [], "toc_visible": True},
         "kernelspec": {"display_name": "Python 3", "name": "python3"},
@@ -166,22 +185,34 @@ def to_notebook(r: Recipe) -> dict:
 
 
 MAX_LINES = 60
-ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+ANSI_RE = re.compile(r"\x1b\[\??[0-9;]*[A-Za-z]")
 WIDGET_RE = re.compile(r"\d+%\|| \[00:00<|^(Text|IntSlider|Output|HBox|VBox)\(")
+INSTALL_PREFIXES = (
+    "!pip install",
+    "%pip install",
+    "!apt install",
+    "!apt-get install",
+    "!python -m spacy download",
+)
+
+
+def is_install_cell(source: str | list[str]) -> bool:
+    """空行とコメント行を除いたすべての行がインストール専用コマンドか判定する。"""
+    lines = [ln.strip() for ln in "".join(source).splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    return bool(lines) and all(ln.startswith(INSTALL_PREFIXES) for ln in lines)
 
 
 def clean_outputs(nb: dict) -> None:
     """警告・進捗バーなどを落として、読んで意味のある出力だけ残す。"""
     count = 0
     for cell in nb["cells"]:
-        cell.pop("id", None)
         if cell["cell_type"] != "code":
             continue
         count += 1
         cell["execution_count"] = count
         cell["metadata"] = {}
         outs = []
-        if "".join(cell["source"]).lstrip().startswith(("!pip", "%pip", "!apt", "!python -m spacy download")):
+        if is_install_cell(cell["source"]):
             cell["outputs"] = []  # インストールのログは残さない
             continue
         for o in cell.get("outputs", []):
@@ -197,6 +228,16 @@ def clean_outputs(nb: dict) -> None:
                 had_widget = any("widget" in k for k in data)
                 for k in [k for k in data if "widget" in k or k == "application/javascript"]:
                     del data[k]
+                if "text/html" in data:
+                    html = "".join(data["text/html"])
+                    if "<progress" in html:
+                        html = re.sub(r"\s*<div>\s*<progress\b[^>]*>.*?</progress>.*?</div>\s*", "", html, flags=re.DOTALL)
+                        if html.strip():
+                            data["text/html"] = html.splitlines(keepends=True) if isinstance(data["text/html"], list) else html
+                        else:
+                            del data["text/html"]
+                    elif not html.strip():
+                        del data["text/html"]
                 plain = "".join(data.get("text/plain", ""))
                 if set(data) <= {"text/plain"} and (had_widget or WIDGET_RE.search(plain)):
                     continue  # ウィジェットや進捗バーの残骸
@@ -242,11 +283,10 @@ def execute(r: Recipe, timeout: int) -> tuple[Recipe, dict | None, str]:
 def preinstall(recipes: list[Recipe]) -> None:
     """並列実行中に pip が競合しないよう、必要なパッケージを先にまとめて入れておく。"""
     import shlex
-    import subprocess
 
     for line in sorted({ln.strip() for r in recipes for kind, src in r.cells if kind == "code"
                         for ln in src.splitlines() if ln.startswith("!pip install")}):
-        res = subprocess.run([sys.executable, "-m", "pip", *shlex.split(line)[1:]],
+        res = subprocess.run([sys.executable, "-m", "pip", *shlex.split(line, comments=True)[1:]],
                              capture_output=True, text=True)
         if res.returncode:
             print(f"pip failed: {line}\n{res.stderr[-800:]}", flush=True)
@@ -259,11 +299,55 @@ def dump(nb: dict, path: Path) -> None:
         for o in cell.get("outputs", []):
             if isinstance(o.get("text"), str):
                 o["text"] = o["text"].splitlines(keepends=True)
+    ids = [cell["id"] for cell in nb["cells"]]
+    if len(set(ids)) != len(ids) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", i) for i in ids):
+        raise ValueError(f"{path}: セル ID が不正または重複しています")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def write_index(chapters: list[tuple[str, str, list[Recipe]]]) -> None:
+def cuda_available() -> bool:
+    """実行環境の Python で CUDA が使えるかを 1 回だけ確認する。"""
+    res = subprocess.run(
+        [sys.executable, "-c", "import torch; raise SystemExit(0 if torch.cuda.is_available() else 1)"],
+        capture_output=True,
+    )
+    return res.returncode == 0
+
+
+def build_readme(chapters: list[tuple[str, str, list[Recipe]]]) -> str:
+    """README.md 全体（冒頭・初めての方へ・目次・末尾）を組み立てて返す。"""
+    by_slug = {r.slug: r for _, _, rs in chapters for r in rs}
+    starter_lines = []
+    for slug in STARTER_SLUGS:
+        r = by_slug.get(slug)
+        if r is None:
+            raise ValueError(f"スターターレシピが見つかりません: {slug}")
+        badge = f"[![Open In Colab]({COLAB_BADGE})]({r.colab_url})"
+        starter_lines.append(f"- {r.ident} [{r.title}]({r.github_url}) {badge}")
+
+    header_lines = [
+        "# 自然言語処理クックブック",
+        "",
+        "自然言語処理の「やりたいこと」に対して「こうやればいい」をまとめた小ネタ集です。",
+        "1 レシピ = 1 ノートブックで、すべて Google Colab でそのまま実行できます。",
+        "",
+        "- 日本語のテキスト処理を中心に、英語・多言語も扱います。",
+        "- 各ノートブックは上から順に実行するだけで動きます（必要なライブラリのインストールを含む）。",
+        "- 実行結果を埋め込んであるので、GitHub 上で眺めるだけでも使えます。",
+        "- 理論や背景を体系的に学びたい方は、姉妹編の [自然言語処理の教科書](https://github.com/mamorlis/nlpbook) もあわせてご覧ください。",
+        "",
+        "## 初めての方へ",
+        "",
+        "次の3件は CPU で試せます。リンク先で実行例を読み、自分の文章で試すときは「Open In Colab」を開いてください。",
+        "",
+        *starter_lines,
+        "",
+        "目次の ⚡ は GPU ランタイム推奨、🔑 は API キーが必要なレシピです。",
+        "",
+        "## 目次",
+    ]
+
     total = sum(len(rs) for _, _, rs in chapters)
     main_total = sum(len(rs) for _, _, rs in chapters if rs and isinstance(rs[0].chapter_no, int))
     count = f"全 {main_total} レシピ（付録を含めると {total} レシピ）" if main_total != total else f"全 {total} レシピ"
@@ -282,18 +366,24 @@ def write_index(chapters: list[tuple[str, str, list[Recipe]]]) -> None:
         lines += ["| # | やりたいこと | Colab |", "|---|---|---|"]
         for r in rs:
             mark = "".join(m for t, m in (("gpu", " ⚡"), ("key", " 🔑")) if t in r.tags)
-            badge = f"[![Colab](https://colab.research.google.com/assets/colab-badge.svg)]({r.colab_url})"
+            badge = f"[![Colab]({COLAB_BADGE})]({r.colab_url})"
             lines.append(f"| {r.ident} | [{r.title}]({r.github_url}){mark} | {badge} |")
     lines += ["", "⚡ = GPU ランタイム推奨、🔑 = API キーが必要"]
     block = "\n".join(lines)
+
     readme = ROOT / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    start, end = "<!-- INDEX:START -->", "<!-- INDEX:END -->"
-    if start not in text:
-        raise SystemExit("README.md に INDEX マーカーがありません")
-    pre, rest = text.split(start, 1)
-    post = rest.split(end, 1)[1]
-    readme.write_text(f"{pre}{start}\n{block}\n{end}{post}", encoding="utf-8")
+    end = "<!-- INDEX:END -->"
+    if readme.exists():
+        text = readme.read_text(encoding="utf-8")
+        post = text.split(end, 1)[1] if end in text else README_FOOTER
+    else:
+        post = README_FOOTER
+    header = "\n".join(header_lines)
+    return f"{header}\n\n<!-- INDEX:START -->\n{block}\n{end}{post}"
+
+
+def write_index(chapters: list[tuple[str, str, list[Recipe]]]) -> None:
+    (ROOT / "README.md").write_text(build_readme(chapters), encoding="utf-8")
 
 
 def chapter_heading(no: int | str, title: str) -> str:
@@ -312,10 +402,314 @@ def slugify(title: str) -> str:
     return s.replace(" ", "-")
 
 
+def _sanitize_prose(text: str) -> str:
+    """インラインコードと Markdown リンクの URL を除いて、散文の検査用テキストを作る。"""
+    # ASCII のみのコードは "CODE" に（(`oracle=True`) を検出するため）、日本語を含むコードは "日本語" に置換する
+    text = re.sub(r"`([^`]+)`", lambda m: "CODE" if m.group(1).isascii() else "日本語", text)
+    return re.sub(r"\]\([^)]+\)", "]", text)
+
+
+def _is_md_punct(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in ("P", "S")
+
+
+def _find_broken_bold(text: str) -> list[str]:
+    """CommonMark の隣接規則により太字にならない **...** を検出する。"""
+    kept: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            kept.append(line)
+    clean = "\n".join(kept)
+    # インラインコード・数式・リンク URL の中身だけを同じ文字数で伏せ、前後の記号境界はそのまま保つ
+    masked = re.sub(r"(`+)(.+?)\1", lambda m: m.group(1) + re.sub(r"[^\n]", "a", m.group(2)) + m.group(1), clean, flags=re.DOTALL)
+    masked = re.sub(r"\$\$(.+?)\$\$", lambda m: "$$" + re.sub(r"[^\n]", "a", m.group(1)) + "$$", masked, flags=re.DOTALL)
+    masked = re.sub(r"(?<!\$)\$(?!\$)([^\$\n]+?)\$(?!\$)", lambda m: "$" + "a" * len(m.group(1)) + "$", masked)
+    masked = re.sub(r"\]\(([^)\n]+)\)", lambda m: "](" + "a" * len(m.group(1)) + ")", masked)
+
+    broken: list[str] = []
+    for raw_line, line in zip(clean.splitlines(), masked.splitlines()):
+        spans = list(re.finditer(r"(?<!\*)\*\*(?!\*)", line))
+        for i in range(0, len(spans) - 1, 2):
+            om, cm = spans[i], spans[i + 1]
+            o_before = line[om.start() - 1] if om.start() > 0 else ""
+            o_after = line[om.end()] if om.end() < len(line) else ""
+            c_before = line[cm.start() - 1] if cm.start() > 0 else ""
+            c_after = line[cm.end()] if cm.end() < len(line) else ""
+            open_bad = (
+                not o_after
+                or o_after.isspace()
+                or (_is_md_punct(o_after) and bool(o_before) and not o_before.isspace() and o_before != "*" and not _is_md_punct(o_before))
+            )
+            close_bad = (
+                not c_before
+                or c_before.isspace()
+                or (_is_md_punct(c_before) and bool(c_after) and not c_after.isspace() and not _is_md_punct(c_after))
+            )
+            if open_bad or close_bad:
+                ctx = raw_line[max(0, om.start() - 4) : min(len(raw_line), cm.end() + 4)]
+                broken.append(ctx)
+        if len(spans) % 2 == 1:
+            um = spans[-1]
+            broken.append(raw_line[max(0, um.start() - 4) : min(len(raw_line), um.end() + 4)])
+    return broken
+
+
+def _scan_quoted(text: str, start: int) -> tuple[str | None, int]:
+    """start 位置の '「' に対応する '」' までをネストを数えて取り出す。"""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == "「":
+            depth += 1
+        elif text[i] == "」":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1 : i], i + 1
+    return None, len(text)
+
+
+NON_COLAB_MODULES = {
+    "fugashi", "unidic", "unidic_lite", "ipadic", "mecab", "MeCab",
+    "sudachipy", "sudachidict_core", "janome", "pyknp", "kytea", "Mykytea",
+    "pyopenjtalk", "neologdn", "jaconv", "mojimoji", "zenhan", "ftfy",
+    "trafilatura", "fitz", "docx", "datasketch", "evaluate",
+    "sacrebleu", "rouge_score", "bert_score", "comet", "sklearn_crfsuite",
+    "seqeval", "rank_bm25", "faiss", "qdrant_client", "chromadb", "bm25s",
+    "umap", "hdbscan", "bertopic", "optuna", "cleanlab", "krippendorff",
+    "matplotlib_fontja", "errant", "spacy_udpipe", "stanza", "ginza", "kwja",
+    "ja_timex", "symspellpy", "spellchecker", "Levenshtein", "rapidfuzz",
+    "vllm", "bitsandbytes", "outlines", "trl", "gradio", "whisper",
+    "faster_whisper", "gtts", "edge_tts", "anthropic", "genai", "tiktoken",
+    "llama_cpp", "tuned_lens", "nnsight", "pycocoevalcap", "open_clip",
+    "datatrove", "kenlm", "CaboCha", "loguru", "rhoknp", "pendulum",
+    "marisa_trie",
+}
+
+PIP_PROVIDERS: dict[str, set[str]] = {
+    "fitz": {"pymupdf"},
+    "docx": {"python-docx"},
+    "MeCab": {"mecab-python3", "fugashi"},
+    "mecab": {"mecab-python3", "fugashi"},
+    "unidic_lite": {"unidic-lite", "transformers"},
+    "comet": {"unbabel-comet"},
+    "spellchecker": {"pyspellchecker"},
+    "Mykytea": {"kytea", "mykytea"},
+    "Levenshtein": {"python-levenshtein", "levenshtein"},
+    "genai": {"google-genai"},
+    "whisper": {"openai-whisper"},
+    "open_clip": {"open-clip-torch"},
+    "faiss": {"faiss-cpu", "faiss-gpu"},
+    "umap": {"umap-learn"},
+    "llama_cpp": {"llama-cpp-python"},
+    # 推移的依存
+    "rhoknp": {"kwja"},
+    "pendulum": {"ja-timex"},
+    "loguru": {"datatrove"},
+    "sacrebleu": {"unbabel-comet"},
+}
+
+
+def _join_continuations(lines: list[str]) -> list[str]:
+    """バックスラッシュで続く複数行を 1 行につなぐ。"""
+    joined: list[str] = []
+    buf = ""
+    for line in lines:
+        if buf:
+            buf += " " + line.lstrip()
+        else:
+            buf = line
+        if buf.endswith("\\"):
+            buf = buf[:-1]
+        else:
+            joined.append(buf)
+            buf = ""
+    if buf:
+        joined.append(buf)
+    return joined
+
+
+def _strip_magic_lines(src: str) -> str:
+    """! / % で始まるシェル・マジック行（複数行継続を含む）を除いた Python コードを返す。"""
+    lines = src.splitlines()
+    if lines and lines[0].lstrip().startswith("%%"):
+        return ""
+    kept: list[str] = []
+    in_magic_cont = False
+    for line in lines:
+        stripped = line.lstrip()
+        if in_magic_cont:
+            in_magic_cont = line.rstrip().endswith("\\")
+            continue
+        if stripped.startswith(("!", "%")):
+            in_magic_cont = line.rstrip().endswith("\\")
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def _extract_imports(src: str) -> tuple[set[str], set[str]]:
+    """コードセルからトップレベル import 名と sys.path に追加されたローカルモジュール候補を返す。"""
+    clean = _strip_magic_lines(src)
+    mods: set[str] = set()
+    local_dirs: set[str] = set()
+    if not clean.strip():
+        return mods, local_dirs
+    try:
+        tree = ast.parse(clean)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    mods.add(alias.name.split(".")[0])
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                mods.add(node.module.split(".")[0])
+    except SyntaxError:
+        for line in clean.splitlines():
+            m = re.match(r"^\s*import\s+(.+)", line)
+            if m:
+                for part in m.group(1).split(","):
+                    name = part.strip().split()[0].split(".")[0]
+                    if name:
+                        mods.add(name)
+            m = re.match(r"^\s*from\s+([A-Za-z0-9_]+)\s+import\b", line)
+            if m:
+                mods.add(m.group(1))
+    for m in re.finditer(r"""sys\.path\.(?:insert|append)\([^)]*?["']([^"']+)["']""", clean):
+        tail = Path(m.group(1)).name
+        if tail:
+            local_dirs.add(tail.removesuffix("-py"))
+    return mods, local_dirs
+
+
+def _extract_installed_packages(code_cells: list[str]) -> tuple[set[str], set[str]]:
+    """コードセル内の pip install と %%writefile から、インストール済みパッケージ名とローカル .py 名を集める。"""
+    installed: set[str] = set()
+    local_mods: set[str] = set()
+    skip_next_flags = {"-i", "--index-url", "--extra-index-url", "-f", "--find-links", "-r", "--requirement",
+                       "-c", "--constraint", "-e", "--editable", "-t", "--target", "--prefix", "--root"}
+    for src in code_cells:
+        lines = src.splitlines()
+        if lines and lines[0].lstrip().startswith("%%writefile"):
+            parts = lines[0].split()
+            if len(parts) >= 2 and parts[1].endswith(".py"):
+                local_mods.add(Path(parts[1]).stem)
+        for line in _join_continuations(lines):
+            s = line.strip()
+            if not s.startswith(("!", "%")):
+                continue
+            cmd = s.lstrip("!%").strip()
+            # 複合コマンドを && / ; / || で分け、直前の cd <dir> も覚えておく
+            cur_dir = ""
+            for seg in re.split(r"\s*(?:&&|\|\||;)\s*", cmd):
+                seg = seg.strip()
+                if seg.startswith("cd "):
+                    cur_dir = Path(seg[3:].strip().split()[0]).name
+                m = re.search(r"\b(?:pip3?|python3?\s+-m\s+pip)\s+install\b(.*)", seg)
+                if not m:
+                    continue
+                try:
+                    tokens = shlex.split(m.group(1), comments=True)
+                except ValueError:
+                    tokens = m.group(1).split()
+                skip = False
+                for tok in tokens:
+                    if skip:
+                        skip = False
+                        continue
+                    if tok in skip_next_flags:
+                        skip = True
+                        continue
+                    if tok.startswith("-") or tok in {">", ">>", "2>&1", "|"} or tok.startswith((">", "<")):
+                        continue
+                    if tok in {".", "./"} and cur_dir:
+                        installed.add(cur_dir.lower())
+                    elif "/" in tok or tok.endswith(".whl"):
+                        stem = Path(tok.rstrip("/")).name
+                        if stem in {"python", "python3"}:
+                            stem = Path(tok.rstrip("/")).parent.name
+                        if stem:
+                            installed.add(stem.lower())
+                    else:
+                        pkg = re.split(r"[=<>!~\[;]", tok)[0].strip().lower()
+                        if pkg:
+                            installed.add(pkg)
+                            installed.add(pkg.replace("_", "-"))
+    return installed, local_mods
+
+
+def lint_chapters(chapters: list[tuple[str, str, list[Recipe]]]) -> list[str]:
+    """章タイトル・レシピタイトルの相互参照、全角括弧、CommonMark 強調、非推奨パッケージ、pip install 漏れを検査する。"""
+    warnings: list[str] = []
+    chap_titles = {ct for ct, _, _ in chapters}
+    recipe_titles = {r.title for _, _, rs in chapters for r in rs}
+    chap_ref_re = re.compile(r"「([^」]+)」の章")
+    recipe_ref_re = re.compile(r"(?:(?:この章|「[^」]+」の章|[^\s、。（「]+の章)の|(?:前|次)のレシピ)(?=「)")
+    fw_ascii_re = re.compile(r"（([\x20-\x7E]+)）")
+    fw_space_re = re.compile(r"（ | ）")
+
+    for ct, intro, rs in chapters:
+        chap_dir = rs[0].chapter_dir if rs else ct
+        prose_targets: list[tuple[str, str]] = [(f"{chap_dir} (intro)", intro)] if intro else []
+        for r in rs:
+            prose_targets.append((f"{r.ident} {r.slug} (title)", r.title))
+            code_cells: list[str] = []
+            for kind, src in r.cells:
+                if kind == "markdown":
+                    prose_targets.append((f"{r.ident} {r.slug}", src))
+                elif kind == "code":
+                    code_cells.append(src)
+                    if "japanize-matplotlib" in src or "japanize_matplotlib" in src:
+                        warnings.append(f"{r.ident} {r.slug}: 非推奨の japanize-matplotlib が使われています")
+            imported: set[str] = set()
+            local_mods: set[str] = set()
+            for src in code_cells:
+                mods, dirs = _extract_imports(src)
+                imported |= mods
+                local_mods |= dirs
+            installed, write_mods = _extract_installed_packages(code_cells)
+            local_mods |= write_mods
+            for mod in sorted((imported - local_mods) & NON_COLAB_MODULES):
+                accepted = {mod.lower(), mod.lower().replace("_", "-")} | PIP_PROVIDERS.get(mod, set())
+                if not (accepted & installed):
+                    warnings.append(f"{r.ident} {r.slug}: {mod} に対応する !pip install が見つかりません")
+
+        for loc, raw in prose_targets:
+            prose = _sanitize_prose(raw)
+            for m in chap_ref_re.finditer(prose):
+                if m.group(1) not in chap_titles:
+                    warnings.append(f"{loc}: 章タイトルの参照が見つかりません: 「{m.group(1)}」")
+            for m in recipe_ref_re.finditer(prose):
+                pos = m.end()
+                while pos < len(prose):
+                    title, end = _scan_quoted(prose, pos)
+                    if title is None:
+                        warnings.append(f"{loc}: レシピ参照の括弧が閉じていません: {prose[pos:pos + 30]!r}")
+                        break
+                    if title not in recipe_titles:
+                        warnings.append(f"{loc}: レシピの参照が見つかりません: 「{title}」")
+                    nxt = re.match(r"^(?:[とや・、]?\s*)?(?=「)", prose[end:])
+                    if not nxt:
+                        break
+                    pos = end + nxt.end()
+            for m in fw_ascii_re.finditer(prose):
+                warnings.append(f"{loc}: ASCII のみに全角括弧が使われています: {m.group(0)}")
+            for m in fw_space_re.finditer(prose):
+                ctx = prose[max(0, m.start() - 10) : min(len(prose), m.end() + 10)].replace("\n", " ")
+                warnings.append(f"{loc}: 全角括弧の内側に空白があります: ...{ctx}...")
+            for ctx in _find_broken_bold(raw):
+                warnings.append(f"{loc}: CommonMark で太字にならない ** があります: {ctx}")
+
+    return warnings
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", action="store_true", help="レシピを実行して出力を埋め込む")
     ap.add_argument("--force", action="store_true", help="実行済みでも再実行する")
+    ap.add_argument("--allow-cpu-for-gpu", action="store_true", help="CPU 環境でも gpu タグのレシピを実行する")
+    ap.add_argument("--lint", action="store_true", help="書式・相互参照・表記ルールを検査し、警告があれば終了コード 1 で終了する")
     ap.add_argument("-k", default="", help="スラッグまたは章ディレクトリ名の部分一致で絞り込む")
     ap.add_argument("-j", type=int, default=3, help="並列数")
     ap.add_argument("--timeout", type=int, default=1200)
@@ -328,21 +722,33 @@ def main() -> None:
     if dup:
         raise SystemExit(f"スラッグが重複しています: {sorted(dup)}")
 
+    has_cuda = cuda_available() if args.run and not args.allow_cpu_for_gpu else False
+
+    existing_by_slug: dict[str, dict] = {}
+    for p in sorted(OUT.glob("**/*.ipynb")):
+        nb_old = json.loads(p.read_text(encoding="utf-8"))
+        slug_old = nb_old.get("metadata", {}).get("nlpcookbook", {}).get("slug")
+        if slug_old:
+            existing_by_slug[slug_old] = nb_old
+
     todo: list[Recipe] = []
     wanted = set()
     for r in recipes:
         path = ROOT / r.relpath
         wanted.add(path)
-        old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else existing_by_slug.get(r.slug)
         old_meta = (old or {}).get("metadata", {}).get("nlpcookbook", {})
         reusable = old_meta.get("executed") and old_meta.get("digest") == r.digest
         selected = args.k in r.slug or args.k in r.chapter_dir
         runnable = "norun" not in r.tags and "key" not in r.tags
         if args.run and runnable and selected and (args.force or not reusable):
-            todo.append(r)
-            if not old:
-                dump(to_notebook(r), path)
-            continue
+            if "gpu" in r.tags and not args.allow_cpu_for_gpu and not has_cuda:
+                print(f"skip {r.ident} {r.slug} (gpu recipe on CPU host; pass --allow-cpu-for-gpu to override)")
+            else:
+                todo.append(r)
+                if not path.exists():
+                    dump(to_notebook(r), path)
+                continue
         nb = to_notebook(r)
         if reusable:  # コードが同じなら実行済みの出力を引き継ぐ
             code_old = [c for c in old["cells"] if c["cell_type"] == "code"]
@@ -359,8 +765,21 @@ def main() -> None:
         stale.unlink()
         print(f"removed {stale.relative_to(ROOT)}")
 
+    for d in sorted((p for p in OUT.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        if not any(d.iterdir()):
+            d.rmdir()
+
     write_index(chapters)
     print(f"{len(recipes)} recipes / {len(chapters)} chapters")
+
+    warnings = lint_chapters(chapters)
+    for w in warnings:
+        print(f"lint: {w}", file=sys.stderr)
+    if args.lint:
+        if warnings:
+            print(f"lint: {len(warnings)} warnings", file=sys.stderr)
+            sys.exit(1)
+        print("lint: 0 warnings")
 
     failed = []
     if todo:

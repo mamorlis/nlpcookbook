@@ -1,6 +1,6 @@
 # 日本語の形態素解析と文分割
 
-MeCab (fugashi)・Sudachi・Janome・Juman++・KyTea で単語に区切り、品詞や原形、読みを取り出す。NEologd のような辞書の追加、KyTea のモデルの学習による分野への適応、解析器の比べ方、pyopenjtalk による発音・モーラ数・アクセント、文への分割と句読点の復元も扱う。単語分割や品詞タグ付けの仕組み（系列ラベリング、HMM、ビタビアルゴリズム）を自分で実装するレシピは、付録の「仕組みを理解するための実装」にある。
+MeCab (fugashi)・Sudachi・Janome・Juman++・KyTea で単語に区切り、品詞や原形、読みを取り出す。FLR や C-value による専門用語の候補の抽出、NEologd や MeCab・Sudachi・Janome へのユーザー辞書の追加、解析器の比べ方、KyTea のモデルの学習による分野への適応、pyopenjtalk による発音・モーラ数・アクセント、文への分割と句読点の復元も扱う。単語分割や品詞タグ付けの仕組み（系列ラベリング、HMM、ビタビアルゴリズム）を自分で実装するレシピは、付録の「仕組みを理解するための実装」にある。日本語の形態素解析や辞書の構築・運用については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の第 3 章・第 5 章も参照。
 
 ## MeCab (fugashi + UniDic) で形態素解析する {mecab_fugashi}
 
@@ -25,7 +25,7 @@ print(tagger.parse("すもももももももものうち"))
 ```
 
 - `unidic-lite` は軽量版の UniDic。最新のフル版は `pip install unidic && python -m unidic download`（約 1GB）。
-- UniDic は短単位なので「雪国」「であった」などが細かく切れる。長めの単位が欲しければ Sudachi の C モードか IPA 辞書を使う。
+- UniDic は短単位なので「で / あっ / た」のように助動詞の連なりなどが細かく切れる（複合名詞の「国立国会図書館」なども 4 語に分かれる）。長めの単位が欲しければ Sudachi の C モード（「選挙管理委員会」が 1 語になる。ただし「国立国会図書館」は C モードでも「国立 / 国会 / 図書館」）や IPA 辞書を使う。
 - `lemma` は語彙素（「だ」「有る」「トンネル-tunnel」のように代表表記になる）。活用を戻しただけの形が欲しければ `orthBase` を使う。
 
 ## 分かち書きする {wakati}
@@ -66,23 +66,27 @@ from fugashi import Tagger
 
 tagger = Tagger()
 KEEP = {"名詞", "動詞", "形容詞", "形状詞", "副詞"}
+STOP_LEMMA = {"為る", "居る", "有る", "成る", "事", "物", "所"}  # する・いる・ある・なる・こと・もの・ところ
 
 def content_words(text):
-    words = []
+    words, prev = [], None
     for w in tagger(text):
         f = w.feature
-        if f.pos1 not in KEEP:
-            continue
-        if f.pos2 in ("非自立可能", "数詞"):   # 「する」「いる」「こと」や数字を除く
+        aux = f.pos2 == "非自立可能" and prev is not None and prev.feature.pos2 == "接続助詞"  # 「見ている」「散っていく」の補助用言
+        prev = w
+        if f.pos1 not in KEEP or f.pos2 == "数詞" or f.lemma in STOP_LEMMA or aux:
             continue
         words.append(f.orthBase or w.surface)  # 未知語は orthBase が None
     return words
 
 print(content_words("昨日、美しい桜の花が静かに散っていくのを3人で眺めていました。"))
+print(content_words("大切なことを話す。天気が良いので映画を見る。"))
 ```
 
-- UniDic の `非自立可能` は「する・いる・ある・こと・もの」など機能語的な語をまとめて落とせて便利。
-- IPA 辞書の場合は `pos1` が「非自立」「接尾」「代名詞」「数」のものを除く。
+- UniDic の `非自立可能` は「補助用言にもなりうる」という語彙の属性で、文中での使われ方は表さない。`pos2 == "非自立可能"` で一律に落とすと、「天気が良い」の「良い」や「映画を見る」の「見る」のような本動詞・本形容詞まで消える。一方「こと」「もの」は普通名詞なので、この条件では落ちない。
+- そこで、機能語的な語は語彙素 (`lemma`) のストップリストで落とし、「見ている」「散っていく」のように「て」に続く非自立可能の用言だけを補助用言として落としている。
+
+- IPA 辞書の場合は `pos2`（品詞細分類 1、`GenericTagger` では `f[1]`）が「非自立」「接尾」「代名詞」「数」のものを除く。
 
 ## 漢字の読みを取得してふりがな（ルビ）を付ける {furigana}
 
@@ -140,12 +144,17 @@ for w in tagger("食べられなかったので、早く帰りましょうと言
 ```
 
 ```python
-# 応用: 文末が「です・ます」体かどうかの判定
+# 応用: 文末が「です・ます」体かどうかの判定（文中の「ですが」などに反応しないよう、文末の助動詞の連なりだけを見る）
 def is_polite(sentence):
-    lemmas = [w.feature.lemma for w in tagger(sentence) if w.feature.pos1 == "助動詞"]
-    return any(l in ("です", "ます") for l in lemmas)
+    words = [w for w in tagger(sentence) if w.feature.pos1 not in ("補助記号", "空白")]
+    tail = []
+    for w in reversed(words):
+        if w.feature.pos1 != "助動詞" and not (w.feature.pos1 == "助詞" and w.feature.pos2 == "終助詞"):
+            break
+        tail.append(w.feature.lemma)
+    return any(l in ("です", "ます") for l in tail)
 
-for s in ["明日は雨が降るでしょう。", "明日は雨が降るだろう。", "ご飯を食べました。", "ご飯を食べた。"]:
+for s in ["明日は雨が降るでしょう。", "明日は雨が降るだろう。", "ご飯を食べました。", "ご飯を食べた。", "雨ですが、行く。", "行きますよ。"]:
     print(is_polite(s), s)
 ```
 
@@ -160,7 +169,7 @@ for s in ["明日は雨が降るでしょう。", "明日は雨が降るだろ�
 ```python
 from sudachipy import Dictionary, SplitMode
 
-tokenizer = Dictionary().create()
+tokenizer = Dictionary().tokenizer()
 text = "東京都の 小池知事が会見した。"
 for m in tokenizer.tokenize(text, SplitMode.C):
     print(m.begin(), m.end(), repr(m.surface()), repr(text[m.begin():m.end()]))
@@ -267,7 +276,128 @@ text = "深層学習に基づく自然言語処理では、大規模言語モデ
 print(Counter(compound_nouns(text)).most_common())
 ```
 
-- 専門用語抽出の最も単純なベースライン。頻度や連接の多様性でスコア付けすると用語抽出らしくなる。
+- 専門用語抽出の最も単純なベースライン。頻度や連接の多様性でスコア付けすると用語抽出らしくなる（この章の「専門用語の候補を FLR と C-value でスコア付けして抽出する」）。
+
+## 専門用語の候補を FLR と C-value でスコア付けして抽出する {term_extraction}
+
+専門的な文書から、その分野の用語らしい語（単名詞と複合名詞）を、頻度だけでなく「どれだけ多様な語と結び付くか」や「より長い語の一部としてだけ出ていないか」も考えてスコア付けし、上位から取り出したい。名詞の連続を候補にして、中川・森の FLR と Frantzi らの C-value を自分で実装する。題材は青空文庫の中谷宇吉郎『雪』（1938 年）。
+
+```python
+!pip install -q fugashi unidic-lite
+```
+
+```python
+import requests
+from bs4 import BeautifulSoup
+
+# 青空文庫の中谷宇吉郎『雪』の XHTML 版 (Shift_JIS)。ルビ（読み）と入力者の注記を除いて本文だけにする
+url = "https://www.aozora.gr.jp/cards/001569/files/52468_49669.html"
+soup = BeautifulSoup(requests.get(url, timeout=60).content.decode("cp932"), "html.parser")
+for tag in soup.select("rp, rt, span.notes"):
+    tag.decompose()
+text = soup.select_one("div.main_text").get_text()
+lines = [l.strip() for l in text.splitlines() if l.strip()]
+print(len(text), "文字、", len(lines), "行")
+print(next(l for l in lines if len(l) > 50)[:100])
+```
+
+```python
+from collections import Counter
+from fugashi import Tagger
+
+tagger = Tagger()
+STOP = {"こと", "もの", "ところ"}   # 形式名詞（unidic-lite では普通名詞の一般・サ変可能・副詞可能に分かれる）
+
+def is_part(w):
+    """複合名詞を作る語か（名詞・接頭辞・接尾辞。数詞、「的」、副詞的・助数詞的な名詞は除く）"""
+    f = w.feature
+    return (f.pos1 in ("名詞", "接頭辞", "接尾辞") and f.pos2 not in ("数詞", "形状詞的")
+            and f.pos3 not in ("副詞可能", "助数詞可能") and w.surface not in STOP)
+
+def noun_seqs(line):
+    """名詞の連続を（語, 品詞）のタプルで返す。先頭の接尾辞と末尾の接頭辞は外す"""
+    seqs, buf = [], []
+    for w in list(tagger(line)) + [None]:
+        if w is not None and is_part(w):
+            buf.append((w.surface, w.feature.pos1))
+            continue
+        while buf and buf[0][1] == "接尾辞":
+            buf.pop(0)
+        while buf and buf[-1][1] == "接頭辞":
+            buf.pop()
+        if buf:
+            seqs.append(tuple(buf))
+        buf = []
+    return seqs
+
+raw = [s for l in lines for s in noun_seqs(l)]
+POS = {w: p for s in raw for w, p in s}
+seqs = [tuple(w for w, _ in s) for s in raw]      # 出現ごとの候補（語のタプル）
+freq = Counter(seqs)                               # 候補がそのままの形（より長い名詞連続の一部でなく）で出た回数
+print("候補の出現:", len(seqs), " 異なり:", len(freq), " うち複合名詞:", sum(len(s) > 1 for s in freq))
+```
+
+```python
+import math
+from collections import defaultdict
+
+# FLR（中川・森）: 単名詞 N の左右に連接する単名詞の異なり数 LN(N), RN(N) から、候補 CN = N1…NL の
+#   LR(CN) = (Π (LN(Ni)+1)(RN(Ni)+1)) ^ (1/2L)、FLR(CN) = f(CN) × LR(CN)（f は単独での出現回数）
+left, right = defaultdict(set), defaultdict(set)
+for s in freq:
+    for a, b in zip(s, s[1:]):
+        right[a].add(b)
+        left[b].add(a)
+
+def lr(s):
+    return math.prod((len(left[n]) + 1) * (len(right[n]) + 1) for n in s) ** (1 / (2 * len(s)))
+
+flr = {s: freq[s] * lr(s) for s in freq}
+for n in ["結晶", "雪", "研究"]:
+    examples = [("".join(s), f) for s, f in freq.most_common() if n in s and len(s) > 1][:4]
+    print(f"{n}: 左 {len(left[n])} 種、右 {len(right[n])} 種、LR {lr((n,)):.1f}、単独 {freq[(n,)]} 回、例 {examples}")
+
+# C-value（Frantzi ら）: 2 語以上の候補 a について
+#   C(a) = log2|a| × f(a)                          （a がより長い候補に含まれないとき）
+#   C(a) = log2|a| × (f(a) − t(a) / c(a))          （t: より長い候補の中での出現回数、c: その長い候補の種類数）
+# f(a) はより長い候補の一部としての出現も数える。長い候補から順に、単独の出現回数を部分列に配る
+def spans(s):
+    for i in range(len(s)):
+        for j in range(i + 2, len(s) + 1):
+            if (i, j) != (0, len(s)) and POS[s[i]] != "接尾辞" and POS[s[j - 1]] != "接頭辞":
+                yield s[i:j]
+
+sub = Counter()
+for s in seqs:
+    if len(s) > 1:
+        sub[s] += 1
+        sub.update(spans(s))
+t, c, cvalue = Counter(), Counter(), {}
+for a in sorted(sub, key=len, reverse=True):
+    cvalue[a] = math.log2(len(a)) * (sub[a] - (t[a] / c[a] if c[a] else 0))
+    for b in spans(a):
+        t[b] += sub[a] - t[a]
+        c[b] += 1
+print("C-value を付けた候補:", len(cvalue))
+```
+
+```python
+import pandas as pd
+
+def top(score, k=20, multi=False):
+    items = [s for s in sorted(score, key=score.get, reverse=True) if not multi or len(s) > 1]
+    return [f"{''.join(s)} ({score[s]:.0f})" for s in items[:k]]
+
+pd.DataFrame({"頻度（複合名詞）": top(freq, multi=True), "FLR": top(flr), "FLR（複合名詞）": top(flr, multi=True),
+              "C-value": top(cvalue)}, index=range(1, 21))
+```
+
+- 候補は、この章の「連続する名詞をつなげて複合名詞を抽出する」と同じく名詞の連続（UniDic の短単位をつないだもの）。そこに「こと・もの」などの形式名詞、副詞的に使う名詞（時・上・ため）、助数詞的な名詞（度・年）、数詞、「的」を加えないという条件を足した。「雪の結晶」のように助詞をはさむ用語は取れない。
+- FLR は、多くの異なる語と複合語を作る単名詞を重要な構成要素とみなし、その語を含む候補を上げる。「結晶」は左に 16 種、右に 19 種の語が付き（「側面結晶」「平板結晶」「結晶形」「結晶質」など）LR が 18.4、「研究」は左 3 種・右 9 種で 6.3 だった。『雪』では単名詞の「結晶」「雪」が飛び抜けて高く、複合名詞だけで見ると「水蒸気」「樹枝状」「角板」「雪華」「人工雪」が上位に来た。頻度に掛け算するので、頻度の高い一般語（「研究」「図」「写真」）も上位に残る。
+- C-value は、長い候補ほど重み (log2|a|) を付け、より長い候補の一部として出た回数も数えたうえで、それを含む長い候補の種類数で割った分を割り引く。決まった長い候補の中にしか出ない部分列は低くなり、いろいろな長い候補に入る語は上がる（「六角板」「小角板」「角板状」に入る「角板」は、単独の頻度 34 より高い 45 になった）。log2 1 = 0 なので単名詞にはスコアが付かず、2 語以上の候補の順位付けに向く。『雪』では長い候補が少ないので、上位は複合名詞の頻度順に近く、3 語の「顕微鏡写真」「雪華図説」は頻度より上がった。
+- どちらも正解のない教師なしの順位付けなので、上位を人が見て用語集や辞書の候補にする使い方が基本。分野の文書の頻度を一般の文書（新聞や Wikipedia など）の頻度と比べる方法（TF-IDF や対数尤度比）を組み合わせると、「研究」「写真」のような一般語を下げられる。取り出した用語を MeCab のユーザー辞書に入れるには、この章の「MeCab (fugashi + UniDic) にユーザー辞書を追加する」を参照。
+- FLR と C-value をまとめて計算する Python 版の termextract もあるが、PyPI には登録されていない（検証時に `pip install termextract` では入らなかった）。ここでは定義どおりに数十行で実装した。FLR の LR は、ここでは連接の異なり数で数えた（延べ数で数える流儀もある）。
+- 『雪』（中谷宇吉郎、1938 年）は著作権の保護期間が満了しており、青空文庫の本文は自由に使える（入力・校正は青空文庫のボランティア）。
 
 ## 日本語のストップワードを除去する {stopwords_ja}
 
@@ -295,6 +425,7 @@ def tokenize(text):
 print(tokenize("これは私が昨日行った実験の結果であると思います。"))
 ```
 
+- 例の「私が昨日行った実験」は「おこなった」の意味だが、「行く」と解析されている。そのため `MY_STOP` に足した「行う」が効いていない。表記の曖昧性で原形を誤ることがあるので、ストップワードは解析結果を見ながら決める。
 - 品詞フィルタ（助詞・助動詞・記号を落とす）とストップワードリストの併用が基本。
 - コーパスから自動で作る方法もある: 文書頻度が極端に高い語を落とす (`TfidfVectorizer(max_df=0.8)`)。
 
@@ -356,6 +487,7 @@ for w in sorted(words, key=reading):
     print(reading(w), w, sep="\t")
 ```
 
+- ここでのソートは、読みのひらがなの文字コード順で、索引の正式な規則（JIS X 4061 など）とは違う。たとえば長音記号「ー」はすべてのひらがなより後ろに並ぶので、「げーむ」が「げんご」の後になる。長音は直前の母音に置き換える、清音・濁音は最初の比較では区別しない、などの処理をキーに加えると索引の順に近づく。
 - 固有名詞や専門用語は読みを誤ることがあるので、最終的には人手の確認が必要。
 
 ## DataFrame の大量テキストをまとめて分かち書きする {tokenize_pandas}
@@ -509,9 +641,114 @@ for q in ["東京大学", "コロナ", "新型コロナウイルス感染症"]:
 - インストーラーは元の IPA 辞書の tar.gz を自分でダウンロードし（SHA-1 で照合）、パッチを当ててビルドする。検証時（2026 年 11 月）は、最初のダウンロード先 osdn.net が名前解決できず、次の Google ドライブからも正しいファイルが得られず（SHA-1 が合わない）、3 番目の SourceForge から取得された（上の出力の `Try to download from` の行）。`-n` は GitHub の最新版に更新してからインストール、`-y` はテスト結果の確認を省略、`-u` はインストール先が自分のディレクトリでなくても sudo を使わずに `make install` する（付けないと Colab では `sudo make install` を通る）。インストール先は `mecab-config --dicdir` の下（Colab では `/usr/lib/x86_64-linux-gnu/mecab/dic/mecab-ipadic-neologd`）で、`-p ディレクトリ` で変えられる。
 - README の目安では、標準のインストールに空きメモリが最低 2GB（推奨 6GB）必要。手元の検証では、ビルド中の最大のプロセスのメモリ使用量（最大常駐サイズ）は約 1.6GB、できた `sys.dic` は上の出力のとおり 866M（README では約 910MB）だった。`--ignore_adverb` などの `--ignore_*` で一部の辞書を外すと小さくなり（README によれば全部指定して約 300MB 減る）、`-a` では標準では入らない低頻度の日時・数量表現などもすべて入る。Colab のランタイムを作り直すとインストールはやり直しになる。
 
+## MeCab (fugashi + UniDic) にユーザー辞書を追加する {mecab_userdic}
+
+UniDic で細かく切れてしまう専門用語や固有名詞を、MeCab のユーザー辞書に登録して 1 語にしたい。CSV に表層形・左右文脈 ID・生起コスト・品詞・読みを書き、`mecab-dict-index` に当たるコンパイラで `user.dic` にして `Tagger('-u user.dic')` で読み込む。fugashi の wheel にはコンパイラが同梱されているので、apt で MeCab を入れなくてよい。
+
+```python
+!pip install -q fugashi unidic-lite
+```
+
+```python
+from fugashi import Tagger
+
+tagger = Tagger()
+# 各語の左文脈 ID (%phl)・右文脈 ID (%phr)・生起コスト (%pw) と品詞を出す出力形式
+info = Tagger(r'-O "" -F "%m\t%phl\t%phr\t%pw\t%f[0],%f[1],%f[2]\n" -U "%m\t%phl\t%phr\t%pw\t未知語\n"')
+
+sents = ["大規模言語モデルで検索拡張生成を試す。", "外国人参政権について話し合った。",
+         "形態素解析にフガシを使う。", "都立大に行く。"]
+for s in sents:
+    print(" | ".join(w.surface for w in tagger(s)))
+print()
+print(info.parse("大規模言語モデルを東大で試す"))
+```
+
+```python
+import csv, subprocess, sys
+import unidic_lite
+
+def ref_entry(surface, kana, ref, cost=None):
+    """似た既存語 ref から左右文脈 ID・生起コスト・品詞を借りて、ユーザー辞書の CSV の 1 行を作る"""
+    lid, rid, ref_cost = info.parse(ref).split("\n")[0].split("\t")[1:4]
+    f = tagger(ref)[0].feature
+    # unidic-lite の素性は 26 列（dicrc の先頭に一覧がある）。品詞・活用・語種は ref のものを使い、表記と読みを差し替える。
+    # 語彙素読み・発音・アクセントなどは簡単のため読みか * で埋める
+    feats = [f.pos1, f.pos2, f.pos3, f.pos4, f.cType, f.cForm,
+             kana, surface, surface, kana, surface, kana, f.goshu, "*", "*", "*", "*",
+             kana, kana, kana, kana, "*", "*", "*", "*", "*"]
+    return [surface, lid, rid, str(ref_cost if cost is None else cost)] + feats
+
+def build_userdic(rows, name):
+    """CSV を書き、fugashi 同梱のコンパイラ（mecab-dict-index と同じもの）で name.dic にする"""
+    with open(f"{name}.csv", "w", newline="", encoding="utf-8") as fp:
+        csv.writer(fp).writerows(rows)
+    # build_dictionary は失敗するとプロセスごと終了するので、カーネルを巻き込まないよう別プロセスで呼ぶ
+    code = "import sys, fugashi; fugashi.build_dictionary('mecab-dict-index ' + ' '.join(sys.argv[1:]))"
+    r = subprocess.run([sys.executable, "-c", code, "-d", unidic_lite.DICDIR, "-u", f"{name}.dic",
+                        "-f", "utf-8", "-t", "utf-8", f"{name}.csv"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return Tagger(f"-u {name}.dic")
+
+entries = [  # （表層形, 読み, 品詞・ID・コストを借りる既存語）
+    ("大規模言語モデル", "ダイキボゲンゴモデル", "言語"),
+    ("検索拡張生成", "ケンサクカクチョウセイセイ", "生成"),
+    ("参政権", "サンセイケン", "政権"),
+    ("フガシ", "フガシ", "グーグル"),
+    ("都立大", "トリツダイ", "東大"),
+]
+rows = [ref_entry(*e) for e in entries]
+for row in rows:
+    print(",".join(row[:10]), "...", f"({len(row)} 列)")
+user = build_userdic(rows, "user")
+print()
+for s in sents:
+    print("前:", " | ".join(w.surface for w in tagger(s)))
+    print("後:", " | ".join(w.surface for w in user(s)))
+print()
+for w in user("形態素解析にフガシを使う。"):
+    f = w.feature
+    print(w.surface, f.pos1, f.pos2, f.pos3, f.kana, w.is_unk, sep="\t")
+```
+
+```python
+# 「都立大」の生起コストだけを変えて作り直し、ほかの文の分割が崩れないかを見る（コストが小さいほど 1 語として選ばれやすい）
+checks = ["都立大に行く。", "都立大の学生", "都立大学に行く。", "東京都立大学に行く。"]
+ref_cost = int(ref_entry("都立大", "トリツダイ", "東大")[3])
+for cost in [0, ref_cost, 11000, 14000]:
+    t = build_userdic([ref_entry("都立大", "トリツダイ", "東大", cost)], f"toritsu_{cost}")
+    print(f"{cost:>6}", " / ".join(" ".join(w.surface for w in t(s)) for s in checks))
+```
+
+```python
+# 「都立大」のコストを 11000 にして辞書を作り直し、期待どおりに分割されるかを単体テスト（回帰テスト）で確かめる
+rows = [ref_entry(*e) for e in entries[:-1]] + [ref_entry("都立大", "トリツダイ", "東大", 11000)]
+user = build_userdic(rows, "user")
+cases = [
+    ("大規模言語モデルを作る", ["大規模言語モデル", "を", "作る"]),
+    ("検索拡張生成で答える", ["検索拡張生成", "で", "答える"]),
+    ("外国人参政権の議論", ["外国", "人", "参政権", "の", "議論"]),
+    ("フガシで解析する", ["フガシ", "で", "解析", "する"]),
+    ("都立大に行く", ["都立大", "に", "行く"]),
+    ("都立大学に行く", ["都立", "大学", "に", "行く"]),          # 登録した語が他の語の一部を奪わない
+    ("東京都立大学の言語モデル", ["東京", "都立", "大学", "の", "言語", "モデル"]),
+]
+for sent, expected in cases:
+    got = [w.surface for w in user(sent)]
+    assert got == expected, f"{sent}: {got}"
+print(f"単体テスト: {len(cases)}/{len(cases)} 件合格")
+```
+
+- MeCab のユーザー辞書の CSV は「表層形,左文脈 ID,右文脈 ID,生起コスト,素性…」の形で、素性の列はシステム辞書と同じ並び（unidic-lite は 26 列、IPA 辞書は 9 列）にする。左右文脈 ID は前後の語とのつながりやすさ（連接コスト）を引くための番号で、UniDic では品詞だけでなく語種でも分かれる（上の出力では、漢語の普通名詞「言語」が 5146、外来語の「モデル」が 5144、固有名詞の「東大」が 4786）。ID は辞書ごとに違うので、同じ品詞・語種の既存語から借りるのが確実で、システム辞書を変えたら取り直して作り直す。ID の列を空にすると、`mecab-dict-index` が辞書の `left-id.def`・`right-id.def`・`rewrite.def` を使って素性から自動で付ける（手元で試すと、上と同じ 4786 や 5146 が付いた）。
+- 生起コストは小さいほどその語が選ばれやすい。長い複合語は、元の分割の語のコストと連接コストの合計に勝てばよいので、似た語のコストを借りれば多くの場合 1 語になる（「大規模言語モデル」「検索拡張生成」「参政権」）。一方、短い語はほかの語の一部を奪いやすい。上の例では、「東大」から借りたコスト (8591) でも「都立大学」が「都立大 / 学」に、0 では「東京都立大学」まで「東京 / 都立大 / 学」に崩れ、14000 では「都立大」自体が 1 語にならなかった。11000 なら 4 文とも期待どおりで、このように「変わってほしい文」と「変わってほしくない文」を並べて、両方を満たすコストを探す。`mecab-dict-index` には学習済みのモデルからコストを推定する `-m`・`-a` もあるが、unidic-lite にはモデルのファイルが含まれていない。
+- 「都立大学生」のような文は「都立大 / 学生」とも「都立大学 / 生」とも読めて、辞書だけでは決まらない（手元で試すと、コスト 11000 では前者、12000 では後者になった）。語を足したら、ここの単体テストのように期待する分割を並べた文で回帰テストを続ける。
+- `fugashi.build_dictionary` は fugashi の wheel に同梱の libmecab の `mecab-dict-index` をそのまま呼ぶ関数で、コマンドの `fugashi-build-dict` からも使える（引数は `mecab-dict-index` と同じ）。エラー時には Python の例外にならずプロセスが終わるので、ノートブックでは別プロセスで呼んでいる。apt の `mecab-utils` や MeCab のソースからのビルドは要らない（検証はコンテナの中で root にならずに行った）。
+- 使い分け: 数語〜数千語を UniDic の単位と品詞体系のまま足したいならこのレシピ。表記ゆれも正規化形でまとめたいなら、この章の「Sudachi にユーザー辞書をコンパイルして追加する」（18 列の CSV と `sudachipy ubuild`、分割の単位 A/B/C も指定できる）。コンパイルせずに手早く試すなら「Janome にユーザー辞書を追加する」（表層形・品詞・読みの 3 列の簡易辞書）。ウェブ上の新語・固有名詞を大量にまとめて入れたいなら「NEologd 辞書で新語・固有名詞をまとまりとして解析する」（IPA 辞書に追加したシステム辞書。2020 年で更新が止まっている）。登録する候補は、この章の「辞書にない未知語を見つける」や「専門用語の候補を FLR と C-value でスコア付けして抽出する」で集められる。
+- unidic-lite (UniDic 2.1.2) のライセンスは BSD・LGPL・GPL のいずれか。fugashi は MIT ライセンス。
+
 ## Sudachi で分割の粒度 (A/B/C) を切り替える {sudachi_split}
 
-「国立国会図書館」を 1 語にするか「国立/国会/図書/館」にするか、用途に応じて粒度を変えたい。
+「選挙管理委員会」を 1 語にするか細かく分けるか、「国立国会図書館」を 4 語にするか 3 語にするか、用途に応じて粒度を変えたい。
 
 ```python
 !pip install -q sudachipy sudachidict_core
@@ -520,7 +757,7 @@ for q in ["東京大学", "コロナ", "新型コロナウイルス感染症"]:
 ```python
 from sudachipy import Dictionary, SplitMode
 
-tokenizer = Dictionary().create()
+tokenizer = Dictionary().tokenizer()
 text = "国立国会図書館で選挙管理委員会の資料を読んだ"
 for mode in [SplitMode.A, SplitMode.B, SplitMode.C]:
     print(mode, [m.surface() for m in tokenizer.tokenize(text, mode)])
@@ -545,7 +782,7 @@ for m in tokenizer.tokenize("国立国会図書館で資料を読んだ", SplitM
 ```python
 from sudachipy import Dictionary, SplitMode
 
-tokenizer = Dictionary().create()
+tokenizer = Dictionary().tokenizer()
 
 def normalize(text):
     return [m.normalized_form() for m in tokenizer.tokenize(text, SplitMode.C)]
@@ -555,6 +792,98 @@ for s in ["附属病院でシュミレーションを行なう", "付属病院�
 ```
 
 - `dictionary_form()` は活用を戻すだけ、`normalized_form()` は表記ゆれまで統一する。頻度集計や検索では後者が便利。
+- ユーザー辞書を作って表記ゆれや専門用語を登録する方法は、次の「Sudachi にユーザー辞書をコンパイルして追加する」を参照。
+
+## Sudachi にユーザー辞書をコンパイルして追加する {sudachi_userdic}
+
+システム辞書で細かく分割されてしまう専門用語や、カタカナ表記から英語表記へ揃えたい表記ゆれを、ユーザー辞書（18 列の CSV）に登録して `sudachipy ubuild` でコンパイルし、分割と正規化形を単体テストで確かめたい。
+
+```python
+!pip install -q sudachipy sudachidict_core
+```
+
+```python
+from sudachipy import Dictionary, SplitMode
+
+sys_tokenizer = Dictionary().tokenizer()
+test_sentences = [
+    "自然言語処理では検索拡張生成やラベルバイアス問題が話題になる。",
+    "形態素解析にスダチパイやフガシを使う。",
+    "翻訳の品質推定にコメットキューイーを用いる。",
+]
+
+def show_tokens(tok, sentences):
+    for s in sentences:
+        items = [f"{m.surface()}({m.part_of_speech()[0]}-{m.part_of_speech()[1]}|{m.normalized_form()})"
+                 for m in tok.tokenize(s, SplitMode.C)]
+        print("入力:", s)
+        print("  →", " / ".join(items))
+
+print("=== システム辞書のみ（登録前） ===")
+show_tokens(sys_tokenizer, test_sentences)
+```
+
+```python
+import json, shutil, subprocess, sys, tempfile
+from pathlib import Path
+import sudachidict_core, sudachipy
+
+# （表層形、品詞大分類、品詞中分類、読み、正規化形）
+user_entries = [
+    ("ラベルバイアス問題", "名詞", "普通名詞", "ラベルバイアスモンダイ", "ラベルバイアス問題"),
+    ("検索拡張生成", "名詞", "普通名詞", "ケンサクカクチョウセイセイ", "検索拡張生成"),
+    ("スダチパイ", "名詞", "固有名詞", "スダチパイ", "SudachiPy"),
+    ("フガシ", "名詞", "固有名詞", "フガシ", "fugashi"),
+    ("コメットキューイー", "名詞", "固有名詞", "コメットキューイー", "COMET-QE"),
+]
+
+# Sudachi ユーザー辞書の 18 列 CSV 形式を作成して sudachipy ubuild で user.dic にコンパイルする
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    csv_path, dic_path, cfg_path = work / "user.csv", work / "user.dic", work / "sudachi.json"
+    rows = [
+        # 左連接ID, 右連接ID は 4785（品詞ごとに決まった値で、辞書の版によって変わりうる）、コストは既存語より優先されるよう小さめの値 (4000) にする
+        ",".join([surf, "4785", "4785", "4000", surf, pos1, pos2, "一般", "*", "*", "*", rd, norm, "*", "A", "*", "*", "*"])
+        for surf, pos1, pos2, rd, norm in user_entries
+    ]
+    csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    sys_dic = Path(sudachidict_core.__file__).parent / "resources" / "system.dic"
+    cand_bin = Path(sys.executable).parent / "sudachipy"
+    sudachipy_bin = str(cand_bin) if cand_bin.exists() else (shutil.which("sudachipy") or "sudachipy")
+    subprocess.run([sudachipy_bin, "ubuild", "-s", str(sys_dic), "-o", str(dic_path), str(csv_path)], check=True)
+
+    # 既定の sudachi.json を基に systemDict と userDict を指定する
+    base_cfg = json.loads((Path(sudachipy.__file__).parent / "resources" / "sudachi.json").read_text(encoding="utf-8"))
+    base_cfg["systemDict"] = str(sys_dic)
+    base_cfg["userDict"] = [str(dic_path)]
+    if "characterDefinitionFile" in base_cfg and not Path(base_cfg["characterDefinitionFile"]).is_absolute():
+        base_cfg["characterDefinitionFile"] = str(Path(sudachipy.__file__).parent / "resources" / base_cfg["characterDefinitionFile"])
+    cfg_path.write_text(json.dumps(base_cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    user_tokenizer = Dictionary(config_path=str(cfg_path)).tokenizer()
+    print("=== ユーザー辞書適用後 ===")
+    show_tokens(user_tokenizer, test_sentences)
+
+    # 単体テスト（回帰テスト）: 期待どおりの分割と正規化形になっているか確認する
+    cases = [
+        ("ラベルバイアス問題を学ぶ", "ラベルバイアス問題", "ラベルバイアス問題"),
+        ("検索拡張生成の精度を上げる", "検索拡張生成", "検索拡張生成"),
+        ("形態素解析にスダチパイを使う", "スダチパイ", "SudachiPy"),
+        ("ラッパーのフガシを試す", "フガシ", "fugashi"),
+        ("コメットキューイーで評価する", "コメットキューイー", "COMET-QE"),
+    ]
+    for sent, expected_surface, expected_norm in cases:
+        matched = [m for m in user_tokenizer.tokenize(sent, SplitMode.C) if m.surface() == expected_surface]
+        assert matched, f"分割失敗: {sent!r} に {expected_surface!r} が見つかりません"
+        assert matched[0].normalized_form() == expected_norm, f"正規化不一致: {matched[0].normalized_form()}"
+    print(f"\n単体テスト: {len(cases)}/{len(cases)} 件合格")
+```
+
+- Sudachi のユーザー辞書は 18 列の CSV で表層形・連接コスト ID・生起コスト・品詞・読み・正規化形・分割タイプ（`A`/`B`/`C` のどの単位で登録するか）などを指定し、`sudachipy ubuild` でバイナリの `user.dic` に変換してから設定 JSON の `userDict` に登録する。
+- 左・右連接 ID は品詞（と語種）ごとに決まっており、`4785` が普通名詞の ID だとは限らない（UniDic の番号の振り方なら固有名詞-一般に当たる。SudachiDict でどうなっているかは確かめていない）。正確に登録するなら、同じ品詞の既存語の ID を辞書のソース (lex.csv) から借りる。ここでは動作は確かめてあり、生起コストを小さめ（`4000` など）にするとシステム辞書の細かな分割（「ラベル / バイアス / 問題」「検索 / 拡張 / 生成」）より 1 語としての分割が選ばれやすくなる。
+- 表記ゆれ（「スダチパイ」→ `SudachiPy`、「フガシ」→ `fugashi`）を正規化形欄に書いておくと、`m.normalized_form()` で表記を統一できる。辞書に語を足したときは、想定外の文で誤分割が起きないかも含めて単体テストで継続的に検証する。
+- 設定不要で手早く簡易 CSV を試したい場合は、この章の「Janome にユーザー辞書を追加する」も使える。
 
 ## Janome で形態素解析する (Pure Python) {janome}
 
@@ -587,7 +916,7 @@ analyzer = Analyzer(
 print(list(analyzer.analyze("Ｊａｎｏｍｅは遅いけれど手軽に使えて嬉しい https://example.com")))
 ```
 
-- 辞書は IPA 辞書。速度は MeCab の 10 分の 1 程度なので、大規模データには向かない。
+- 辞書は IPA 辞書。速度は MeCab (fugashi) の数十分の 1 程度なので、大規模データには向かない。
 
 ## Janome にユーザー辞書を追加する {janome_userdic}
 
@@ -617,6 +946,41 @@ print(list(t.tokenize(text, wakati=True)))
 
 - MeCab や Sudachi のユーザー辞書はコンパイルが必要。手早く試すなら Janome の簡易辞書が楽。
 - 辞書を作らずに済ませるなら、この章の「連続する名詞をつなげて複合名詞を抽出する」のように名詞の連続を後処理でつなげる手もある。
+
+## 解析器・辞書による分割の違いを比べる {tokenizer_compare}
+
+MeCab（UniDic / IPA 辞書）、Sudachi、Janome で同じ文がどう分割されるかを見比べたい。
+
+```python
+!pip install -q fugashi unidic-lite ipadic sudachipy sudachidict_core janome
+```
+
+```python
+from fugashi import Tagger, GenericTagger
+import ipadic
+from sudachipy import Dictionary, SplitMode
+from janome.tokenizer import Tokenizer
+
+unidic = Tagger()
+ipa = GenericTagger(ipadic.MECAB_ARGS)
+sudachi = Dictionary().tokenizer()
+janome = Tokenizer()
+
+tokenizers = {
+    "MeCab+UniDic": lambda s: [w.surface for w in unidic(s)],
+    "MeCab+IPAdic": lambda s: [w.surface for w in ipa(s)],
+    "Sudachi A": lambda s: [m.surface() for m in sudachi.tokenize(s, SplitMode.A)],
+    "Sudachi C": lambda s: [m.surface() for m in sudachi.tokenize(s, SplitMode.C)],
+    "Janome": lambda s: list(janome.tokenize(s, wakati=True)),
+}
+
+for s in ["外国人参政権について話し合った。", "東京都立大学で機械翻訳を研究しています。", "食べさせられたくなかった。"]:
+    print(s)
+    for name, f in tokenizers.items():
+        print(f"  {name:13}", " | ".join(f(s)))
+```
+
+- 単語の単位は辞書の設計思想で決まる。評価データや事前学習モデルが使っている辞書に合わせるのが鉄則。
 
 ## Juman++ で形態素解析する（代表表記・カテゴリ付き） {jumanpp}
 
@@ -1005,41 +1369,6 @@ for s in ["じょく瘡の予防に体位変換を行う。", "腹部エコー�
 - リリースの tar.gz は configure 済みなので、構文解析の章の「Ckylark で日本語の句構造解析をする」（GitHub のソースから autoreconf でビルドする）と違って apt-get が要らない。`--disable-shared` で静的にリンクすれば、`make install` や `ldconfig` をせずに `src/bin/train-kytea` を使える。学習したモデルは pip の `kytea` (0.2.0) でそのまま読み込める。tar.gz の `data/model.bin` は、この章の「KyTea で単語分割と読みの推定をする」でダウンロードするモデルと同じファイル（展開後のハッシュが一致した）。
 - 検証では、何度実行しても表の数値は同じだった（GSD は r2.19。master も同じ内容だった）。KyTea のソースは Apache License 2.0、同梱のモデルの利用条件は「KyTea で単語分割と読みの推定をする」の注意書きを参照。GSD は CC BY-SA 4.0 なので、学習したモデルを配布するときは表示と継承の条件の扱いを確かめる。用語の一覧と医療の文はこのレシピのために作った架空の例。
 
-## 解析器・辞書による分割の違いを比べる {tokenizer_compare}
-
-MeCab（UniDic / IPA 辞書）、Sudachi、Janome で同じ文がどう分割されるかを見比べたい。
-
-```python
-!pip install -q fugashi unidic-lite ipadic sudachipy sudachidict_core janome
-```
-
-```python
-from fugashi import Tagger, GenericTagger
-import ipadic
-from sudachipy import Dictionary, SplitMode
-from janome.tokenizer import Tokenizer
-
-unidic = Tagger()
-ipa = GenericTagger(ipadic.MECAB_ARGS)
-sudachi = Dictionary().create()
-janome = Tokenizer()
-
-tokenizers = {
-    "MeCab+UniDic": lambda s: [w.surface for w in unidic(s)],
-    "MeCab+IPAdic": lambda s: [w.surface for w in ipa(s)],
-    "Sudachi A": lambda s: [m.surface() for m in sudachi.tokenize(s, SplitMode.A)],
-    "Sudachi C": lambda s: [m.surface() for m in sudachi.tokenize(s, SplitMode.C)],
-    "Janome": lambda s: list(janome.tokenize(s, wakati=True)),
-}
-
-for s in ["外国人参政権について話し合った。", "東京都立大学で機械翻訳を研究しています。", "食べさせられたくなかった。"]:
-    print(s)
-    for name, f in tokenizers.items():
-        print(f"  {name:13}", " | ".join(f(s)))
-```
-
-- 単語の単位は辞書の設計思想で決まる。評価データや事前学習モデルが使っている辞書に合わせるのが鉄則。
-
 ## 発音・モーラ数・アクセントを取り出し、5-7-5 や読みの違いを調べる (pyopenjtalk) {mora_accent}
 
 読みの先にある、文の発音（「今日は」→「キョーワ」）、モーラ（拍）の数、アクセント句ごとのアクセント核を取り出したい。音声合成システム Open JTalk のテキスト処理部分を Python から使える pyopenjtalk で求め、俳句・川柳の 5-7-5 の判定と、同じ表記で読みの違う語の読み分けに使う。
@@ -1261,6 +1590,7 @@ df
 - 読み分けは自作の 17 例で、正解は MeCab + UniDic が 10、KyTea と pyopenjtalk が 11 だった。例が少ないので、優劣ではなく誤り方の違いとして見る。「市場（イチバ）」「生物（ナマモノ）」「人気（ヒトケ）」は 3 つとも誤り、「舞台の上手（カミテ）」は UniDic だけ、「一枚上手（ウワテ）」「大人気ない」は pyopenjtalk だけ、「今日では（コンニチ）」「辛いカレー（カライ）」は KyTea だけが当てた。読みの候補とスコアを見たいときは、KyTea の `getAllTags` を使う（「KyTea で単語分割と読みの推定をする」を参照）。
 - 決まった語の読みやアクセントを直したいときは、pyopenjtalk のユーザー辞書（`mecab_dict_index` で CSV から作り、`update_global_jtalk_with_user_dict` で読み込む）を使う。文脈で読みが変わる語は、辞書の登録では直らない。
 - pyopenjtalk は PyPI に wheel がなく、インストール時に C++ のコードをビルドする（検証では 2 コアでインストールのセル全体が約 3 分）。派生版の pyopenjtalk-plus は、ビルド済みの wheel と独自に修正した辞書を同梱し、同じ `import pyopenjtalk` で使えると README にある（MIT ライセンス）。両方を同じ環境に入れると衝突するので、どちらか一方を入れる。
+- pyopenjtalk の `tts` で音声合成まで行い、LLM の答えを読み上げる例は、対話システムの章の「音声で話せる対話システムを作る（音声認識・LLM・音声合成）」を参照。
 
 ## 古文を形態素解析する（中古和文 UniDic） {classical_japanese}
 
@@ -1360,6 +1690,9 @@ for s in split_sentences(text):
 print(re.findall(r"[^。！？]+[。！？]*", "今日は晴れ。明日は雨？そうかも！"))
 ```
 
+- 単純な規則では、括弧内の句点だけでなく「モーニング娘。」のように句点を含む固有名詞や、略語・小数点などでも誤って文を切ってしまうことがある。
+- 改行・絵文字・小数点・URL などにも対応した既存ライブラリの比較は、次のレシピ「日本語の文分割をライブラリで行って比べる」を参照。
+
 ## 日本語の文分割をライブラリで行って比べる {sentence_split_libs}
 
 日本語の文章を文に区切りたい。括弧の中の句点、改行、絵文字や顔文字で終わる文など、単純な規則では失敗する場合も扱いたい。
@@ -1382,7 +1715,7 @@ from ja_sentence_segmenter.split.simple_splitter import split_newline, split_pun
 def split_regex(text):
     return [s for s in re.split(r"(?<=[。！？!?])|\n", text) if s and s.strip()]
 
-# 2. ja-sentence-segmenter: 正規化 → 改行で分割 → 句読点で分割（括弧内は分割しない）→ 分割しすぎた箇所を連結、を組み合わせる
+# 2. ja-sentence-segmenter: 正規化 → 改行で分割 → 分割しすぎた箇所を連結 → 句読点で分割（括弧内は分割しない）、を組み合わせる
 split_punc = functools.partial(split_punctuation, punctuations=r"。!?")
 concat_tail = functools.partial(concatenate_matching, former_matching_rule=r"^(?P<result>.+)(て)$", remove_former_matched=False)
 jss = make_pipeline(normalize, split_newline, concat_tail, split_punc)
@@ -1423,7 +1756,8 @@ for name, f in splitters.items():
 - 単純な正規表現は、括弧内の句点で切ってしまい、絵文字や顔文字で終わる文は切れない。小数点や URL の中のピリオドは、全角の句点だけを区切りにすれば避けられる。
 - ja-sentence-segmenter は、分割と連結の規則を自分で組み替えられる。行の途中で折り返された文章（メールや PDF 由来のテキスト）をつなぎ直す処理も書ける。
 - ja-sentence-segmenter と pySBD は、「本当ですか！？」を「本当ですか！」と「？」の 2 文に分けてしまう。pySBD は、折り返された「見て」と「ください。」もつながない。
-- GiNZA は句点のない文末（絵文字、顔文字の後ろ）も区切れるが、解析を伴うので 2 桁以上遅い。「はい（たぶん。）そうです。」は、閉じかっこの後ろで切って 2 文にした。
+- GiNZA は句点のない文末（絵文字、顔文字の後ろ）も区切れるが、解析を伴うので、正規表現や ja-sentence-segmenter より 2 桁以上、pySBD より数十倍遅い。「はい（たぶん。）そうです。」は、閉じかっこの後ろで切って 2 文にした。
+- ja-sentence-segmenter は正規化をかけて返すので、「！」が「!」に、「（」が「(」に変わる。元の文字列の位置と対応づけたいときは注意する。pySBD は 2021 年の 0.3.4 から更新がない。
 - SNS や口コミのような崩れた文章向けには、学習ベースの bunkai がある（執筆時点では依存ライブラリ emoji の新しい版と互換性がなく、そのままでは動かなかった）。
 - 文分割の誤りは後段のすべての処理に響く。自分のデータの数十文で、どこで切れているかを必ず目で確かめる。
 
@@ -1432,7 +1766,12 @@ for name, f in splitters.items():
 音声認識の書き起こしのように句読点のない日本語の文章に、読点「、」と句点「。」を付けたい。句読点を消した文章から学習データを作り、文字単位の BERT で「各文字の後ろに何が来るか」を当てる。
 
 ```python
-!pip install -q fugashi unidic-lite datasets
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
+!pip install -q fugashi unidic-lite
 ```
 
 ```python
@@ -1455,7 +1794,7 @@ def strip_punct(text):
             chars.append(c); labels.append(0)
     return "".join(chars), labels
 
-# 日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、CC BY-SA 3.0 / GFDL）をストリーミングで読む
+# 日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、データセットカードの表記は CC BY-SA 3.0 / GFDL。2023 年 6 月以降の記事本文は CC BY-SA 4.0）をストリーミングで読む
 # 記事の本文の段落をつなぎ、句読点を消してから WIN 文字ずつに切る（切れ目は文の境界とは限らない）
 wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 train, test, test_doc = [], [], []      # test_doc: 評価用の各件がどの記事から来たか
@@ -1645,9 +1984,9 @@ for k in (1, 2):
 ```
 
 - 句読点を消すだけで、正解付きの学習データがいくらでも作れる（自己教師あり）。付録「仕組みを理解するための実装」の「単語分割を文字単位の系列ラベリングとして解く」と同じく、文字ごとのラベル付けとして解いている。語彙が 1 文字単位の BERT を使うと、トークンと文字の位置合わせが要らない。ただしこの BERT の語彙は NFKC 正規化済みで、全角の「（」「１」などを含まないので、1 文字ずつ NFKC にしてから ID を引いている（評価データで [UNK] になった文字は 0.05%）。
-- 評価用の 1000 件（20 万文字）で、句点は F1 0.952（適合率 0.946、再現率 0.958）と高く、読点は F1 0.790（適合率 0.829、再現率 0.754）と低かった（T4 と同じ float16 で学習・推論したときの値。GPU での学習は完全には再現しないので、実行するたびに小数第 3 位が少し変わる）。読点の位置は書き手によって揺れ、付けても付けなくてもよい箇所が多い（上の例でも「最後に、」の読点を落とした）。元の文章の読点を唯一の正解として数えるので、読点の数値は実用上の質より低めに出ることがある。
-- 学習も評価も書き言葉の Wikipedia なので、フィラー（「えーと」）や言い直しを含む実際の書き起こしでの精度は確かめていない。上の話し言葉の例では文末 4 か所すべてに句点が付いたが、「まず価格ですが」の後ろには読点が付かず、「思い、ます」のように語の途中に読点を付ける誤りもあった（この例の結果は実行ごとに変わることがある）。また、この BERT は事前学習に 2023 年 1 月の日本語 Wikipedia を使っているので、評価用の記事を句読点付きで見ている可能性がある。実際に使うときは、句読点の付いた話し言葉のテキスト（字幕や議事録など）を学習データに加え、自分のデータで評価する。
+- 評価用の 1000 件（20 万文字）で、句点は F1 0.956（適合率 0.950、再現率 0.961）と高く、読点は F1 0.789（適合率 0.825、再現率 0.756）と低かった（Colab の T4 で、float16 で学習・推論したときの値。GPU での学習は完全には再現しないので、実行するたびに小数第 3 位が少し変わる）。読点の位置は書き手によって揺れ、付けても付けなくてもよい箇所が多い（上の例でも「最後に、」の読点を落とした）。元の文章の読点を唯一の正解として数えるので、読点の数値は実用上の質より低めに出ることがある。
+- 学習も評価も書き言葉の Wikipedia なので、フィラー（「えーと」）や言い直しを含む実際の書き起こしでの精度は確かめていない。上の話し言葉の例では文末 4 か所すべてに句点が付いたが、「まず価格ですが」の後ろには読点が付かなかった。別の実行では「思い、ます」のように語の途中に読点を付ける誤りもあった（この例の結果は実行ごとに変わることがある）。また、この BERT は事前学習に 2023 年 1 月の日本語 Wikipedia を使っているので、評価用の記事を句読点付きで見ている可能性がある。実際に使うときは、句読点の付いた話し言葉のテキスト（字幕や議事録など）を学習データに加え、自分のデータで評価する。
 - 句点を復元すれば、この章の「日本語の文を句点で分割する（括弧内は分割しない）」や「日本語の文分割をライブラリで行って比べる」の方法で文に分けられる。句点の誤りはそのまま文分割の誤りになる。長い文章は 200 文字ずつ重なりなしに切っているので、切れ目の前後の文字は文脈が足りない。重なりを持たせて切り、中央部分の予測だけを使うとよい。
-- LLM（sarashina2.2-3b-instruct、1-shot）は、同じ 100 件で読点 F1 0.663、句点 F1 0.808 と BERT（0.791、0.957）より低く、F1 の差のブートストラップ 95% 信頼区間（100 件のもとの 27 記事を単位に復元抽出。読点 [0.093, 0.167]、句点 [0.109, 0.189]）も 0 を含まなかった。句読点以外の文字を変えなかった出力は 100 件中 1 件だけで、文の途中で切れた断片の続きを書き足したり、記号を足したりした。そのため出力を difflib で元の文字列に対応づけてから評価している。より大きな LLM や API のモデルでの結果は確かめていない。
+- LLM（sarashina2.2-3b-instruct、1-shot）は、同じ 100 件で読点 F1 0.664、句点 F1 0.808 と BERT（0.788、0.959）より低く、F1 の差のブートストラップ 95% 信頼区間（100 件のもとの 27 記事を単位に復元抽出。読点 [0.090, 0.162]、句点 [0.109, 0.192]）も 0 を含まなかった。句読点以外の文字を変えなかった出力は 100 件中 1 件だけで、文の途中で切れた断片の続きを書き足したり、記号を足したりした。そのため出力を difflib で元の文字列に対応づけてから評価している。より大きな LLM や API のモデルでの結果は確かめていない。
 - GPU メモリの最大使用量は、BERT の学習と 3B の LLM の推論を合わせて 9.0 GB で、T4 (16GB) に収まる。
-- データとモデルの出典とライセンス: 日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、tohoku-nlp/bert-base-japanese-char-v3（東北大学、Apache 2.0）、sbintuitions/sarashina2.2-3b-instruct-v0.1（SB Intuitions、MIT）。sarashina のトークナイザーを直すコードについては、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。
+- データとモデルの出典とライセンス: 日本語 Wikipedia（wikimedia/wikipedia。データセットカードの表記は CC BY-SA 3.0 / GFDL で、2023 年 6 月以降の記事本文は CC BY-SA 4.0）、tohoku-nlp/bert-base-japanese-char-v3（東北大学、Apache 2.0）、sbintuitions/sarashina2.2-3b-instruct-v0.1（SB Intuitions、MIT）。sarashina のトークナイザーを直すコードについては、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。
