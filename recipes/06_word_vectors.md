@@ -73,9 +73,9 @@ for w in ["governmental", "governmentally", "goverment", "unhappily"]:
         print(f"{'':16} word2vec: KeyError (語彙にない)")
 ```
 
-- 単語ベクトル = 単語自身 + 文字 n-gram（`min_n`〜`max_n` 文字）のベクトルの和。綴りが似ている語は近くなる。
+- 単語ベクトルは、単語自身のベクトルと文字 n-gram（`min_n`〜`max_n` 文字。語の前後に `<` `>` を付けて切り出す）のベクトルを平均したもの（論文の式では和だが、gensim と公式の C++ 実装は平均を返す。コサイン類似度はどちらでも同じ）。未知語は n-gram のベクトルだけから作る。綴りが似ている語は近くなる。
 - 形態が豊かな言語（ドイツ語、トルコ語、フィンランド語など）やタイポの多いテキストで特に有効。
-- Meta 公開の学習済みモデル（157 言語、`cc.ja.300.bin` など）は `fasttext` パッケージで読める（各 4GB 以上）。
+- Meta 公開の学習済みモデル（157 言語、`cc.ja.300.bin` など。各 4GB 以上）は、`gensim.models.fasttext.load_facebook_vectors("cc.ja.300.bin")` で読める。`fasttext` パッケージでも読めるが、公式リポジトリ (facebookresearch/fastText) は 2024 年 3 月にアーカイブされていて、PyPI の版も 0.9.3（2024 年 6 月）で止まっている。
 
 ## 学習済みの英語単語ベクトルを読み込んで類似語を調べる {pretrained_vectors_en}
 
@@ -211,7 +211,8 @@ for ax, (name, Z) in zip(axes, [("PCA", PCA(n_components=2).fit_transform(X)),
 plt.show()
 ```
 
-- PCA は大域的な構造（動物は上、食べ物は右下、国と都市は左に集まるなど）を保ち、t-SNE は近傍のまとまりを強調する。t-SNE の軸や距離に意味はない。どちらの図でも、国と都市は分かれずに混ざる。
+- PCA は大域的な構造（動物、食べ物、国と都市がそれぞれ離れたところにまとまるなど）を保ち、t-SNE は近傍のまとまりを強調する。t-SNE の軸や距離に意味はない。どちらの図でも、国と都市は分かれずに混ざる。
+- PCA の主成分の符号は scikit-learn のバージョンや solver によって変わるので、手元で実行すると図の上下・左右が反転していることがある。向きではなく、まとまり方を見る。
 - 点が近い単語はラベルが重なって読みにくい（PCA の lion と tiger、t-SNE の drink と eat など）。
 - 語数が多いときは t-SNE の `perplexity` を 30 前後に。数万語なら UMAP が速い。
 
@@ -272,6 +273,8 @@ for s, w in scores:
 ```
 
 - 値が負なら she 側、正なら he 側に寄っている。コーパス中の使われ方の偏りが、そのままベクトルに現れる。
+- ただし、職業と関係のない語の射影も 0 の周りにばらつく。GloVe の上位 5 万語では平均 +0.009、標準偏差 0.108 で、the +0.097、said +0.081、computer +0.084 のように ±0.1 程度の値はふつうに出る。soldier（−0.031）や doctor（−0.087）のような 0 付近の値は、偏りがあるとは言えない。
+- secretary が he 側 (+0.114) なのは、ニュースコーパスでは Secretary of State などの「長官」の意味が多いため（最近傍は deputy、general、affairs、minister）。多義語のベクトルには語義が混ざる。
 - 体系的に測るなら WEAT (Word Embedding Association Test)。バイアス除去 (debiasing) の研究も多いが、完全には除けないことが知られている。
 
 ## 2 言語の単語ベクトルを線形写像で対応させて対訳語を引く {cross_lingual_word_vectors}
@@ -391,7 +394,7 @@ for n in [300, 1000, 3000, len(pairs)]:
     print(f"{n:5} ペア  P@1  最小二乗 {p_ls:.3f}  プロクラステス {p_pro:.3f}")
 ```
 
-- 単語ベクトル空間の形は言語が違っても似ているので、線形写像（ほぼ回転）で重ねられる（Mikolov ら 2013）。写像を直交行列に限ると、日本語の中での語どうしの距離が変わらず、少ないペアでも過学習しにくい（Xing ら 2015）。CSLS は MUSE（Conneau ら 2018）で提案された。
+- 単語ベクトル空間の形は言語が違っても似ているので、線形写像で重ねられる（Mikolov ら 2013）。写像を直交行列（回転）に限ると、日本語の中での語どうしの距離が変わらず、少ないペアでも過学習しにくい（Xing ら 2015）。CSLS は MUSE（Conneau ら 2018）で提案された。
 - 評価は、テスト用の日本語 1 語に対して英語 5 万語から探し、上位に辞書の訳語のどれかが入れば正解とする。全ペア（5300 ペア）で学習すると、最近傍の P@1 は最小二乗 0.532、プロクラステス 0.547 で差は小さい。CSLS にすると 0.589 と 0.570 に上がり、このデータでは最小二乗のほうが伸びた。ペアが少ないとプロクラステスのほうがはるかに頑健で、300 ペアでは最小二乗の P@1 が 0.001 とほぼ 0 で、プロクラステスは 0.238 だった。
 - 失敗の典型は、固有名詞（ジェームス → george、ディック → mr、名字の土井は意味のない語）、意味は近いが訳ではない語（微分 → algebra などの数学の語、等しい → negligible、tantamount）、トークン化や用法のずれ（三次 → cubic が引けない）。多義語は、片方の語義（レバー → lever、liver は出ない）だけが出やすい。
 - 英語側は大文字・小文字を区別した語彙なので、`Sunflower` のような大文字の変種が候補の枠を使う。MUSE の辞書は小文字だけ。
@@ -428,10 +431,10 @@ for d in sorted(docs, key=lambda d: -cos(sent_vec(query), sent_vec(d))):
 ```
 
 ```python
-# SIF 風の重み付け: 高頻度語の重みを下げる（順位を頻度の代わりに使った簡易版）
+# SIF 風の重み付け: 高頻度語の重みを下げる（順位を頻度の代わりに使った簡易版。本来の SIF はさらに文ベクトルの集合から第 1 主成分を除く）
 def weighted_vec(text, a=1e-3):
     words = [w for w in re.findall(r"[a-z]+", text.lower()) if w in wv]
-    weights = [a / (a + 1 / (wv.key_to_index[w] + 2) / 10) for w in words]  # Zipf 則で順位から頻度を近似
+    weights = [a / (a + 0.1 / (wv.key_to_index[w] + 1)) for w in words]  # Zipf 則 p(r) ≈ 0.1 / r で順位 r から頻度を近似
     return np.average([wv[w] for w in words], axis=0, weights=weights)
 
 for d in sorted(docs, key=lambda d: -cos(weighted_vec(query), weighted_vec(d))):

@@ -24,7 +24,7 @@ def aozora(url):
 
 tagger = Tagger()
 text = aozora("https://www.aozora.gr.jp/cards/000148/files/752_ruby_2438.zip")
-sents = [s.strip() for s in re.split(r"(?<=[。？！])|\n", text) if s and s.strip()]
+sents = [s.strip() for s in re.split(r"(?<=[。？！])(?![」』）])|\n", text) if s and s.strip()]
 df = pd.DataFrame({"sentence": sents})
 df["chars"] = df["sentence"].str.len()
 df["words"] = df["sentence"].map(lambda s: len(tagger(s)))
@@ -40,6 +40,7 @@ print("最短の文:", df.nsmallest(5, "chars")["sentence"].tolist())
 ```
 
 - 極端に長い文・短い文は、文分割の失敗やノイズであることが多い。最大・最小の実例は必ず目で見る。
+- 「。」の直後でも、閉じかっこ（」』）が続くときは切らない。単純に「。」の後ろで切ると、`「来たか。」と言った。` が `「来たか。` と `」と言った。` に分かれてしまう。
 
 ## 単語の頻度を数える {word_freq}
 
@@ -126,7 +127,9 @@ import numpy as np
 
 counts = np.array(sorted(freq.values(), reverse=True))
 ranks = np.arange(1, len(counts) + 1)
-slope, intercept = np.polyfit(np.log(ranks), np.log(counts), 1)  # 両対数で直線回帰
+# 両対数で直線回帰。頻度 1〜4 の語は多数の順位にわたって平らに並び、傾きを浅くするので除く
+fit = counts >= 5
+slope, intercept = np.polyfit(np.log(ranks[fit]), np.log(counts[fit]), 1)
 
 plt.loglog(ranks, counts, ".", markersize=3, label="observed")
 plt.loglog(ranks, np.exp(intercept) * ranks ** slope, label=f"slope = {slope:.2f}")
@@ -136,7 +139,8 @@ hapax = sum(1 for c in counts if c == 1)
 print(f"1 回しか出ない語 (hapax): {hapax} ({hapax / len(counts):.0%})")
 ```
 
-- 傾きが -1 付近なら Zipf の法則どおり。語彙の半分前後は 1 回しか出現しない、というのも普遍的な性質。
+- 傾きが -1 付近なら Zipf の法則どおり。ただし全順位に直線を当てると、頻度 1・2 の語が多数の順位にわたって平らに並ぶ部分に点の大半が集まり、傾きは系統的に浅く出る（Zipf どおりに生成したデータでも -0.75 程度になる）。このため頻度 5 以上の語だけで当てはめている。きちんと推定するなら、最尤推定（`powerlaw` パッケージなど）を使う。
+- 1 回しか出ない語 (hapax) は、多くのコーパスで語彙の 4〜6 割を占める。ただしこの割合はコーパスの大きさで変わる。
 
 ## 語彙の豊富さを測る（TTR とその仲間） {lexical_diversity}
 
@@ -179,6 +183,8 @@ for title, path in works.items():
 ```
 
 - 素の TTR（異なり語数 ÷ 延べ語数）はテキストが長いほど小さくなるため、長さの違うテキストの比較には使えない。MATTR や MTLD を使う。
+- Guiraud（異なり語数 ÷ √延べ語数）も長さの影響を受ける（√N では補正しきれない）。表で最も長い『吾輩は猫である』の値が最大になっているのにも、長さの影響が含まれている。長さを補正済みの指標として読まないこと。
+- MTLD はここでは実装していない。使うなら `lexicalrichness` パッケージの `LexicalRichness(...).mtld()` などで計算できる（トークン列を空白でつないで渡す）。
 
 ## 文字や単語のエントロピーを計算する {entropy}
 
@@ -235,9 +241,17 @@ base = "https://www.aozora.gr.jp/cards/"
 works = {"吾輩は猫である": "000148/files/789_ruby_5639.zip", "坊っちゃん": "000148/files/752_ruby_2438.zip",
          "走れメロス": "000035/files/1567_ruby_4948.zip", "銀河鉄道の夜": "000081/files/456_ruby_145.zip"}
 
+def pos(w):
+    """品詞の大分類。「ような」の「よう」などの助動詞語幹は形状詞から分けておく"""
+    if w.feature.pos1 == "形状詞" and w.feature.pos2 == "助動詞語幹":
+        return "形状詞（助動詞語幹）"
+    return w.feature.pos1
+
 dist = {}
 for title, path in works.items():
-    c = Counter(w.feature.pos1 for line in aozora(base + path).split("\n") for w in tagger(line))
+    # 補助記号・空白を分母に入れると、読点の多い作品ほどほかの品詞の割合が一律に低く出るので除く
+    c = Counter(pos(w) for line in aozora(base + path).split("\n") for w in tagger(line)
+                if w.feature.pos1 not in ("補助記号", "空白"))
     total = sum(c.values())
     dist[title] = {pos: n / total for pos, n in c.items()}
 
@@ -250,6 +264,9 @@ df = pd.DataFrame(dist).fillna(0).sort_values("吾輩は猫である", ascending
 mvr = (df.loc[["形容詞", "形状詞", "副詞", "連体詞"]].sum() / df.loc["動詞"] * 100).round(1)
 print(mvr)
 ```
+
+- 割合は補助記号（句読点など）と空白を除いて計算している。含めると、読点の多い作品では名詞や助詞などの割合が一律に低く出て、表記の差が品詞構成の差のように見える。
+- UniDic の形状詞には、「猫のような」の「よう」や「降りそうだ」の「そう」のような助動詞の語幹（pos2 が助動詞語幹）も含まれる。これらは比況・様態の助動詞で、MVR の相の類（形容詞・形容動詞・副詞・連体詞）には入らないので、別の行に分けて MVR から外している。含めたまま計算すると、MVR は吾輩は猫である 51.8、銀河鉄道の夜 73.6 などと高く出た（外すと 49.1 と 65.7）。「ような」「ように」の多い銀河鉄道の夜で特に差が大きい。
 
 ## キーワードの前後の文脈を一覧する (KWIC) {kwic}
 
@@ -370,7 +387,7 @@ tri.apply_freq_filter(8)
 print([" ".join(t) for t in tri.nbest(TrigramAssocMeasures().likelihood_ratio, 8)])
 ```
 
-- PMI は固有名詞などの稀な組、尤度比や t 検定は高頻度の機能語の組を上位に出しやすい。目的に合う指標を選ぶ。
+- PMI は固有名詞などの稀な組、t 検定は to be・of the のような高頻度の機能語の組、尤度比は mr knightley・frank churchill のような作中に頻出する人名なども含め、頻度が高くて結びつきも強い組を上位に出しやすい。目的に合う指標を選ぶ。
 - 日本語なら、分かち書きした単語リストをそのまま `from_words` に渡せばよい。
 - 慣用句が文脈で慣用の意味か字義どおりの意味かを判定する例は、語の意味と意味の変化の章の「慣用句・機能表現を見つけて字義どおりの用法と区別する」を参照。
 
@@ -458,7 +475,7 @@ def tokenize(s):
 def sentences(text):
     return [s.strip() for s in re.split(r"(?<=[。！？!?])|\n", text) if s.strip()]
 
-# 「きれいな文章」の見本として日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、CC BY-SA 3.0 / GFDL）の先頭 3,000 記事を使う
+# 「きれいな文章」の見本として日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、CC BY-SA 3.0/4.0 / GFDL）の先頭 3,000 記事を使う
 # 100 記事に 1 つは学習に使わず、パープレキシティの基準をとるために残す（Colab で 1〜2 分）
 wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 with open("wiki.txt", "w") as f_train, open("wiki_dev.txt", "w") as f_dev:
@@ -518,7 +535,7 @@ for doc_id, doc in enumerate(web.select(range(3000))):
             rows.append((doc_id, para, sum(len(t.split()) + 1 for t in toks), ppl_tok(toks)))
 df = pd.DataFrame(rows, columns=["doc", "text", "tokens", "ppl"])
 d = df[df["tokens"] >= 10]           # 短い段落は値がばらつくので、以下では 10 トークン以上の段落だけを見る
-print(len(web), "文書のうち 3000 文書、", len(df), "段落 (10 トークン以上は", len(d), "段落)")
+print(len(web), "文書のうち 3000 文書、", len(df), "段落（10 トークン以上は", len(d), "段落）")
 d["ppl"].describe(percentiles=[0.1, 0.33, 0.5, 0.66, 0.9, 0.99]).round(1)
 ```
 
@@ -529,7 +546,7 @@ import numpy as np
 
 pd.set_option("display.max_colwidth", 70)
 ax = np.log10(d["ppl"]).hist(bins=60)
-ax.set_xlabel("log10 パープレキシティ"); ax.set_ylabel("段落数 (10 トークン以上)"); plt.show()
+ax.set_xlabel("log10 パープレキシティ"); ax.set_ylabel("段落数（10 トークン以上）"); plt.show()
 
 print("PPL が最も高い段落"); display(d.nlargest(12, "ppl")[["ppl", "text"]].round(0))
 print("PPL が最も低い段落"); display(d.nsmallest(8, "ppl")[["ppl", "text"]].round(1))
@@ -552,10 +569,10 @@ th = d["ppl"].quantile(0.9)
 removed = d["ppl"] > th
 print(f"閾値 PPL = {th:.0f}、除く段落 {removed.sum()} / {len(d)}")
 print(f"段落の平均の文字数: 除く段落 {d.loc[removed, 'text'].str.len().mean():.0f}、残す段落 {d.loc[~removed, 'text'].str.len().mean():.0f}")
-print("--- 境界のすぐ外側 (除かれる)")
+print("--- 境界のすぐ外側（除かれる）")
 for _, r in d[removed].nsmallest(8, "ppl").iterrows():
     print(f"{r.ppl:9.0f}  {r.text[:60]}")
-print("--- 境界のすぐ内側 (残る)")
+print("--- 境界のすぐ内側（残る）")
 for _, r in d[~removed].nlargest(8, "ppl").iterrows():
     print(f"{r.ppl:9.0f}  {r.text[:60]}")
 clean = df[~df.index.isin(d.index[removed])]
@@ -564,9 +581,9 @@ print(f"文字数: {df['text'].str.len().sum():,} → {clean['text'].str.len().s
 
 - CCNet（Wenzek ら 2020）の言語モデルによる絞り込みにならった。CCNet は言語ごとに Wikipedia で SentencePiece と 5-gram の Kneser-Ney モデル (KenLM) を学習し、Web のテキストをパープレキシティの三分位で head・middle・tail に分ける。論文は段落ごとに計算すると書いているが、公開コード (facebookresearch/cc_net) は段落のスコアを文書ごとに合算し、文書を分けている。ここでは段落ごとに見る。分かち書きは fugashi にし、小文字化と数字の 0 への置き換えは公開コードの正規化をまねた。論文は、tail にも用途によっては役立つ文章があるとして、パープレキシティで捨てることまではしていない。
 - 最も PPL が高い段落は、タイ文字の結合記号の繰り返し、「SampleGallery」の繰り返し、ベトナム語や韓国語の文、英単語の羅列だった。mC4 はページ単位で言語を判定しているので、日本語とされたページにこうした段落が混じる。この例では韓国語の語はすべて未知語になった。一方で、閾値のすぐ内側にはロシア語のスパムや英語の文が残った。外国語を除くのは言語判定のほうが確実なので、英語・多言語の前処理の章の「高精度な言語判定と、混在テキストの言語区間検出 (lingua)」と組み合わせる。
-- 低い側にもノイズがある。PPL が最も低い段落は、年号の連続、ISBN、数字の列、日付 (PPL 1.4〜3.4) だった。数字を 0 にそろえたので、同じトークンの繰り返しになり予測しやすい。高い側だけでなく低い側も目で見て、文字種の割合などの規則や、データの収集と入出力の章の「テキストデータの重複と不良データを取り除く」と組み合わせる。
+- 低い側にもノイズがある。PPL が最も低い段落は、年号の連続、ISBN、数字の列、日付（PPL 1.4〜3.4） だった。数字を 0 にそろえたので、同じトークンの繰り返しになり予測しやすい。高い側だけでなく低い側も目で見て、文字種の割合などの規則や、データの収集と入出力の章の「テキストデータの重複と不良データを取り除く」と組み合わせる。
 - パープレキシティは「Wikipedia にどれだけ近いか」であって、文章の質そのものではない。head には日付だけの行 (PPL 5) や、それらしく見えて意味の通らない宣伝文 (PPL 281) が入り、tail には顔文字の入ったブログの文 (PPL 4233) が入った。「推しのアクスタを買ったけど草」も、使われた n-gram はほとんど 1〜2-gram で、確率が低い。くだけた文や専門分野の文を集めたいときに Wikipedia の言語モデルで切ると、欲しいものまで捨てる。CCNet の論文も、ブログのコメントや専門的なフォーラムが tail に入ると書いている。
 - 10 トークン以上の段落の上位 10%（PPL 10278 より上、10,161 / 101,616 段落）を除くと、文字数は 1,245 万から 1,023 万に 18% 減った。除いた段落は平均 218 文字で、残した段落（109 文字）の 2 倍の長さがあるため、段落数の割合より文字数の減り方が大きい。境界の両側には似た商品名の羅列が並んでいて、閾値に決まった正解はない。境界の近くを見て決め、文字数の減り方も確かめる。10 トークン未満の段落は値がばらつくので、ここでは判定せずに残した。
 - lmplz は修正 Kneser-Ney 平滑化で学習し、未知語のための `<unk>` も自動で入れるので、未知語の確率は 0 にならない。学習と採点で前処理 (`tokenize`) をそろえないと値が意味をなさない。`-S` はメモリの上限で、Colab に合わせて 2G にした。`--prune` で ARPA は 137MB、バイナリは 87MB になった。機械翻訳の章の「Moses で統計的機械翻訳システムを作る」も同じ lmplz と build_binary を使っている。ニューラル言語モデルでは、言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」を参照。
-- KenLM (Heafield 2011) は LGPL 2.1 以降（一部のファイルは別のライセンス）で、2025-03-30 のコミット 4cb443e に固定した。PyPI の kenlm 0.3.0 も同梱の `kenlm.cpp` も Python 3.13 ではビルドできなかったので、Cython で作り直している。データは日本語 Wikipedia (CC BY-SA 3.0 / GFDL) と mC4 の日本語（ODC-BY。Common Crawl の利用規約にも従う）。12 万段落の採点は 2 コアで 30 秒ほどだった（mC4 はダウンロード済みの状態で測った）。
+- KenLM (Heafield 2011) は LGPL 2.1 以降（一部のファイルは別のライセンス）で、2025-03-30 のコミット 4cb443e に固定した。PyPI の kenlm 0.3.0 も同梱の `kenlm.cpp` も Python 3.13 ではビルドできなかったので、Cython で作り直している。データは日本語 Wikipedia（2023 年 6 月以降の版は CC BY-SA 4.0、それ以前は 3.0。あわせて GFDL） と mC4 の日本語（ODC-BY。Common Crawl の利用規約にも従う）。12 万段落の採点は 2 コアで 30 秒ほどだった（mC4 はダウンロード済みの状態で測った）。
 - 仕組みを自分で実装して確かめる版は、付録「仕組みを理解するための実装」の「n-gram 言語モデルを自分で実装してパープレキシティを測り、文を生成する」にある。

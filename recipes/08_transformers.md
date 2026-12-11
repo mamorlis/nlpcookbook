@@ -37,8 +37,8 @@ for r in fill("彼は医者なので、病院で[MASK]いる。", targets=["働�
 import torch
 from transformers import AutoModel, AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased")
-model = AutoModel.from_pretrained("bert-base-uncased").eval()
+tokenizer = AutoTokenizer.from_pretrained("google-bert/bert-base-uncased")
+model = AutoModel.from_pretrained("google-bert/bert-base-uncased").eval()
 
 def word_vector(sentence, word):
     words = sentence.split()
@@ -95,9 +95,9 @@ for claim in ["売上高は増加した。", "営業利益は増加した。", "
 ```
 
 - NLI は「ゼロショット分類」「事実整合性の評価」「言い換えの検証」などの部品として広く使われる。
-- 語彙の重なりが大きいと含意と判定しやすい、といった表面的な手がかりへの依存（アーティファクト）が知られている。過信は禁物。
+- 語彙の重なりが大きいと含意と判定しやすい、といった表面的なヒューリスティックへの依存 (McCoy et al., 2019 の HANS) や、仮説文だけに含まれる手がかり（アノテーションのアーティファクト、Gururangan et al., 2018）への依存が知られている。過信は禁物。
 - 日本語のデータセットには JNLI (JGLUE)、JSICK、JaNLI などがある。
-- mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.23 で確認、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。上流で直れば不要になる。
+- mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.23 で確認、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。2026 年 12 月の 5.27.0 では `AutoTokenizer` でも正しく分割されることを確かめた（上流で修正済み）ので、5.27 以降ならこの回避策は不要。
 - JNLI で文ペアの分類器を学習し、仮説文だけで学習したモデルと比べてデータの偏りを確かめる例は、意味解析の章の「文ペアを分類する BERT を学習し、仮説文だけでどこまで当たるかを調べる（含意関係認識、JNLI）」を参照。
 
 ## 次に来るトークンの確率分布を見る {next_token_probs}
@@ -258,7 +258,7 @@ print(pd.DataFrame(rows).to_string(index=False))
 
 - `torch.inference_mode()`（または `no_grad()`）で勾配計算を止める。忘れるとメモリを浪費し、遅くなる。
 - 長さの近い文を同じバッチにまとめると、パディングが減って速くなる。結果は元の順番に戻す。
-- 予測一致数を全件数と比べ、元の順番で同じラベルになったか確かめる。時間はトークン化・転送・予測を含む。バッチ32の2行で、パディング数と時間の変化を比べる。
+- 予測一致数を全件数と比べ、元の順番で同じラベルになったか確かめる。時間はトークン化・転送・予測を含む。バッチ 32 の 2 行で、パディング数と時間の変化を比べる。
 - CPU では、長さを揃えずにバッチにすると、長い文に合わせたパディングの計算が重く、1 件ずつより遅くなることがある。
 - GPU の処理時間を測るときは、最初の 1 回（初期化やカーネルの準備を含む）を計測から外す。
 - `pipeline(..., device=0, batch_size=32)` でも同様のバッチ処理ができる。
@@ -269,10 +269,12 @@ print(pd.DataFrame(rows).to_string(index=False))
 
 ```python
 import torch
-from transformers import AutoConfig, AutoModel
+from transformers import AutoConfig, AutoModel, AutoModelForCausalLM
 
-for name in ["intfloat/multilingual-e5-small", "bert-base-uncased", "sbintuitions/sarashina2.2-0.5b-instruct-v0.1"]:
-    model = AutoModel.from_pretrained(name, dtype=torch.float32)
+# 生成モデルは、生成に使う AutoModelForCausalLM で読み、出力層 (LM ヘッド) まで含めて数える
+for name, cls in [("intfloat/multilingual-e5-small", AutoModel), ("google-bert/bert-base-uncased", AutoModel),
+                  ("sbintuitions/sarashina2.2-0.5b-instruct-v0.1", AutoModelForCausalLM)]:
+    model = cls.from_pretrained(name, dtype=torch.float32)
     n = sum(p.numel() for p in model.parameters())
     emb = model.get_input_embeddings().weight.numel()
     print(f"{name:46} {n / 1e6:7.1f}M パラメータ (うち埋め込み {emb / n:.0%})  float32 で {model.get_memory_footprint() / 1e9:.2f} GB")
@@ -291,7 +293,8 @@ for label, n in [("0.5B", 0.5e9), ("7B", 7e9), ("70B", 70e9)]:
     print(f"{label:5} float32 {memory_gb(n, 32):6.1f} GB / float16 {memory_gb(n, 16):6.1f} GB / 8bit {memory_gb(n, 8):5.1f} GB / 4bit {memory_gb(n, 4):5.1f} GB")
 ```
 
-- 推論時のメモリ ≒ パラメータ数 × 1 パラメータのバイト数 + α（活性化や KV キャッシュ）。学習時は勾配とオプティマイザの状態で、さらに 3〜4 倍必要。
+- 推論時のメモリ ≒ パラメータ数 × 1 パラメータのバイト数 + α（活性化や KV キャッシュ）。学習時は勾配とオプティマイザの状態も要る。float32 で Adam なら、1 パラメータあたり 重み 4 + 勾配 4 + Adam の 2 つの状態 8 = 16 バイト（重みだけの 4 倍）に、活性化の分が加わる。
+- `AutoModel` は出力層を含まない本体だけを読む。Sarashina2.2 は埋め込みと出力層の重みを共有しない (`tie_word_embeddings=False`) ので、出力層（語彙 102,400 × 1,280 ≈ 131M）の分だけ本体より大きい。出力では 793.0M パラメータ・float32 で 3.17 GB で、名前の「0.5B」より大きい（出力層を含めずに数えた本体は 662M）。下の目安表の「0.5B」は名前どおりの 5 億パラメータで計算しているので、実際のモデルはパラメータ数を数えて確かめる。
 - T4 (16GB) なら、float16 で 7B 級がぎりぎり、4bit 量子化なら 13B 級まで載る。
 - `torch.cuda.memory_allocated()` や `!nvidia-smi` で実際の使用量を確認できる。
 
@@ -303,12 +306,12 @@ for label, n in [("0.5B", 0.5e9), ("7B", 7e9), ("70B", 70e9)]:
 import os
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-name = "distilbert-base-multilingual-cased"
+name = "distilbert/distilbert-base-multilingual-cased"
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=3, id2label={0: "negative", 1: "neutral", 2: "positive"})
 
 model.save_pretrained("my-model")       # 重み (model.safetensors) と設定 (config.json)
-tokenizer.save_pretrained("my-model")   # トークナイザも必ず同じ場所に保存する
+tokenizer.save_pretrained("my-model")   # トークナイザーも必ず同じ場所に保存する
 for f in sorted(os.listdir("my-model")):
     print(f"{os.path.getsize('my-model/' + f) / 1e6:8.2f} MB  {f}")
 ```
@@ -680,8 +683,8 @@ print(f"正解率の差 {diff.mean():+.3f}  95% 信頼区間 [{np.percentile(boo
 ```
 
 - 事前学習済みのモデルを、ラベルのない分野のテキストでマスク言語モデルとして学習し直してから微調整する方法は、ドメイン適応事前学習 (domain-adaptive pretraining) と呼ばれる (Gururangan et al., 2020)。医療・法律・社内文書などでも、テキストを差し替えれば同じ手順で使える。
-- この実行（約 500 万トークン、1,250 ステップ）では、学習に使っていない作者の旧仮名の文で、隠した語の損失が 3.344 → 2.900、1 位の正解率が 0.431 → 0.479 に改善した。fill-mask の個々の例はまちまちで、「彼は何も言は[MASK]かつた。」の「な」は 1 位 (0.98) になったが、「雨が降つて[MASK]る。」の「ゐ」は 0.30 → 0.21 と下がった。個々の例よりも、多くの位置で数えた損失や正解率で判断する。
-- モデルは CC-100 で 1M ステップ学習したあと Wikipedia（2023 年 1 月の版）でさらに 1M ステップ学習されている（モデルカード）ので、Wikipedia は元の分野にあたる。Wikipedia では損失が 1.711 → 1.743、正解率が 0.667 → 0.641 と少し悪くなり、「私は毎朝[MASK]を飲みます。」の 1 位は「コーヒー」から「酒」に変わった。学習を長く続けたり学習率を大きくしたりすると元の分野の性能が大きく落ちることがあり、破滅的忘却と呼ばれる（機械翻訳の章の「学習済みの翻訳モデルを自分の分野のデータでファインチューニングする」の注意書きも参照）。元の分野のテキストを混ぜる、学習率やステップ数を抑える、といった対策がある（ここでは試していない）。
+- この実行（約 500 万トークン、1,250 ステップ）では、学習に使っていない作者の旧仮名の文で、隠した語の損失が 3.344 → 2.900、1 位の正解率が 0.431 → 0.479 に改善した。新仮名の文学作品でも、損失 3.081 → 2.996、正解率 0.462 → 0.464 とわずかに良くなった。fill-mask の個々の例はまちまちで、「彼は何も言は[MASK]かつた。」の「な」は 1 位 (0.98) になったが、「雨が降つて[MASK]る。」の「ゐ」は 0.30 → 0.21 と下がった。個々の例よりも、多くの位置で数えた損失や正解率で判断する。
+- モデルは CC-100 で 1M ステップ学習したあと Wikipedia（2023 年 1 月の版）でさらに 1M ステップ学習されている（モデルカード）ので、Wikipedia は元の分野にあたる。評価に使った記事（20231101 のダンプの先頭 300 記事）の本文も、ほぼそのまま事前学習で見ている可能性が高い。そのため Wikipedia の損失の低さと悪化には、分野の忘却だけでなく、学習データの記憶が薄れた分も含まれうる。Wikipedia では損失が 1.711 → 1.743、正解率が 0.667 → 0.641 と少し悪くなり、「私は毎朝[MASK]を飲みます。」の 1 位は「コーヒー」から「酒」に変わった。学習を長く続けたり学習率を大きくしたりすると元の分野の性能が大きく落ちることがあり、破滅的忘却と呼ばれる（機械翻訳の章の「学習済みの翻訳モデルを自分の分野のデータでファインチューニングする」の注意書きも参照）。元の分野のテキストを混ぜる、学習率やステップ数を抑える、といった対策がある（ここでは試していない）。
 - 評価の「1 位の正解率」は、この章の「マスクされた単語を BERT に予測させる (fill-mask)」の 1 位の予測が当たる割合を、隠した全トークンで数えたもの。言語モデルの確率と内部を調べるの章の「マスク言語モデルで文の自然さを測る（疑似対数尤度）」は 1 トークンずつ隠して文長の回数だけ推論するが、ここでは語の 15% を同時に隠して 1 回で済ませている。隠す位置を固定しているので前後の比較はできるが、疑似対数尤度の値とは比べられない。
 - tohoku-nlp/bert-base-japanese-v3 は、MeCab の 1 語のサブワードをまとめて隠す whole word masking で事前学習されている（モデルカード）。評価と追加学習でもそれにそろえた。`DataCollatorForLanguageModeling(whole_word_mask=True)` は fast トークナイザーの文字位置を使うので、MeCab を使うこのモデルのトークナイザーでは使えず、「##」の付くサブワードを手がかりに自分で書いた。
 - 下流の分類（小説か随筆・評論か）では、正解率の平均が 0.822 → 0.827 で、差 +0.006 の 95% 信頼区間（作品 577 件を単位にしたブートストラップ）は [-0.002, +0.014] と 0 をまたいだ。シードによっても 0.01 程度動く（元の BERT は 0.818〜0.829）。マスク言語モデルの損失が大きく改善しても、分類の精度が上がるとは限らないので、下流のタスクで、シードを変えた複数回の実行で確かめる。
@@ -956,7 +959,7 @@ for s in [0, 200, 1000, 5000]:
 
 ## 日本語 BERT の学習を GPU メモリに収める {bert_training_memory gpu}
 
-日本語の口コミ8件で分類器を1回更新するのに、何秒と何 MiB かかるだろうか。入力と初期重みをそろえ、バッチの分割、勾配チェックポイント、系列長の効果を順に測る。
+日本語の口コミ 8 件で分類器を 1 回更新するのに、何秒と何 MiB かかるだろうか。入力と初期重みをそろえ、バッチの分割、勾配チェックポイント、系列長の効果を順に測る。
 
 ```python
 !pip install -q fugashi unidic-lite
@@ -1006,6 +1009,7 @@ def measure(batch_size, checkpoint, max_length):
 
     update()  # Adam の状態と CUDA カーネルを準備する
     torch.cuda.synchronize()
+    fixed = torch.cuda.memory_allocated()  # 更新の合間に常に持っている分: 重み・勾配・Adam の 2 つの状態
     torch.cuda.reset_peak_memory_stats()
     seconds = []
     for _ in range(3):
@@ -1015,17 +1019,22 @@ def measure(batch_size, checkpoint, max_length):
         seconds.append(time.perf_counter() - start)
     return {"バッチ": batch_size, "累積回数": accumulation, "チェックポイント": checkpoint,
             "系列長": max_length, "切り詰め件数": sum(n > max_length for n in lengths),
+            "固定分 MiB": round(fixed / 2**20),
             "ピーク MiB": round(torch.cuda.max_memory_allocated() / 2**20),
+            "ピーク−固定分 MiB": round((torch.cuda.max_memory_allocated() - fixed) / 2**20),
             "秒/更新（中央値）": round(median(seconds), 3)}
 
 rows = []
-for setting in [(8, False, 128), (2, False, 128), (2, True, 128), (2, True, 32)]:
+# 後ろの 2 行は、中間結果（活性化）が大きくなるよう系列長を 512 にして、チェックポイントの有無を比べる
+for setting in [(8, False, 128), (2, False, 128), (2, True, 128), (2, True, 32), (8, False, 512), (8, True, 512)]:
     gc.collect()
     torch.cuda.empty_cache()
     rows.append(measure(*setting))
 print(pd.DataFrame(rows).to_string(index=False))
 ```
 
-- 1行目と2行目はどちらも8件で1回更新する。勾配累積では小分けの損失を累積回数で割る。バッチを分けると、同時に保持する中間結果が減る。
-- 2行目と3行目で、中間結果を逆伝播時に再計算するコストを読む。3行目と4行目では、すでにバッチサイズ 2・チェックポイント有効のためピークメモリ (1750 MiB) は変わらず、系列長を 32 に縮めたときの更新時間の短縮と、末尾が切れた口コミの件数（5 件）を合わせて見る。
-- ピークはモデル、勾配、Adam の状態を含む PyTorch の割り当て量。計測は同じ8件を繰り返す教材用の設定で、分類精度を評価するには別の検証データが要る。
+- 1 行目と 2 行目はどちらも 8 件で 1 回更新する。勾配累積では小分けの損失を累積回数で割る。バッチを分けると、同時に保持する中間結果（活性化）が減る。
+- 「固定分」は、更新の合間にも持ち続けている重み・勾配・Adam の 2 つの状態の量で、float32 なら 1 パラメータあたり 16 バイトになる。このモデル（約 9 千万パラメータ）では 16 バイト × 9.06e7 ≈ 1380 MiB で、表の 1403〜1460 MiB とほぼ合う。系列長 128 までの 4 行では、ピークの大半がこの固定分で、活性化などの上乗せ（ピーク − 固定分）は 350 MiB 程度しかない。そのため、バッチを 8 から 2 に分けても、チェックポイントを有効にしても、ピークは 20 MiB ほどしか減らない。
+- 活性化の差が見えるのは後ろの 2 行で、系列長を 512 にすると上乗せが 2216 MiB に増え、ピークは 3675 MiB になる。ここで勾配チェックポイントを有効にすると、上乗せは 340 MiB まで減り、そのかわり 1 回の更新は 0.70 秒から 0.93 秒に遅くなる（逆伝播のときに中間結果を計算し直すため）。2 行目と 3 行目（系列長 128）でも、チェックポイントで 0.25 秒が 0.28 秒になっている。
+- 4 行目は系列長を 32 に縮めた例で、ピークは 3 行目と同じ 1750 MiB のまま、末尾が切れた口コミが 5 件出る。系列長を縮めるのは、メモリよりも、収まらない入力が増えることに注意して決める。
+- ピークは PyTorch が割り当てた量で、CUDA のコンテキストやキャッシュの分は含まない（`!nvidia-smi` の値はこれより大きい）。計測は同じ 8 件を繰り返す教材用の設定で、分類精度を評価するには別の検証データが要る。数値は Colab の T4 での 1 回の実行。
