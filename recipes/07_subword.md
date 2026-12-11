@@ -42,7 +42,7 @@ print(sp.encode(s))
 print(sp.decode(sp.encode(s)))
 ```
 
-- `▁` (U+2581) は空白（単語境界）を表す。NFKC 正規化後かつ語彙内の文字であれば、デコードすると空白情報を含めて元の文に戻る（完全な可逆性が必要なら `byte_fallback=True` や `normalization_rule_name="identity"` を指定する）。
+- `▁` (U+2581) は空白（単語境界）を表す。NFKC 正規化後かつ語彙内の文字であれば、デコードすると単語境界の空白も含めて元の文に戻る。ただし既定の `remove_extra_whitespaces=True` では、先頭・末尾の空白と連続する空白が 1 つに詰められる。完全な可逆性が必要なら `normalization_rule_name="identity"`、`byte_fallback=True` に加えて `remove_extra_whitespaces=False` も指定する。
 - 語彙サイズは、翻訳なら 8k〜32k、小さなコーパスなら 4k〜8k が目安。
 
 ## サブワード正則化: 分割をサンプリングしてデータ拡張する {subword_regularization}
@@ -86,6 +86,7 @@ for pieces in sp.nbest_encode(text, nbest_size=3, out_type=str):
 ```
 
 - Unigram モデル (`model_type="unigram"`) では `alpha` が小さいほど多様な（確率の低い）分割が出る（BPE-dropout の `model_type="bpe"` では `alpha` がドロップアウト率になるため逆）。`nbest_size=-1` は全候補からサンプリング。
+- `nbest_encode`（N 個の分割候補）は Unigram モデルでしか使えない。`model_type="bpe"` のモデルで呼ぶと `NBestEncode is not available for the current model` になり、BPE で使えるのは `enable_sampling` だけ。
 - 学習時だけサンプリングし、評価時は最尤分割を使う。
 
 ## Hugging Face tokenizers で BPE / WordPiece を学習する {tokenizers_train}
@@ -133,6 +134,7 @@ fast.save_pretrained("my_tokenizer")
 print(AutoTokenizer.from_pretrained("my_tokenizer")("Hello Emma!"))
 ```
 
+- 出力の decode 結果が小文字で、先頭に空白が付いているのは、正規化の `Lowercase()` と `add_prefix_space=True` のため。ByteLevel でもこれらを入れると原文には戻らない。GPT-2 のように大文字と小文字を区別して原文に戻したいなら、`Lowercase()` を外す。
 - `initial_alphabet` を指定しないと、語彙の初期値はコーパスに出てきたバイトだけになり、Byte-level BPE なのに `é` や日本語、絵文字が [UNK] になる。指定しておけば、Byte-level では `unk_token` は事実上使われない。
 - WordPiece にするなら `models.WordPiece` + `trainers.WordPieceTrainer` + `pre_tokenizers.Whitespace()` + `decoders.WordPiece()` に差し替える。
 - 既存モデルと同じ方式で作り直すだけなら `old_tokenizer.train_new_from_iterator(lines, vocab_size)` が最短。
@@ -199,7 +201,7 @@ print(decode_ja(ids))
 ```python
 from transformers import AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("xlm-roberta-base")
+tokenizer = AutoTokenizer.from_pretrained("FacebookAI/xlm-roberta-base")
 texts = ["短い文。", "これは少し長めの文で、トークン数が多くなります。", "This is an English sentence."]
 
 batch = tokenizer(texts, padding=True, truncation=True, max_length=12, return_tensors="pt")
@@ -217,7 +219,7 @@ for name, kwargs in {
 ```
 
 - 学習時は `padding=True` を tokenizer ではなく `DataCollatorWithPadding` に任せると、バッチごとに最短で済んで速い（動的パディング）。
-- 生成モデル（GPT 系）は左パディングが必要: `tokenizer.padding_side = "left"`。
+- GPT 系の decoder-only モデルでバッチ生成 (`generate`) するときは、左パディングにする: `tokenizer.padding_side = "left"`。学習時は右パディングでも問題ない。
 
 ## 文ペアを 1 つの入力にまとめる {sentence_pair}
 
@@ -226,7 +228,7 @@ for name, kwargs in {
 ```python
 from transformers import AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("bert-base-multilingual-cased")
+tokenizer = AutoTokenizer.from_pretrained("google-bert/bert-base-multilingual-cased")
 enc = tokenizer("猫がマットの上で寝ている。", "動物が眠っている。")
 print(tokenizer.decode(enc["input_ids"]))
 print(enc["token_type_ids"])  # 0 = 1 文目, 1 = 2 文目
@@ -250,7 +252,7 @@ print(tokenizer.decode(batch["input_ids"][0]))
 ```python
 from transformers import AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("xlm-roberta-base")
+tokenizer = AutoTokenizer.from_pretrained("FacebookAI/xlm-roberta-base")
 text = "山田さんは東京都立大学で教えています。"
 enc = tokenizer(text, return_offsets_mapping=True)
 
@@ -259,7 +261,7 @@ for tok, (s, e) in zip(enc.tokens(), enc["offset_mapping"]):
 ```
 
 ```python
-# 文字位置 → トークン位置（例: 「東京都立大学」= 5〜11 文字目のトークン範囲）
+# 文字位置 → トークン位置（例: 「東京都立大学」= text[5:11] のトークン範囲）
 start_char, end_char = text.index("東京都立大学"), text.index("東京都立大学") + 6
 start_tok, end_tok = enc.char_to_token(start_char), enc.char_to_token(end_char - 1)
 print(start_tok, end_tok, enc.tokens()[start_tok:end_tok + 1])
@@ -267,6 +269,7 @@ print(start_tok, end_tok, enc.tokens()[start_tok:end_tok + 1])
 
 - `return_offsets_mapping` は高速（Rust 実装）トークナイザでのみ使える。`tokenizer.is_fast` で確認できる。
 - 特殊トークンのオフセットは `(0, 0)` になる。
+- SentencePiece 系（XLM-R など）では、単独の `▁` トークンが後ろの文字と同じ範囲を指すことがある（出力の `▁` と `山` がどちらも `(0, 1)`）。オフセットから文字スパンやトークンごとのラベルを作るときは、同じ文字を 2 回数えないように注意する。
 
 ## 単語単位のラベルをサブワードに揃える (word_ids) {word_ids}
 
@@ -275,7 +278,7 @@ print(start_tok, end_tok, enc.tokens()[start_tok:end_tok + 1])
 ```python
 from transformers import AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("bert-base-cased")
+tokenizer = AutoTokenizer.from_pretrained("google-bert/bert-base-cased")
 words = ["Hanako", "Yamada", "works", "at", "Hokkaido", "University", "."]
 labels = ["B-PER", "I-PER", "O", "O", "B-ORG", "I-ORG", "O"]
 
@@ -307,7 +310,7 @@ for tok, lab in zip(enc.tokens(), aligned):
 ```python
 from transformers import AutoModel, AutoTokenizer
 
-name = "distilbert-base-uncased"
+name = "distilbert/distilbert-base-uncased"
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModel.from_pretrained(name)
 
@@ -316,7 +319,7 @@ print(tokenizer.tokenize(text))
 ```
 
 ```python
-n1 = tokenizer.add_special_tokens({"additional_special_tokens": ["<URL>", "<USER>"]})  # 分割も小文字化もされない
+n1 = tokenizer.add_special_tokens({"extra_special_tokens": ["<URL>", "<USER>"]})  # 分割も小文字化もされない
 n2 = tokenizer.add_tokens(["covid19"])                                                 # 通常の語として追加
 print("追加数:", n1, n2, "語彙サイズ:", len(tokenizer))
 print(tokenizer.tokenize(text))
@@ -325,7 +328,8 @@ model.resize_token_embeddings(len(tokenizer))  # 埋め込み行列を広げる�
 print(model.get_input_embeddings().weight.shape)
 ```
 
-- 追加したトークンの埋め込みはランダム初期化なので、ファインチューニングで学習させる必要がある。
+- 追加したトークンの埋め込みは、既存の埋め込みの平均・共分散をもつ正規分布から初期化される（transformers 4.46 以降の既定 `mean_resizing=True`。`False` なら従来の正規乱数）。どちらにしても意味は持たないので、ファインチューニングで学習させる必要がある。
+- `extra_special_tokens` は transformers v5 での名前で、v4 までは `additional_special_tokens`。v5 でも旧名は受け付けられ、内部で新しい名前に変換される。
 - `tokenizer.vocab_size` は追加前のサイズのまま。追加後のサイズは `len(tokenizer)`。
 
 ## 未知語 ([UNK]) がどれくらい出るか調べる {unk_rate}
@@ -341,7 +345,7 @@ from transformers import AutoTokenizer
 
 texts = ["𠮷野家で牛丼を食べた😋", "髙橋さんと﨑山さんが来た。", "한국어와 日本語 and English", "ｷﾀ━━━(ﾟ∀ﾟ)━━━!!", "普通の日本語の文です。"]
 
-for name in ["tohoku-nlp/bert-base-japanese-v3", "bert-base-multilingual-cased", "xlm-roberta-base"]:
+for name in ["tohoku-nlp/bert-base-japanese-v3", "google-bert/bert-base-multilingual-cased", "FacebookAI/xlm-roberta-base"]:
     tok = AutoTokenizer.from_pretrained(name)
     total, unk = 0, 0
     for t in texts:
@@ -366,8 +370,8 @@ nltk.download("movie_reviews", quiet=True)
 from nltk.corpus import movie_reviews
 from transformers import AutoTokenizer
 
-texts = [movie_reviews.raw(f) for f in movie_reviews.fileids()[:500]]
-tokenizer = AutoTokenizer.from_pretrained("distilbert-base-uncased")
+texts = [movie_reviews.raw(f) for f in movie_reviews.fileids()[::4]]  # fileids() は neg → pos の順なので、間引いて両方から取る
+tokenizer = AutoTokenizer.from_pretrained("distilbert/distilbert-base-uncased")
 lengths = np.array([len(ids) for ids in tokenizer(texts, truncation=False)["input_ids"]])
 
 print("平均", lengths.mean().round(1), "中央値", np.median(lengths), "最大", lengths.max())
@@ -385,7 +389,7 @@ plt.axvline(512, color="red", linestyle="--", label="512")
 plt.xlabel("tokens"); plt.ylabel("documents"); plt.legend(); plt.show()
 ```
 
-- 95 パーセンタイルあたりを `max_length` にするのが定番。長い文書が多いなら、先頭 + 末尾を残す・分割して集約するなどを検討する。
+- 95 パーセンタイルあたりを `max_length` にするのが定番。ただしこの例（映画評）では 95 パーセンタイルが 1573 トークンで、モデルの上限 512 を超える（512 で収まるのは 16.2%）。このように上限を超える場合は、先頭 + 末尾を残す・分割して集約するなどの対策が必要になる。
 
 ## トークン数を数える（LLM のコンテキスト長・料金の見積もり） {count_tokens}
 
