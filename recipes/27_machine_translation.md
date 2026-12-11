@@ -1009,8 +1009,8 @@ import re
 from datasets import Dataset, load_dataset
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-POLITE = re.compile(r"(です|ます|でした|ました|ません|でしょう|ください|ましょう)(か|よ|ね|わ)?[。！？!?]*$")
-PLAIN = re.compile(r"(だ|である|だった|ない|た|る|う|い)(よ|ね|な|ぞ|わ|か)?[。！？!?]*$")
+POLITE = re.compile(r"(です|ます|でした|ました|ません|でしょう|ください|ましょう)(か|よ|ね|わ)?[。．.！？!?」』…]*$")   # NLLB は日本語でも半角の . で文を終えることがある
+PLAIN = re.compile(r"(だ|である|だった|ない|た|る|う|い)(よ|ね|な|ぞ|わ|か)?[。．.！？!?」』…]*$")
 
 def style(ja):
     """訳文の文末から文体を判定する（規則による自動ラベル付け）"""

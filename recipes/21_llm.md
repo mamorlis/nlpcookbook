@@ -57,7 +57,7 @@ print(tokenizer.apply_chat_template(messages[:2], add_generation_prompt=True, to
 - モデルごとに特殊トークンの形式が違う。自分で文字列を組み立てず、必ず `apply_chat_template` を使う。
 - `add_generation_prompt=True` で「ここからアシスタントの発話」という印が末尾に付く。忘れるとモデルがユーザーの発話の続きを書いてしまう。
 - 同じコードで、GPU があれば `Qwen/Qwen2.5-7B-Instruct`、`google/gemma-3-4b-it`、`sbintuitions/sarashina2.2-3b-instruct-v0.1` などのより大きなモデルに差し替えられる（sarashina 以外のモデルでは、`sp = ...` と `tokenizer.backend_tokenizer.model = ...` の sarashina 用の修正を消す）。
-- sarashina2.2 のトークナイザーの不具合: transformers 5 系の `LlamaTokenizer` は、tokenizer.json のないこのモデルの tokenizer.model（SentencePiece の Unigram）を読み込むとき、BPE のトークナイザーに組み立て直してしまう。そのため、日本語の文の多くで分割が学習時と違うものになり、生成される文や、尤度・パープレキシティ、選択肢の尤度による分類の結果が変わる（エラーは出ないので気づきにくい）。上のコードでは、tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻している（sarashina2.2 の 0.5b・1b・3b、instruct もベースも同じ）。transformers 5.0〜5.23 で起きることを確認した。4.57 では正しく読み込まれるので、この修正は不要。上流で直れば不要になる。直したトークナイザーを `save_pretrained` で保存した場合は、`AutoTokenizer` ではなく `PreTrainedTokenizerFast.from_pretrained` で読み直す（`AutoTokenizer` で読むとまた壊れる）。
+- sarashina2.2 のトークナイザーの不具合: transformers 5 系の `LlamaTokenizer` は、tokenizer.json のないこのモデルの tokenizer.model（SentencePiece の Unigram）を読み込むとき、BPE のトークナイザーに組み立て直してしまう。そのため、日本語の文の多くで分割が学習時と違うものになり、生成される文や、尤度・パープレキシティ、選択肢の尤度による分類の結果が変わる（エラーは出ないので気づきにくい）。上のコードでは、tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻している（sarashina2.2 の 0.5b・1b・3b、instruct もベースも同じ）。transformers 5.0〜5.23 で起きることを確認した。2026 年 12 月の Colab に入っている 5.24.1 でも直っていない。4.57 では正しく読み込まれるので、この修正は不要。上流で直れば不要になる。直したトークナイザーを `save_pretrained` で保存した場合は、`AutoTokenizer` ではなく `PreTrainedTokenizerFast.from_pretrained` で読み直す（`AutoTokenizer` で読むとまた壊れる）。
 
 ## 生成結果を出力されたそばから表示する（ストリーミング） {llm_streaming_local}
 
@@ -441,7 +441,7 @@ def measure(ids, cached):
             "ピーク MiB": torch.cuda.max_memory_allocated() / 2**20}
 
 rows = []
-for length, cached in [(128, True), (512, True), (2048, True), (128, False)]:
+for length, cached in [(128, True), (512, True), (2048, True), (128, False), (2048, False)]:
     ids = make_input(length)
     measure(ids, cached)  # 同じ条件でウォームアップ
     runs = pd.DataFrame([measure(ids, cached) for _ in range(3)])
@@ -451,8 +451,8 @@ print(pd.DataFrame(rows).round(2).to_string(index=False))
 
 - 入力には同じ参考文を繰り返し、末尾に同じ質問を置く。貪欲法で文末記号が出ても 32 トークンまで続け、出力長を固定する。表は 3 回の中央値。
 - キャッシュありの 3 行では、質問全体を処理する最初の待ち時間と、その後の生成速度を別々に読む。ピークはモデルの重みを含む PyTorch の割り当て量。
-- 128 トークンの 2 行では、過去のキーと値を GPU に残して次の 1 トークンだけを入力する場合と、毎回全文を入力し直す場合の時間とメモリを比べる。
-- 結果の読み方: キャッシュありでは、最初の待ち時間は入力が 128 → 2048 トークンで 25 → 100 ms に伸びるが、続きの速度は約 44 token/s でほぼ変わらない（512 トークンの 34.7 は測定の揺れ）。128 トークンではキャッシュなしでも 42.3 token/s で、差はほとんどない。0.5B のモデルでは 1 ステップ約 23 ms の大半が入力の長さによらない固定の処理で、この長さでは全文を入力し直しても時間が増えないためである。KV キャッシュが効かないという意味ではなく、入力が長いほど、キャッシュなしでは 1 トークンごとに最初の待ち時間に近い時間がかかるようになる（ここでは 128 トークンでしか比べていない）。
+- キャッシュなしの 2 行（128 トークンと 2048 トークン）は、毎回全文を入力し直す場合である。過去のキーと値を GPU に残して次の 1 トークンだけを入力する、同じ長さのキャッシュありの行と、時間とメモリを比べる。
+- 結果の読み方: キャッシュありでは、最初の待ち時間は入力が 128 → 2048 トークンで 28 → 107 ms に伸びるが、続きの速度は約 41 token/s で変わらない。キャッシュなしでは、毎回全文を入力し直すので入力が長いほど遅くなり、128 トークンで 30 token/s、2048 トークンでは 8 token/s（1 トークンあたり約 125 ms で、最初の待ち時間とほぼ同じ）まで落ちた。0.5B のモデルでは 1 ステップ約 24 ms の大半が入力の長さによらない固定の処理なので、短い入力では差が小さく、長い入力ほど KV キャッシュの効果が大きい。
 
 ## Few-shot プロンプトでテキストを分類する {llm_few_shot}
 
@@ -677,8 +677,8 @@ def body(ex):
 PROMPTS = {
     "日本語の指示": lambda ex: f"次の質問に対して、最も適切な選択肢の番号を 1 つだけ答えてください。\n\n質問: {ex['question']}\n{body(ex)}\n\n答えの番号:",
     "英語の指示": lambda ex: f"Answer the following question by choosing the most appropriate option. Reply with the number only.\n\nQuestion: {ex['question']}\n{body(ex)}\n\nAnswer:",
-    "日本語の指示 (言い回しを変える)": lambda ex: f"{ex['question']}\n\n選択肢:\n{body(ex)}\n\n正しいものを選び、番号だけで答えよ。",
-    "英語の指示 (言い回しを変える)": lambda ex: f"{ex['question']}\n\nOptions:\n{body(ex)}\n\nWhich option is correct? Output only its number.",
+    "日本語の指示（言い回しを変える）": lambda ex: f"{ex['question']}\n\n選択肢:\n{body(ex)}\n\n正しいものを選び、番号だけで答えよ。",
+    "英語の指示（言い回しを変える）": lambda ex: f"{ex['question']}\n\nOptions:\n{body(ex)}\n\nWhich option is correct? Output only its number.",
 }
 predictions = {label: [choose(make(ex)) for ex in ds] for label, make in PROMPTS.items()}
 gold = np.array(ds["label"])
@@ -695,8 +695,8 @@ def diff_ci(a, b, n=2000):
     return round(float(a.mean() - b.mean()), 3), np.percentile(d, [2.5, 97.5]).round(3).tolist()
 
 print("日本語 − 英語:", diff_ci("日本語の指示", "英語の指示"))
-print("日本語どうし (言い回しの違い):", diff_ci("日本語の指示", "日本語の指示 (言い回しを変える)"))
-print("英語どうし (言い回しの違い):", diff_ci("英語の指示", "英語の指示 (言い回しを変える)"))
+print("日本語どうし（言い回しの違い）:", diff_ci("日本語の指示", "日本語の指示（言い回しを変える）"))
+print("英語どうし（言い回しの違い）:", diff_ci("英語の指示", "英語の指示（言い回しを変える）"))
 agree = pd.DataFrame({a: {b: (np.array(predictions[a]) == np.array(predictions[b])).mean() for b in predictions} for a in predictions})
 print("予測の一致率:"); print(agree.round(2).to_string())
 ```

@@ -237,7 +237,7 @@ print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in doc.morphemes][:6]
 # テストなどを省き、jumanpp 本体だけをビルドしてインストールする
 !cd jumanpp-2.0.0-rc4/bld && cmake .. -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1 && make -j2 jumanpp_v2 > /dev/null 2>&1 && cmake --install . > /dev/null
 !git clone -q --depth 1 https://github.com/ku-nlp/knp
-!wget -q http://lotus.kuee.kyoto-u.ac.jp/nl-resource/knp/dict/latest/knp-dict-latest-bin.zip
+!wget -q https://lotus.kuee.kyoto-u.ac.jp/nl-resource/knp/dict/latest/knp-dict-latest-bin.zip
 !unzip -q knp-dict-latest-bin.zip && cp -ars `pwd`/dict-bin/* knp/dict
 !cd knp && ./autogen.sh > /dev/null 2>&1 && ./configure > /dev/null && make -j2 > /dev/null 2>&1 && make install > /dev/null 2>&1
 # 辞書はインストール先にコピーされるので、ダウンロードと展開したもの（約 10GB）は消してよい
@@ -327,7 +327,7 @@ for i in sorted(knp_pas.keys() | kw_pas.keys()):
 - `格解析結果` の各項は `格/種類/表記/基本句番号/...` の形。種類は、C が「述語に係る格要素で、表層の形から格が決まるもの」（格助詞の付いた「先生に」のほか、時間格の「昨日」も C）、N が「格が表層に現れないもの」（提題の「花子は、」や、連体修飾で係る「お菓子を」（「買った」のヲ格）など）、U が「割り当てなし」。並列の前の要素（「太郎と」「抹茶と」）は後ろの要素と同じ種類になっている。rhoknp は U 以外を `BasePhrase.pas` (`Sentence.pas_list`) に読み込む。格フレームの ID (`渡す/わたす:動1`) は、1 つの述語に用法ごとに複数ある格フレームのどれを選んだかを表す。
 - 基本句の素性には、係りの形（`係:未格` など）、格解析で決まった格 (`解析格:ガ`)、意味素性 (`SM-人`)、時制などが入る。素性の一覧は KNP の `doc/knp_feature.pdf` にある。
 - 出力は KWJA と同じ KNP 形式で、rhoknp で同じように読める。形態素は JUMAN の品詞体系（「名詞/人名」「助詞/副助詞」「特殊/読点」など）。コマンドラインの `knp` は既定で木構造を表示し、rhoknp は `-tab`（表形式）で呼ぶ。
-- 速さ: rhoknp は Juman++ と KNP のプロセスを起動したまま使い回すので、この文では 1 文あたり 0.15〜0.2 秒ほどだった（上の計測。CPU 2 コアで 2 回計って 152 ミリ秒と 184 ミリ秒）。KWJA はコマンドを呼ぶたびにモデルを読み込み、GPU なし（CPU 2 コア）では初回（モデルのダウンロードを含む）に 50 秒ほどかかった。
+- 速さ: rhoknp は Juman++ と KNP のプロセスを起動したまま使い回すので、この文では 1 文あたり 0.15〜0.4 秒ほどだった（上の計測。Colab の CPU 2 コアで、実行によって 152〜370 ミリ秒）。KWJA はコマンドを呼ぶたびにモデルを読み込み、GPU なし（CPU 2 コア）では初回（モデルのダウンロードを含む）に 50 秒ほどかかった。
 - `pip install kwja` で、ほかのパッケージとの依存関係の衝突の警告 (ERROR: pip's dependency resolver ...) が出るが、ここでは無視してよい。KWJA はコマンドとして別プロセスで動かしているので、ノートブックの再起動も要らない（KWJA を Python から import して使う場合は、前のレシピの注意のとおり再起動が必要になることがある）。
 - ビルドの手間: KNP は GitHub にリリースがなく、git から autogen.sh（libtool が必要）でビルドする。辞書（格フレームなど）は別配布の 2.8GB の zip で、インストール先に 7GB ほどを使う。Juman++ rc4 は、先頭の入力が空行だと異常終了することがある（毎回ではない）。rhoknp の起動確認は空行を送るので、そのとき「failed to start Juman++」の警告が出る。これを避けるため `skip_sanity_check=True` を付ける。
 

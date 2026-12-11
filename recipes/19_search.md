@@ -810,7 +810,7 @@ dev = pd.read_parquet(base + "dev-00000-of-00001.parquet")
 test = pd.read_parquet(base + "test-00000-of-00001.parquet")
 for name, d in [("dev", dev), ("test", test)]:
     by_pos = d.groupby(d.groupby("q_id").cumcount())["label"].mean()   # 配布時の並び順の i 番目が正解である割合
-    print(f"{name}: {d['q_id'].nunique()} 質問, 正解の割合 (並び順の 1〜8 番目) {by_pos.head(8).round(2).tolist()}")
+    print(f"{name}: {d['q_id'].nunique()} 質問, 正解の割合（並び順の 1〜8 番目） {by_pos.head(8).round(2).tolist()}")
 
 # 配布時の並び順は、dev でも test でも上位ほど正解が多い。並び順が答えを漏らさないよう、候補の順番は混ぜる
 # 時間の都合で、dev（学習用）と test（評価用）から 100 質問ずつ選ぶ
@@ -1138,7 +1138,7 @@ def evaluate(**kw):
         "最多の推薦回数": counts.max(),                       # いちばん多く推薦された記事の回数
         "リスト内類似度": np.mean([(emb[r] @ emb[r].T)[np.triu_indices(len(r), 1)].mean() for r in recs]),
         "近重複を含む率": np.mean([has_dup(i, p) for i, (_, p) in enumerate(out)]),
-        "平均の古さ(日)": np.mean([age[r].mean() for r in recs]),
+        "平均の古さ（日）": np.mean([age[r].mean() for r in recs]),
     }
 
 settings = {

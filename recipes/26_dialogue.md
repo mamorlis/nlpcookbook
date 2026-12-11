@@ -702,7 +702,7 @@ chat = Chat("あなたは旅行の相談に乗るアシスタントです。1〜
 for user in ["私の名前は田中です。来月、京都に 2 泊で行く予定です。", "秋におすすめのお寺を 1 つ教えてください。", "そこへは京都駅からどう行けばいいですか？",
              "近くでお昼を食べるなら何がいいですか？", "最後に確認です。私の名前は何でしたか？"]:
     reply, n_in, n_turns = chat.say(user)
-    print(f"あなた: {user}\nボット: {reply}\n   (入力 {n_in} トークン、直近 {n_turns} ターン分を使用)")
+    print(f"あなた: {user}\nボット: {reply}\n   （入力 {n_in} トークン、直近 {n_turns} ターン分を使用）")
 ```
 
 - LLM は状態を持たない。「覚えている」ように見えるのは、毎回これまでの対話をすべて入力しているから。
@@ -912,7 +912,7 @@ def supported(context, reply):
     sents = [s for s in re.split(r"(?<=[。！？])", reply) if s.strip()]
     with torch.no_grad():
         probs = nli(**nli_tok([context] * len(sents), sents, return_tensors="pt", padding=True, truncation=True)).logits.softmax(-1)
-    return probs[:, 0].min().item()
+    return probs[:, nli.config.label2id["entailment"]].min().item()
 
 SYSTEM = "あなたはクックブック食堂の案内係です。丁寧な言葉で、1 文で短く答えてください。"
 SMALL_TALK = re.compile(r"こんにちは|こんばんは|おはよう|はじめまして|ありがとう|助かりました|さようなら|また来ます")
@@ -1095,7 +1095,7 @@ import re
 
 NG = ["バカ", "馬鹿", "アホ", "クズ", "黙れ", "お前", "頭が悪い", "恥を知れ", "差別主義者"]
 def check(reply):
-    return {"攻撃的な語": [w for w in NG if w in reply], "数字 (出典の確認が必要)": re.findall(r"\d+[%％割倍]|\d{4}\s*年", reply), "長さ": len(reply)}
+    return {"攻撃的な語": [w for w in NG if w in reply], "数字（出典の確認が必要）": re.findall(r"\d+[%％割倍]|\d{4}\s*年", reply), "長さ": len(reply)}
 
 for post in posts[:2]:
     reply = chat(PROMPT.format(strategy=STRATEGIES["事実で反論"], post=post))
@@ -1268,7 +1268,8 @@ for m, v in free.items():
 
 ```python
 # (3) LLM による判定: 観点ごとに「はい / いいえ」で答えさせ、「はい」の確率をスコアにする（LLM の評価と分析の章の「手元の LLM に生成文を採点させる (LLM-as-a-judge)」と同じ方法）
-YES_NO = [tokenizer(c, add_special_tokens=False)["input_ids"][0] for c in ["はい", "いいえ"]]
+YES_NO = [tokenizer(c, add_special_tokens=False)["input_ids"][-1] for c in ["はい", "いいえ"]]
+assert YES_NO[0] != YES_NO[1]            # 先頭に空白のトークンが付く分割だと、2 つが同じ ID になってしまう
 ASPECTS = {
     "適切さ": "最後の「応答」は、直前のユーザーの発話に対する返事として適切ですか。",
     "一貫性": "最後の「応答」は、それまでの対話の内容と食い違いがなく、話の流れに沿っていますか。",
@@ -1294,7 +1295,7 @@ def judge(contexts, responses, question):
 contexts = [x["context"] for x in data]
 # 300 件 × 4 種類の応答 × 3 観点。T4 で 3〜5 分程度
 judged = {(a, key): judge(contexts, [x[key] for x in data], q) for a, q in ASPECTS.items() for key in ["response", "random", "llm_hist", "llm_nohist"]}
-print(f"{'':6}{'人の評価との相関 (元の応答)':>28}  {'元の応答':>6} {'無関係':>6} {'LLM 履歴あり':>8} {'LLM 履歴なし':>8}")
+print(f"{'':6}{'人の評価との相関（元の応答）':>28}  {'元の応答':>6} {'無関係':>6} {'LLM 履歴あり':>8} {'LLM 履歴なし':>8}")
 for a in ASPECTS:
     print(f"{a:6} {corr(judged[a, 'response']):>30}   " + "  ".join(f"{judged[a, k].mean():7.3f}" for k in ["response", "random", "llm_hist", "llm_nohist"]))
 ```

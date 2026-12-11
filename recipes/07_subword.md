@@ -413,7 +413,7 @@ for text in ["Natural language processing is fun.", "自然言語処理は楽し
 from transformers import AutoTokenizer
 
 text = "自然言語処理は楽しい。吾輩は猫である。名前はまだ無い。"
-for name in ["Qwen/Qwen2.5-0.5B-Instruct", "xlm-roberta-base", "google/byt5-small"]:
+for name in ["Qwen/Qwen2.5-0.5B-Instruct", "FacebookAI/xlm-roberta-base", "google/byt5-small"]:
     tok = AutoTokenizer.from_pretrained(name)
     print(f"{name:30} {len(tok(text, add_special_tokens=False)['input_ids'])} トークン")
 ```
