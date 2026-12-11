@@ -105,6 +105,11 @@ for claim in ["売上高は増加した。", "営業利益は増加した。", "
 言語モデルが「次に何が来る」と予測しているのか、上位候補と確率を直接見たい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import sentencepiece as spm
 import torch
 from huggingface_hub import hf_hub_download
@@ -152,6 +157,11 @@ print(compare("富士山があるのは", ["日本", "中国", "アメリカ"]))
 ## テキスト生成のデコード方法（貪欲法・ビームサーチ・サンプリング）を比べる {generation_decoding}
 
 言語モデルに文章の続きを生成させたい。`temperature` や `top_p` などの設定で出力がどう変わるかを確かめたい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 import sentencepiece as spm
@@ -451,15 +461,26 @@ random.seed(0); np.random.seed(0); torch.manual_seed(0)
 # 青空文庫の作品のテキストを整形したもの（globis-university/aozorabunko-clean、データセットは CC BY 4.0。
 # ここで使う作品は「作品著作権フラグ」が「なし」の、著作権の切れたもの）
 ds = load_dataset("globis-university/aozorabunko-clean", split="train")
-kyu = [ex for ex in ds if ex["meta"]["文字遣い種別"] == "新字旧仮名" and ex["meta"]["作品著作権フラグ"] == "なし"]
-shin = [ex for ex in ds if ex["meta"]["文字遣い種別"] == "新字新仮名" and ex["meta"]["作品著作権フラグ"] == "なし"]
+# 1 行は「1 作品 × 1 人物」で、人物には翻訳者・校訂者なども含まれる。著者の行だけを残し、作品ごとに 1 つにまとめる
+# （そうしないと、共著や翻訳の作品の同じ本文が学習用と評価用の両方に入る）
+def works_by_author(kana):
+    works = {}
+    for ex in ds:
+        m = ex["meta"]
+        if m["文字遣い種別"] == kana and m["作品著作権フラグ"] == "なし" and m["役割フラグ"] == "著者":
+            works.setdefault(m["作品ID"], (ex, set()))[1].add(m["人物ID"])
+    return list(works.values())
 
-# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける
-authors = sorted({ex["meta"]["人物ID"] for ex in kyu})
+kyu_works = works_by_author("新字旧仮名")
+kyu = [ex for ex, _ in kyu_works]
+shin = [ex for ex, _ in works_by_author("新字新仮名")]
+
+# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける。共著の作品は、著者の誰かが評価用なら評価用に置く
+authors = sorted({a for _, au in kyu_works for a in au})
 random.Random(0).shuffle(authors)
 test_authors = set(authors[:len(authors) // 5])
-kyu_train = [ex for ex in kyu if ex["meta"]["人物ID"] not in test_authors]
-kyu_test = [ex for ex in kyu if ex["meta"]["人物ID"] in test_authors]
+kyu_train = [ex for ex, au in kyu_works if not au & test_authors]
+kyu_test = [ex for ex, au in kyu_works if au & test_authors]
 print(f"旧仮名の作品: 学習用 {len(kyu_train)} 作品 / 評価用 {len(kyu_test)} 作品 (作者 {len(test_authors)} 人)")
 
 def paragraphs(works, min_len=20):
@@ -659,13 +680,13 @@ print(f"正解率の差 {diff.mean():+.3f}  95% 信頼区間 [{np.percentile(boo
 ```
 
 - 事前学習済みのモデルを、ラベルのない分野のテキストでマスク言語モデルとして学習し直してから微調整する方法は、ドメイン適応事前学習 (domain-adaptive pretraining) と呼ばれる (Gururangan et al., 2020)。医療・法律・社内文書などでも、テキストを差し替えれば同じ手順で使える。
-- この実行（約 500 万トークン、1,250 ステップ）では、学習に使っていない作者の旧仮名の文で、隠した語の損失が 3.356 → 2.928、1 位の正解率が 0.425 → 0.470 に改善した。fill-mask の個々の例はまちまちで、「彼は何も言は[MASK]かつた。」の「な」は 1 位 (0.99) になったが、「雨が降つて[MASK]る。」の「ゐ」は 0.30 → 0.23 と下がった。個々の例よりも、多くの位置で数えた損失や正解率で判断する。
-- モデルは CC-100 で 1M ステップ学習したあと Wikipedia（2023 年 1 月の版）でさらに 1M ステップ学習されている（モデルカード）ので、Wikipedia は元の分野にあたる。Wikipedia では損失が 1.711 → 1.744、正解率が 0.667 → 0.641 と少し悪くなり、「私は毎朝[MASK]を飲みます。」の 1 位は「コーヒー」から「酒」に変わった。学習を長く続けたり学習率を大きくしたりすると元の分野の性能が大きく落ちることがあり、破滅的忘却と呼ばれる（機械翻訳の章の「学習済みの翻訳モデルを自分の分野のデータでファインチューニングする」の注意書きも参照）。元の分野のテキストを混ぜる、学習率やステップ数を抑える、といった対策がある（ここでは試していない）。
+- この実行（約 500 万トークン、1,250 ステップ）では、学習に使っていない作者の旧仮名の文で、隠した語の損失が 3.344 → 2.900、1 位の正解率が 0.431 → 0.479 に改善した。fill-mask の個々の例はまちまちで、「彼は何も言は[MASK]かつた。」の「な」は 1 位 (0.98) になったが、「雨が降つて[MASK]る。」の「ゐ」は 0.30 → 0.21 と下がった。個々の例よりも、多くの位置で数えた損失や正解率で判断する。
+- モデルは CC-100 で 1M ステップ学習したあと Wikipedia（2023 年 1 月の版）でさらに 1M ステップ学習されている（モデルカード）ので、Wikipedia は元の分野にあたる。Wikipedia では損失が 1.711 → 1.743、正解率が 0.667 → 0.641 と少し悪くなり、「私は毎朝[MASK]を飲みます。」の 1 位は「コーヒー」から「酒」に変わった。学習を長く続けたり学習率を大きくしたりすると元の分野の性能が大きく落ちることがあり、破滅的忘却と呼ばれる（機械翻訳の章の「学習済みの翻訳モデルを自分の分野のデータでファインチューニングする」の注意書きも参照）。元の分野のテキストを混ぜる、学習率やステップ数を抑える、といった対策がある（ここでは試していない）。
 - 評価の「1 位の正解率」は、この章の「マスクされた単語を BERT に予測させる (fill-mask)」の 1 位の予測が当たる割合を、隠した全トークンで数えたもの。言語モデルの確率と内部を調べるの章の「マスク言語モデルで文の自然さを測る（疑似対数尤度）」は 1 トークンずつ隠して文長の回数だけ推論するが、ここでは語の 15% を同時に隠して 1 回で済ませている。隠す位置を固定しているので前後の比較はできるが、疑似対数尤度の値とは比べられない。
 - tohoku-nlp/bert-base-japanese-v3 は、MeCab の 1 語のサブワードをまとめて隠す whole word masking で事前学習されている（モデルカード）。評価と追加学習でもそれにそろえた。`DataCollatorForLanguageModeling(whole_word_mask=True)` は fast トークナイザーの文字位置を使うので、MeCab を使うこのモデルのトークナイザーでは使えず、「##」の付くサブワードを手がかりに自分で書いた。
-- 下流の分類（小説か随筆・評論か）では、正解率の平均が 0.821 → 0.827 で、差 +0.006 の 95% 信頼区間（作品 577 件を単位にしたブートストラップ）は [-0.002, +0.014] と 0 をまたいだ。シードによっても 0.01〜0.02 程度動く（元の BERT は 0.811〜0.830）。マスク言語モデルの損失が大きく改善しても、分類の精度が上がるとは限らないので、下流のタスクで、シードを変えた複数回の実行で確かめる。
+- 下流の分類（小説か随筆・評論か）では、正解率の平均が 0.822 → 0.827 で、差 +0.006 の 95% 信頼区間（作品 577 件を単位にしたブートストラップ）は [-0.002, +0.014] と 0 をまたいだ。シードによっても 0.01 程度動く（元の BERT は 0.818〜0.829）。マスク言語モデルの損失が大きく改善しても、分類の精度が上がるとは限らないので、下流のタスクで、シードを変えた複数回の実行で確かめる。
 - 保存した `AutoModelForMaskedLM` には、分類で使う pooler の層が含まれない。そのまま `AutoModelForSequenceClassification` で読むと pooler がランダムに初期化され、元のモデルとの比較が不公平になるので、上のコードでは pooler を元のモデルから取り、エンコーダーだけを差し替えた。
-- データは青空文庫（globis-university/aozorabunko-clean、CC BY 4.0。著作権の切れた作品だけを収録）と日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、モデルは東北大学の BERT (Apache 2.0)。数値は検証の GPU で float16 の経路（`BF16 = False`、T4 と同じ dtype）で実行したもので、GPU メモリの最大使用量は 4.9 GB だった。追加学習したモデルは `bert-kyukana` に保存される。同じランタイムなら、fill-mask の `model=` や疑似対数尤度の `name` に `"bert-kyukana"` を渡せば使える。別のノートブックで使うなら、この章の「モデルを保存・読み込みする、Hub にアップロードする」のように Google ドライブに保存するか Hub に上げる。
+- データは青空文庫（globis-university/aozorabunko-clean、CC BY 4.0。著作権の切れた作品だけを収録）と日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、モデルは東北大学の BERT (Apache 2.0)。数値は Colab の T4（float16 の経路、`BF16 = False`）で実行したもので、GPU メモリの最大使用量は 4.9 GB だった。追加学習したモデルは `bert-kyukana` に保存される。同じランタイムなら、fill-mask の `model=` や疑似対数尤度の `name` に `"bert-kyukana"` を渡せば使える。別のノートブックで使うなら、この章の「モデルを保存・読み込みする、Hub にアップロードする」のように Google ドライブに保存するか Hub に上げる。
 
 ## 統制した自前のコーパスで小さな GPT を事前学習する (Trainer) {gpt_from_scratch gpu}
 

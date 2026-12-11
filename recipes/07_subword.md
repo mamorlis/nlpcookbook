@@ -108,12 +108,19 @@ tok = Tokenizer(models.BPE(unk_token="[UNK]"))
 tok.normalizer = normalizers.Sequence([normalizers.NFKC(), normalizers.Lowercase()])
 tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=True)
 tok.decoder = decoders.ByteLevel()
-trainer = trainers.BpeTrainer(vocab_size=3000, special_tokens=["[UNK]", "[PAD]", "[BOS]", "[EOS]"], show_progress=False)
+# initial_alphabet に 256 バイトすべてを入れておく。入れないとコーパスに出てこないバイトが [UNK] になる
+trainer = trainers.BpeTrainer(vocab_size=3000, special_tokens=["[UNK]", "[PAD]", "[BOS]", "[EOS]"],
+                              initial_alphabet=pre_tokenizers.ByteLevel.alphabet(), show_progress=False)
 tok.train_from_iterator(lines, trainer)
 
 enc = tok.encode("Emma Woodhouse was unquestionably handsome.")
 print(enc.tokens)
 print(enc.ids)
+print(tok.decode(enc.ids))
+
+# 学習データ (Emma) にない文字も、バイトに分解されるので [UNK] にならずに元に戻せる
+enc = tok.encode("café 東京 😋 {x}")
+print(enc.tokens)
 print(tok.decode(enc.ids))
 ```
 
@@ -126,6 +133,7 @@ fast.save_pretrained("my_tokenizer")
 print(AutoTokenizer.from_pretrained("my_tokenizer")("Hello Emma!"))
 ```
 
+- `initial_alphabet` を指定しないと、語彙の初期値はコーパスに出てきたバイトだけになり、Byte-level BPE なのに `é` や日本語、絵文字が [UNK] になる。指定しておけば、Byte-level では `unk_token` は事実上使われない。
 - WordPiece にするなら `models.WordPiece` + `trainers.WordPieceTrainer` + `pre_tokenizers.Whitespace()` + `decoders.WordPiece()` に差し替える。
 - 既存モデルと同じ方式で作り直すだけなら `old_tokenizer.train_new_from_iterator(lines, vocab_size)` が最短。
 

@@ -535,10 +535,10 @@ SNS やウェブのテキストから URL や @メンションなどのノイズ
 ```python
 import re
 
-text = "新しい論文出ました！ https://example.com/paper?id=1 @hanako さんありがとう #NLP #自然言語処理 RT @foo: すごい"
+text = "新しい論文出ました！ https://example.com/paper?id=1 @hanakoさんありがとう #NLP #自然言語処理 RT @foo: すごい"
 
 URL = re.compile(r"https?://[A-Za-z0-9_/:%#$&?()~.=+\-]+")
-MENTION = re.compile(r"@\w+:?")
+MENTION = re.compile(r"@[A-Za-z0-9_]+:?")  # ユーザー名は ASCII 英数字と _ だけ
 HASHTAG = re.compile(r"[#＃](\w+)")
 
 t = URL.sub("", text)
@@ -548,7 +548,8 @@ print(HASHTAG.sub(r"\1", t))     # # だけ消して語は残す
 print(re.sub(r"\s+", " ", HASHTAG.sub(r"\1", t)).strip())  # 余分な空白も整理
 ```
 
-- 日本語は URL の直後に空白なしで本文が続くことがあるので、URL のパターンは ASCII 文字に限定しておく。
+- 日本語は URL やメンションの直後に空白なしで本文が続くことがあるので、URL とメンションのパターンは ASCII 文字に限定しておく。Python 3 の `\w` は日本語の文字にも一致するので、`@\w+` と書くと「@hanakoさんありがとう」がまるごと消える。
+- ハッシュタグは「#自然言語処理」のように日本語のタグもあるので `\w` のままでよい。
 - 消す代わりに `<URL>` `<USER>` のような特殊トークンに置換すると、情報を残せる。
 
 ## 電話番号・郵便番号・メールアドレスを正規表現で抜き出す {regex_patterns}
@@ -562,11 +563,11 @@ import unicodedata
 PATTERNS = {
     "郵便番号": r"(?<![\d-])\d{3}-\d{4}(?![\d-])",
     "電話番号": r"(?<!\d)0\d{1,4}-\d{1,4}-\d{4}(?!\d)",
-    "メール": r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
+    "メール": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",
     "金額": r"(?:¥|￥)?\d{1,3}(?:,\d{3})+円?|\d+円",
 }
 
-text = "〒１９１-００６５ 東京都日野市。電話 042-585-0000、携帯 090-1234-5678、連絡先 taro.yamada+nlp@example.ac.jp、参加費 3,000円"
+text = "〒１９１-００６５ 東京都日野市。電話 042-585-0000、携帯 090-1234-5678、連絡先はtaro.yamada+nlp@example.ac.jpまで、参加費 3,000円"
 text = unicodedata.normalize("NFKC", text)  # 先に全角を半角へ
 for name, pat in PATTERNS.items():
     print(name, re.findall(pat, text))
@@ -582,6 +583,7 @@ def mask(text):
 print(mask(text))
 ```
 
+- メールアドレスのパターンは ASCII に限定する。`\w` で書くと、「連絡先はtaro@…まで」のように空白なしで続く日本語まで取り込み、マスクで本文も消える。
 - 氏名や住所は正規表現では取れない。固有表現抽出の章を参照。
 
 ## 絵文字を検出・除去・テキスト化する {emoji}
