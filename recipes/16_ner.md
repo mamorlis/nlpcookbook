@@ -554,7 +554,7 @@ print(mask(text))
 
 ```python
 !pip install -q gTTS ginza ja-ginza jiwer
-!apt-get update -qq && apt-get install -y -q ffmpeg > /dev/null 2>&1
+!apt-get install -y -q ffmpeg > /dev/null 2>&1
 ```
 
 ```python
@@ -600,8 +600,8 @@ for ref, hyp in zip(texts, transcripts):
     tp += len(gold & pred); fp += len(pred - gold); fn += len(gold - pred)
     if gold != pred:
         print(f"書き起こしから: {sorted(gold - pred)}\n認識結果から  : {sorted(pred - gold)}")
-p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
-print(f"固有表現の一致: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / max(p + r, 1e-12):.2f}")
+p, r = tp / (tp + fp), tp / (tp + fn)
+print(f"固有表現の一致: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / (p + r):.2f}")
 ```
 
 ```python
@@ -614,8 +614,8 @@ tp = fp = fn = 0
 for ref, hyp in zip(texts, transcripts):
     gold, pred = readings(ref), readings(hyp)
     tp += len(gold & pred); fp += len(pred - gold); fn += len(gold - pred)
-p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
-print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / max(p + r, 1e-12):.2f}")
+p, r = tp / (tp + fp), tp / (tp + fn)
+print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / (p + r):.2f}")
 ```
 
 - 音声認識の結果には、句読点がない（またはモデルが推定したもの）、同音異義語の誤り（人名の漢字が違う）、数字や英字の表記のゆれ、といった書き言葉との違いがある。書き言葉で学習した固有表現抽出器は、その分だけ精度が落ちる。

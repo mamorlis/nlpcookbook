@@ -99,7 +99,7 @@ print("主辞句:", [(s.text, s.label_) for s in ginza.bunsetu_phrase_spans(doc)
 
 ```python
 # Colab で 5 分ほど（CRF++ と CaboCha をソースからビルドする。CaboCha の make の中で、IPA・JUMAN・UniDic 用のモデルファイルも作られる）
-!apt-get update -qq && apt-get install -y -q automake mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
+!apt-get install -y -q automake mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
 !git clone -q --depth 1 https://github.com/taku910/crfpp
 !git clone -q --depth 1 https://github.com/taku910/cabocha
 # CRF++: git 版には winmain.h がないので、それを読み込む行を消してからビルドする
@@ -231,7 +231,7 @@ print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in doc.morphemes][:6]
 
 ```python
 # Colab で 10〜20 分ほどかかる（KNP 辞書 2.8GB のダウンロードと展開、Juman++ と KNP のビルド。ダウンロード速度で変わる）
-!apt-get update -qq && apt-get install -y -q libtool > /dev/null
+!apt-get install -y -q libtool > /dev/null
 !wget -q https://github.com/ku-nlp/jumanpp/releases/download/v2.0.0-rc4/jumanpp-2.0.0-rc4.tar.xz
 !tar xf jumanpp-2.0.0-rc4.tar.xz && mkdir -p jumanpp-2.0.0-rc4/bld
 # テストなどを省き、jumanpp 本体だけをビルドしてインストールする
@@ -840,7 +840,7 @@ Tree.fromstring(str(tree)).pretty_print()
 日本語の文を「名詞句」「動詞句」のような句の入れ子構造（句構造木）に解析したい。日本語と英語の学習済みモデルが付属する PCFG-LA パーザ Ckylark を使う。日本語モデルは KyTea 方式の単語分割を前提にしているので、KyTea も一緒にビルドする。
 
 ```python
-!apt-get update -qq && apt-get install -y -q autoconf automake libtool libboost-iostreams-dev libboost-program-options-dev > /dev/null
+!apt-get install -y -q autoconf automake libtool libboost-iostreams-dev libboost-program-options-dev > /dev/null
 !git clone -q --depth 1 https://github.com/odashi/ckylark
 !git clone -q --depth 1 https://github.com/neubig/kytea
 !cd ckylark && autoreconf -i > /dev/null 2>&1 && ./configure -q > /dev/null && make -j4 > /dev/null 2>&1

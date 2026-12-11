@@ -395,7 +395,7 @@ detector = LanguageDetectorBuilder.from_languages(
 for t in ["これは日本語の文です。", "languages are awesome", "这是一个中文句子。", "Das ist gut"]:
     lang = detector.detect_language_of(t)
     conf = detector.compute_language_confidence_values(t)[:2]
-    print(lang.name if lang else "UNKNOWN", [(c.language.name, round(c.value, 2)) for c in conf], t)
+    print(lang.name, [(c.language.name, round(c.value, 2)) for c in conf], t)
 ```
 
 ```python

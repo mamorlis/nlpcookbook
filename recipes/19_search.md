@@ -791,7 +791,7 @@ for r in reranker.rank(query, candidates, top_k=2, return_documents=True):
 - 定番の構成: BM25 や埋め込み検索で上位 100 件を取得 → クロスエンコーダで上位 10 件に絞る。
 - 多言語なら `BAAI/bge-reranker-v2-m3`、日本語で高精度なら `hotchpotch/japanese-reranker-cross-encoder-large-v1` など。
 
-## 複数の特徴量からランキングを学習する（Learning to Rank、LambdaMART） {learning_to_rank gpu}
+## 複数の特徴量からランキングを学習する（Learning to Rank、LambdaMART） {learning_to_rank}
 
 BM25 のスコア、埋め込みの類似度、文書の長さなど、手元にある複数の手がかりをどう組み合わせて並べるかを、関連度のラベル付きデータから学習したい。クイズの質問と Wikipedia の段落に関連の有無のラベルを付けた JQaRA を使い、LightGBM の LambdaMART で学習して、BM25、埋め込み、RRF と比べる。
 
@@ -986,7 +986,7 @@ def mmr(rel, doc_emb, k=4, lam=0.7):
     if k <= 0:
         return []
     selected = [int(rel.argmax())]
-    while len(selected) < min(k, len(rel)):
+    while len(selected) < k:
         rest = [i for i in range(len(rel)) if i not in selected]
         scores = [lam * rel[i] - (1 - lam) * (doc_emb[i] @ doc_emb[selected].T).max() for i in rest]
         selected.append(rest[int(np.argmax(scores))])
@@ -1282,7 +1282,7 @@ for q in ["日本で一番高い山は？", "What is the highest mountain in Jap
 - BM25 のようなキーワード検索は、言語が違うと語が一致しないので使えない。ハイブリッド検索にするなら、クエリの翻訳と組み合わせる。
 - 文ではなく単語の単位で言語をまたぐ方法（2 言語の単語ベクトルを対応させる）は、単語ベクトルの章の「2 言語の単語ベクトルを線形写像で対応させて対訳語を引く」を参照。
 
-## 検索用の埋め込みモデルを自分のデータで微調整する {embedding_finetune gpu}
+## 検索用の埋め込みモデルを自分のデータで微調整する {embedding_finetune}
 
 汎用の埋め込みモデルでは、自分の分野の検索で精度が足りない。クエリと正解文書の組から、埋め込みモデルを追加学習したい。
 

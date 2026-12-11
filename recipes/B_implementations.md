@@ -80,8 +80,8 @@ def word_f1(gold_sents, pred_sents):
         spans = lambda ws: {(sum(map(len, ws[:i])), sum(map(len, ws[:i + 1]))) for i in range(len(ws))}
         g, p = spans(gold), spans(pred)
         tp += len(g & p); n_gold += len(g); n_pred += len(p)
-    prec, rec = tp / max(n_pred, 1), tp / max(n_gold, 1)
-    return 2 * prec * rec / max(prec + rec, 1e-12)
+    prec, rec = tp / n_pred, tp / n_gold
+    return 2 * prec * rec / (prec + rec)
 
 pred = [segment("".join(ws)) for ws in test]
 print("単語 F1:", round(word_f1(test, pred), 4))
@@ -732,7 +732,7 @@ for label, kw in [("貪欲法", dict(do_sample=False)), ("貪欲法 + no_repeat_
 文埋め込み用に学習されていない素の BERT から、ラベルなしの文だけで文埋め込みモデルを作りたい。同じ文をドロップアウトの違う 2 回で埋め込んで正例にする対照学習（教師なし SimCSE）を、損失から自分で書く。
 
 ```python
-!pip install -q fugashi unidic-lite datasets sentence-transformers
+!pip install -q fugashi unidic-lite datasets
 ```
 
 ```python

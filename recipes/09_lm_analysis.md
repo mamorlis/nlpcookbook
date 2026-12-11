@@ -174,11 +174,10 @@ def surprisals(text):
     ids = tokenizer(tokenizer.bos_token + text, add_special_tokens=False, return_tensors="pt")["input_ids"]
     with torch.no_grad():
         logp = torch.log_softmax(model(ids).logits[0, :-1], dim=-1)
-    s = -logp[torch.arange(ids.shape[1] - 1), ids[0, 1:]] / math.log(2)   # 各トークンの -log2 P（トークン | 文脈）
+    s = -logp[torch.arange(ids.shape[1] - 1), ids[0, 1:]] / math.log(2)   # 各トークンの -log2 P(トークン | 文脈)
     return [(tokenizer.decode(i), v) for i, v in zip(ids[0, 1:].tolist(), s.tolist())]
 
 def show(text):
-    import html
     spans = []
     for tok, s in surprisals(text):
         alpha = min(s / 20, 1.0)
@@ -1048,7 +1047,7 @@ with torch.no_grad():
         a, b = token_id(capital[clean]), token_id(capital[corrupt])
         lc = model(encode(clean)).logits[0, -1].float().log_softmax(-1)
         lx = model(encode(corrupt)).logits[0, -1].float().log_softmax(-1)
-        # ロジットの差 = 対数確率の差: log P（きれいな入力の答え）− log P（壊れた入力の答え）
+        # ロジットの差 = 対数確率の差: log P(きれいな入力の答え) − log P(壊れた入力の答え)
         print(f"{clean}→{capital[clean]} / {corrupt}→{capital[corrupt]}:  P(正解) {lc[a].exp():.2f} / {lx[b].exp():.2f}   "
               f"ロジットの差  きれい {lc[a] - lc[b]:+.2f}  壊れた {lx[a] - lx[b]:+.2f}")
 ```

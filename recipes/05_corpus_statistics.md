@@ -447,7 +447,7 @@ Web から集めたコーパスに混じった、文章になっていない段�
 
 ```python
 # KenLM をビルドする。版をそろえるためにコミットを固定する（Colab で 3〜5 分）
-!apt-get update -qq && apt-get install -y -q libboost-program-options-dev libboost-system-dev libboost-thread-dev libboost-test-dev > /dev/null 2>&1
+!apt-get install -y -q libboost-program-options-dev libboost-system-dev libboost-thread-dev libboost-test-dev > /dev/null 2>&1
 !git clone -q https://github.com/kpu/kenlm && cd kenlm && git checkout -q 4cb443e
 # ビルドの出力は build.log に書き、失敗したときだけ末尾を表示する
 !mkdir -p kenlm/build && cd kenlm/build && (cmake .. > build.log 2>&1 && make -j4 lmplz build_binary >> build.log 2>&1 || tail -n 20 build.log)

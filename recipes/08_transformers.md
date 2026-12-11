@@ -328,8 +328,8 @@ print(clf.model.config.id2label)
 # Hub にアップロードする場合（書き込み権限のあるトークンが必要）
 # from huggingface_hub import login
 # login()                                          # または Colab のシークレットに HF_TOKEN を登録
-# model.push_to_hub（"ユーザー名/my-model", private=True）
-# tokenizer.push_to_hub（"ユーザー名/my-model", private=True）
+# model.push_to_hub("ユーザー名/my-model", private=True)
+# tokenizer.push_to_hub("ユーザー名/my-model", private=True)
 ```
 
 - `id2label` を設定しておくと、推論結果が `LABEL_0` ではなく意味のあるラベル名で返る。

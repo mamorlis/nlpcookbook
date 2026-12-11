@@ -1598,7 +1598,7 @@ for col, label in [("generated", "LLM の見出し"), ("lead", "本文の先頭 
 記事の本文から見出しを作るような「文から文へ」の課題を、数千件の正解例で系列変換モデル（エンコーダ・デコーダ型の T5）に学習させたい。LLM にプロンプトで頼むより小さく速いモデルで、データの書き方（見出しの文体）に合わせた出力を得たい。
 
 ```python
-!pip install -q rouge-score fugashi unidic-lite datasets
+!pip install -q rouge-score fugashi unidic-lite
 ```
 
 ```python

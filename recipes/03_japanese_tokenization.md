@@ -210,7 +210,7 @@ tagger = Tagger("-Owakati")
 
 def nbest(text, n=20):
     # 品詞だけが違う解は分かち書きでは同じになるので、重複を除く
-    return list(dict.fromkeys(s.strip() for s in tagger.nbest(text, n).split("\n") if s.strip()))
+    return list(dict.fromkeys(s.strip() for s in tagger.nbest(text, n).split("\n")))
 
 for text in ["くるまでまつ", "ここではきものを脱ぐ"]:
     for i, cand in enumerate(nbest(text), 1):
@@ -555,7 +555,7 @@ for w in tagger("国境の長いトンネルを抜けると雪国であった。
 人名・作品名・組織名や新語が IPA 辞書では細かく切れてしまうので、1 語として扱いたい。ウェブ上の語彙から新語・固有表現を IPA 辞書に追加した MeCab 用のシステム辞書 mecab-ipadic-NEologd を使う。
 
 ```python
-!apt-get update -qq && apt-get install -y -q mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
+!apt-get install -y -q mecab libmecab-dev mecab-ipadic-utf8 > /dev/null
 !pip install -q fugashi
 ```
 

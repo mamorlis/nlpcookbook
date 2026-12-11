@@ -17,8 +17,7 @@ text = "これは文字コードの分からない日本語のテキストファ
 for enc in ["shift_jis", "euc_jp", "utf-8", "iso2022_jp"]:
     raw = text.encode(enc)
     best = from_bytes(raw).best()
-    enc_name = best.encoding if best else "unknown"
-    print(f"{enc:10} → 判定: {enc_name:12} 復元OK: {str(best) == text}")
+    print(f"{enc:10} → 判定: {best.encoding:12} 復元OK: {str(best) == text}")
 ```
 
 ```python
@@ -27,8 +26,7 @@ from pathlib import Path
 
 Path("sjis.txt").write_bytes(text.encode("cp932"))
 raw = Path("sjis.txt").read_bytes()
-best = from_bytes(raw).best()
-decoded = str(best) if best else raw.decode("utf-8", errors="replace")
+decoded = str(from_bytes(raw).best())
 Path("utf8.txt").write_text(decoded, encoding="utf-8")
 print(decoded[:20])
 ```
@@ -992,7 +990,7 @@ print(char_ngrams("言語", 2, pad=True))
 # 文字 bigram の Jaccard 係数で表記ゆれに強い類似度を測る
 def jaccard(a, b, n=2):
     A, B = set(char_ngrams(a, n)), set(char_ngrams(b, n))
-    return len(A & B) / len(A | B) if (A | B) else 0.0
+    return len(A & B) / len(A | B)
 
 print(jaccard("コンピューター", "コンピュータ"))
 print(jaccard("コンピューター", "インターネット"))
@@ -1039,7 +1037,7 @@ print(Levenshtein.distance(ref, hyp), Levenshtein.editops(ref, hyp))
 「株式会社さくら物産」「㈱さくら物産」「さくら物産 Co., Ltd.」のように表記の違う 2 つの名簿のレコードが、同じ会社を指しているかを判定したい。
 
 ```python
-!pip install -q rapidfuzz kanjize sentence-transformers
+!pip install -q rapidfuzz kanjize
 ```
 
 ```python

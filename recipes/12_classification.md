@@ -1875,7 +1875,7 @@ for a, pred in zip(articles, clf(articles, return_token_type_ids=True)):   # 推
 ファインチューニングした大きな BERT は精度が高いが、CPU で大量の文書をさばくには重い。小さなモデル（生徒）を学習するときに、大きな BERT（教師）が出す各クラスの確率（ソフトラベル）も手本にして（知識蒸留）、生徒の精度を上げたい。livedoor ニュースコーパスの記事の見出しだけから 9 カテゴリを当てる課題で、生徒を普通に学習した場合と比べ、パラメータ数と推論の速さ、温度と混合の重みの影響も調べる。
 
 ```python
-!pip install -q fugashi unidic-lite datasets   # 教師（東北大 BERT）のトークナイザーが MeCab を使う
+!pip install -q fugashi unidic-lite   # 教師（東北大 BERT）のトークナイザーが MeCab を使う
 ```
 
 ```python
@@ -2093,10 +2093,6 @@ for title in ["新型スマートフォン、有機 EL と高性能カメラを�
 ## 英語のデータだけで学習して日本語を分類する（ゼロショットの言語間転移） {crosslingual_transfer gpu}
 
 日本語のラベル付きデータがないが、同じタスクの英語のデータならたくさんある。多言語モデルを英語のデータだけで微調整して、日本語の分類にそのまま使いたい。自然言語推論（NLI、含意・中立・矛盾の 3 クラス）を例に、英語のデータを機械翻訳して学習した場合 (translate-train)、日本語のデータで学習した場合、日本語のデータを少しだけ足した場合 (few-shot) と比べる。
-
-```python
-!pip install -q datasets
-```
 
 ```python
 import csv, io, urllib.request, zipfile

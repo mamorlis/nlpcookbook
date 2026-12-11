@@ -11,7 +11,7 @@ import io, re, urllib.request, zipfile
 
 def aozora(url):
     """青空文庫の「テキストファイル（ルビあり）」の zip の URL から、本文だけを取り出す"""
-    with urllib.request.urlopen(url, timeout=30) as r:
+    with urllib.request.urlopen(url) as r:
         z = zipfile.ZipFile(io.BytesIO(r.read()))
     raw = z.read(z.namelist()[0]).decode("cp932")           # 青空文庫のテキストは Shift_JIS
     header, _, body = re.split(r"-{50,}", raw, maxsplit=2)   # 冒頭の「テキスト中に現れる記号について」を除く

@@ -802,7 +802,7 @@ for k, (qi, s1, s2) in enumerate(pairs_meta):
 
 ```python
 # llama-cpp-python は CUDA 13 用のビルド済みのパッケージを入れる（ソースからのビルドは不要）。0.3.37 の CPU 部分は AVX-512 を前提にビルドされていて動かない CPU があるので 0.3.36 に固定する
-!pip install -q datasets nvidia-ml-py bitsandbytes==0.50.2 llama-cpp-python==0.3.36 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu130
+!pip install -q datasets bitsandbytes==0.50.2 llama-cpp-python==0.3.36 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu130
 # GGUF への変換スクリプト（llama.cpp、MIT ライセンス）。llama-cpp-python 0.3.36 が同梱する llama.cpp と同じ版 (b11312)
 !git -c advice.detachedHead=false clone -q --depth 1 --branch b11312 https://github.com/ggml-org/llama.cpp
 ```
@@ -1411,7 +1411,7 @@ def generate(texts, n_samples=1, bs=30, **kwargs):
         # output_logits は温度や top-p を掛ける前の、モデルそのものの予測。各ステップで実際に選ばれたトークンの対数確率を取る
         logp = torch.stack([l.float().log_softmax(-1).gather(1, gen[:, t:t + 1])[:, 0] for t, l in enumerate(out.logits)], 1)
         mask = (gen != tokenizer.pad_token_id).float()          # 答えの終わり（</s> か改行）より後はパディング
-        mean_logp += ((logp * mask).sum(1) / mask.sum(1).clamp(min=1)).tolist()
+        mean_logp += ((logp * mask).sum(1) / mask.sum(1)).tolist()
         answers += [clean(t) for t in tokenizer.batch_decode(gen, skip_special_tokens=True)]
     return np.array(answers, dtype=object).reshape(len(texts), n_samples), np.array(mean_logp).reshape(len(texts), n_samples)
 

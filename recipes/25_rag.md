@@ -37,7 +37,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
+llm = AutoModelForCausalLM.from_pretrained(name).eval()
 
 def chat(messages, max_new_tokens=100):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -272,7 +272,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
+llm = AutoModelForCausalLM.from_pretrained(name).eval()
 
 def chat(messages, max_new_tokens=80):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -351,7 +351,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
+llm = AutoModelForCausalLM.from_pretrained(name).eval()
 
 def chat(messages, max_new_tokens=120):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -452,7 +452,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
+llm = AutoModelForCausalLM.from_pretrained(name).eval()
 
 def chat(messages, max_new_tokens=80):
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
@@ -906,7 +906,7 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype="auto").eval()
+llm = AutoModelForCausalLM.from_pretrained(name).eval()
 YES_NO = [tokenizer(c, add_special_tokens=False)["input_ids"][0] for c in ["はい", "いいえ"]]
 
 @torch.no_grad()

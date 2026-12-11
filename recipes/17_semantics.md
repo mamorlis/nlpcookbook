@@ -348,10 +348,6 @@ print([(h, t, d["relation"]) for h, t, d in G.edges(data=True) if "Toyota" in h]
 文中の 2 つの名詞の間の関係（「原因と結果」「部分と全体」「中身と容器」など）を、自分のラベルで分類するモデルを学習したい。エンティティを `<e1>…</e1>` などの印で囲み、BERT をファインチューニングする。
 
 ```python
-!pip install -q datasets accelerate
-```
-
-```python
 import re
 import numpy as np
 import pandas as pd
@@ -508,10 +504,6 @@ for s in ["The <e1>fire</e1> was caused by a faulty <e2>heater</e2>.",
 ## 固有表現を Wikidata のエンティティに結び付ける（エンティティリンキング） {entity_linking}
 
 文中の「アップル」が企業なのか果物なのか、どのエンティティなのかを特定して、知識ベースの ID に結び付けたい。
-
-```python
-!pip install -q sentence-transformers
-```
 
 ```python
 import time

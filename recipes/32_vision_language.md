@@ -247,10 +247,6 @@ if device == "cuda":
 画像を入力して、日本語で説明文を作らせたり、画像についての質問（何が写っているか、いくつあるか、何色か、どこにあるか、何と書いてあるか）に答えさせたりしたい。視覚言語モデル (VLM) の Qwen3-VL-4B-Instruct を transformers で動かし、得意なことと苦手なことを確かめ、日本語の VQA データで正解との一致を測る。
 
 ```python
-!pip install -q datasets
-```
-
-```python
 import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 
@@ -636,7 +632,7 @@ for generic in ["男性が立っている", "テーブルの上に置いてあ�
 
 ```python
 # Tesseract 本体（Colab には入っている）と日本語（横書き・縦書き）のモデル、日本語フォント (Noto CJK)
-!apt-get update -qq && apt-get install -y -q tesseract-ocr tesseract-ocr-jpn tesseract-ocr-jpn-vert fonts-noto-cjk > /dev/null
+!apt-get install -y -q tesseract-ocr tesseract-ocr-jpn tesseract-ocr-jpn-vert fonts-noto-cjk > /dev/null
 !pip install -q pytesseract jiwer manga-ocr
 ```
 
@@ -1008,7 +1004,7 @@ for dpi in [50, 72, 100, 150, 200]:
 ```python
 # 所要時間の目安: T4 の Colab で 5〜10 分程度（モデルのダウンロード約 9GB を含む）
 # Tesseract 本体（Colab には入っている）と日本語のモデル、日本語フォント (Noto CJK)
-!apt-get update -qq && apt-get install -y -q tesseract-ocr tesseract-ocr-jpn fonts-noto-cjk > /dev/null
+!apt-get install -y -q tesseract-ocr tesseract-ocr-jpn fonts-noto-cjk > /dev/null
 !pip install -q pytesseract
 ```
 

@@ -421,8 +421,7 @@ def sent_vec(text):
     return np.mean([wv[w] for w in words], axis=0) if words else np.zeros(wv.vector_size)
 
 def cos(a, b):
-    denom = np.linalg.norm(a) * np.linalg.norm(b)
-    return float(a @ b / denom) if denom else 0.0
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 query = "How do I cook pasta?"
 docs = ["Boil the spaghetti in salted water for ten minutes.", "The stock market fell sharply today.",
@@ -435,8 +434,6 @@ for d in sorted(docs, key=lambda d: -cos(sent_vec(query), sent_vec(d))):
 # SIF 風の重み付け: 高頻度語の重みを下げる（順位を頻度の代わりに使った簡易版。本来の SIF はさらに文ベクトルの集合から第 1 主成分を除く）
 def weighted_vec(text, a=1e-3):
     words = [w for w in re.findall(r"[a-z]+", text.lower()) if w in wv]
-    if not words:
-        return np.zeros(wv.vector_size)
     weights = [a / (a + 0.1 / (wv.key_to_index[w] + 1)) for w in words]  # Zipf 則 p(r) ≈ 0.1 / r で順位 r から頻度を近似
     return np.average([wv[w] for w in words], axis=0, weights=weights)
 

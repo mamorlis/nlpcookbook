@@ -194,6 +194,7 @@ def set_seed(seed=42):
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
+    os.environ["PYTHONHASHSEED"] = str(seed)
 
 for trial in range(2):
     set_seed(0)
@@ -591,7 +592,7 @@ from itertools import islice
 
 def read_lines(path):
     """ジェネレータ: 1 行ずつ読んで返す。ファイル全体はメモリに載らない"""
-    opener = gzip.open if str(path).endswith(".gz") else open
+    opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as f:
         for line in f:
             yield line.rstrip("\n")

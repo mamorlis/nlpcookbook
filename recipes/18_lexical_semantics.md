@@ -10,6 +10,7 @@
 import nltk
 nltk.download("wordnet", quiet=True)
 nltk.download("omw-1.4", quiet=True)  # 多言語 WordNet（NLTK のバージョンによって 1.4 か 2.0 を使う）
+nltk.download("omw-2.0", quiet=True)
 from nltk.corpus import wordnet as wn
 
 for syn in wn.synsets("bank")[:4]:
@@ -339,7 +340,7 @@ print(len(pairs), "文対", pairs[0])
 ```
 
 ```python
-# IBM モデル 1 で単語の翻訳確率 t（英語 | 日本語）を推定する（EM アルゴリズム）
+# IBM モデル 1 で単語の翻訳確率 t(英語 | 日本語) を推定する（EM アルゴリズム）
 def ibm_model1(pairs, iterations=5):
     t = {}
     for it in range(iterations):
@@ -354,8 +355,8 @@ def ibm_model1(pairs, iterations=5):
         t = {(e, f): c / total[f] for (e, f), c in count.items() if c / total[f] > 1e-4}      # 確率の小さい組は捨てて、表を小さく保つ
     return t
 
-t_en_ja = ibm_model1(pairs)                                  # P（英語 | 日本語）
-t_ja_en = ibm_model1([(en, ja) for ja, en in pairs])         # P（日本語 | 英語）
+t_en_ja = ibm_model1(pairs)                                  # P(英語 | 日本語)
+t_ja_en = ibm_model1([(en, ja) for ja, en in pairs])         # P(日本語 | 英語)
 
 def translations(table, word, k=6):
     return sorted(((round(p, 2), a) for (a, b), p in table.items() if b == word), reverse=True)[:k]
@@ -365,7 +366,7 @@ for w in ["嬉しい", "素晴らしい", "始める", "病院", "多分"]:
 ```
 
 ```python
-# ピボット: P（言い換え | 元の語）= Σ_英語 P（言い換え | 英語）× P（英語 | 元の語）
+# ピボット: P(言い換え | 元の語) = Σ_英語 P(言い換え | 英語) × P(英語 | 元の語)
 by_ja, by_en = defaultdict(dict), defaultdict(dict)
 for (e, f), p in t_en_ja.items():
     by_ja[f][e] = p
@@ -410,10 +411,6 @@ for word, para in [("嬉しい", "幸せ"), ("素晴らしい", "どう"), ("病
 ## 多義語の語義を文脈から判定する（語義曖昧性解消） {wsd_en}
 
 `bank` が「銀行」なのか「土手」なのかを、文脈から自動で判定したい。WordNet の語義のどれに当たるかを選ぶ。
-
-```python
-!pip install -q sentence-transformers
-```
 
 ```python
 import nltk
@@ -1074,7 +1071,7 @@ print({e: (sum(word.values()), {t: sum(pair[t].values()) for t in TARGETS[:4]}) 
 
 ```python
 def ppmi(e, target, min_count=5):
-    """PPMI（対象語, 文脈語）= max(0, log2 [P（対象語, 文脈語）/ (P（対象語）P（文脈語）)])"""
+    """PPMI(対象語, 文脈語) = max(0, log2 [P(対象語, 文脈語) / (P(対象語) P(文脈語))])"""
     pair, word = stats[e]
     total, n_target = sum(word.values()), sum(pair[target].values())
     return {c: max(0.0, math.log2((n / n_target) / (word[c] / total))) for c, n in pair[target].items() if n >= min_count}
@@ -1218,7 +1215,7 @@ def era(meta):
         return None
     return "旧" if 1850 <= int(year) < 1880 else "新" if 1895 <= int(year) < 1930 else None
 
-# 対象語を含む文（用例）を、時代ごとに最大 150 件ずつ集める
+# 対象語を含む文 (用例) を、時代ごとに最大 150 件ずつ集める
 usages = {(t, e): [] for t in TARGETS for e in ["旧", "新"]}
 order = list(range(len(ds))); random.shuffle(order)
 for i in order:
@@ -1246,8 +1243,7 @@ def usage_vectors(word, sentences, batch_size=32):
     word_ids = tokenizer(word, add_special_tokens=False)["input_ids"]
     vectors, kept = [], []
     for i in range(0, len(sentences), batch_size):
-        batch = sentences[i:i + batch_size]
-        enc = tokenizer(batch, return_tensors="pt", padding=True, truncation=True, max_length=128)
+        enc = tokenizer(sentences[i:i + batch_size], return_tensors="pt", padding=True, truncation=True, max_length=128)
         hidden = model(**enc).last_hidden_state
         for sent, ids, h in zip(sentences[i:i + batch_size], enc["input_ids"].tolist(), hidden):
             for j in range(len(ids) - len(word_ids) + 1):
@@ -1267,7 +1263,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_distances
 
 def prt(a, b):
-    """時代ごとの平均ベクトル（プロトタイプ）どうしの距離"""
+    """時代ごとの平均ベクトル (プロトタイプ) どうしの距離"""
     return float(cosine_distances(a.mean(0, keepdims=True), b.mean(0, keepdims=True))[0, 0])
 
 def apd(a, b):

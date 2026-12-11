@@ -647,7 +647,7 @@ for x, p in [(x, p) for x, p in zip(test, pred_oracle) if norm(x["gold"]) != nor
 - 実用の DST は、学習データでモデルを fine-tuning することが多い。JMultiWOZ の論文（評価用の全 300 対話）では、fine-tuning した T5-large の JGA が 0.77、少数例を与えた GPT-4 が 0.36 と報告されている（スロットの範囲や比べ方がこのレシピとは違うので、数値はそのまま比べられない）。
 - 2 回の推定は検証の GPU でそれぞれ約 6 分かかった。T4 ではさらに数倍かかる。GPU メモリの最大使用量は 13.4GB で、T4 の 16GB に近い。足りなければ `generate` の `bs` を 2 にするか、対話数を減らす。モデルは Apache 2.0 ライセンス。
 
-## 対話の履歴を管理して、長くなったら古いターンを捨てる {chat_history gpu}
+## 対話の履歴を管理して、長くなったら古いターンを捨てる {chat_history}
 
 LLM と何ターンも対話を続けたい。履歴が長くなると入力が膨らんで遅くなり、やがて上限を超えるので、長さを管理したい。
 
@@ -663,15 +663,14 @@ from huggingface_hub import hf_hub_download
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-BF16 = torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8
-name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル（GPU メモリ約 7GB）
+name = "sbintuitions/sarashina2.2-3b-instruct-v0.1"   # 3B の日本語モデル。CPU でも動く（メモリ約 7GB）
 tokenizer = AutoTokenizer.from_pretrained(name)
 # transformers 5 系は、このモデルの SentencePiece (Unigram) を BPE に変換してしまい、学習時と違う分割になる。
 # 元の tokenizer.model から語彙とスコアを読み、分割の方式だけを Unigram に戻す（特殊トークンやチャットテンプレートはそのまま）
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16 if BF16 else torch.float16, device_map="auto").eval()
+llm = AutoModelForCausalLM.from_pretrained(name).eval()
 
 class Chat:
     def __init__(self, system, max_input_tokens=300):
@@ -692,7 +691,7 @@ class Chat:
     def say(self, text, max_new_tokens=150):
         self.history.append({"role": "user", "content": text})
         messages = self.window()
-        inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(llm.device)
+        inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True)
         with torch.no_grad():
             out = llm.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=tokenizer.eos_token_id)
         reply = tokenizer.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
@@ -1387,7 +1386,7 @@ demo.launch(share=True)   # Colab では share=True にすると、最大 1 週�
 - `ChatInterface` に「メッセージと履歴を受け取って応答を返す関数」を渡すだけで、入力欄・履歴表示・やり直しボタンの付いた画面になる。
 - Gradio 5 までは `type="messages"` を指定しないと履歴が `[[ユーザー, アシスタント], ...]` の形で渡されたが、Gradio 6 では辞書のリストが既定になり、`type` 引数はなくなった（指定するとエラーになる）。さらに Gradio 6 では、各メッセージの `content` も文字列ではなく `[{"type": "text", "text": ...}]` のリストで渡される。そのままチャットテンプレートに渡すと、2 回目の質問から `TypeError` になるので、`text_of` で文字列にしている（Gradio 6.31 で確かめた）。
 - `share=True` の URL は誰でもアクセスできる。API キーを使うボットや、個人情報を扱うボットを公開したままにしない。
-- 止めるときはセルの停止ボタン（■）を押す（バックグラウンド起動する場合は `prevent_thread_lock=True` を付けて `demo.close()` で止める）。Colab のランタイムが切れると URL も無効になる。
+- 止めるときは `demo.close()`。Colab のランタイムが切れると URL も無効になる。
 - 関数の中身を、RAG のチャットボットや FAQ ボットに差し替えれば、同じ画面でそのまま試せる。
 - GPU ランタイムで実行する。CPU でも動くが、3B のモデルでは応答が 1 文字ずつゆっくり出る。CPU で試すなら `sarashina2.2-0.5b-instruct-v0.1` に替える。
 

@@ -44,10 +44,6 @@ print(df[~ok].sample(5, random_state=0)[["ja", "en"]].to_string(index=False))
 日本語と英語の文集合から、互いに翻訳になっている文のペアを見つけたい（対訳コーパスの構築）。
 
 ```python
-!pip install -q sentence-transformers
-```
-
-```python
 from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer("sentence-transformers/LaBSE")
@@ -204,7 +200,7 @@ data = [
     {"src": "吾輩は猫である。名前はまだ無い。", "mt": "I am a dog. My name is not here.", "ref": "I am a cat. As yet I have no name."},
     {"src": "彼は昨日東京に行った。", "mt": "He went to Tokyo yesterday.", "ref": "Yesterday he went to Tokyo."},
 ]
-out = model.predict(data, batch_size=8, gpus=1 if torch.cuda.is_available() else 0, progress_bar=False)
+out = model.predict(data, batch_size=8, gpus=1, progress_bar=False)
 for d, s in zip(data, out.scores):
     print(f"{s:.3f}  {d['mt']}")
 print("システムスコア:", round(out.system_score, 4))
@@ -214,7 +210,7 @@ print("システムスコア:", round(out.system_score, 4))
 # 参照訳なしで評価する品質推定 (QE) モデル。利用規約への同意と Hugging Face へのログインが必要（ライセンスは非商用の CC BY-NC-SA 4.0）
 # from huggingface_hub import login; login()
 # qe = load_from_checkpoint(download_model("Unbabel/wmt22-cometkiwi-da"))
-# print(qe.predict([{"src": "彼は昨日東京に行った。", "mt": "He went to Tokyo yesterday."}], batch_size=8, gpus=1 if torch.cuda.is_available() else 0).scores)
+# print(qe.predict([{"src": "彼は昨日東京に行った。", "mt": "He went to Tokyo yesterday."}], batch_size=8, gpus=1).scores)
 ```
 
 - BLEU と違い、原文も入力に使う。意味が合っていれば表現が違っても高く評価され、人手評価との相関が高い。上の例でも、参照訳と言い回しや語順が違う 1 行目と 3 行目は 0.93 以上、意味を取り違えた 2 行目 (dog) は 0.77 になる。
@@ -437,7 +433,7 @@ print(f"Spearman 差 (学習モデル − 長さ特徴のみ): {np.mean(diff_vs_
 
 ```python
 # Moses 本体と、単語アライメントの fast_align をビルドする（Colab で 15 分ほどかかる）
-!apt-get update -qq && apt-get install -y -q build-essential cmake libboost-all-dev zlib1g-dev libbz2-dev liblzma-dev > /dev/null 2>&1
+!apt-get install -y -q build-essential cmake libboost-all-dev zlib1g-dev libbz2-dev liblzma-dev > /dev/null 2>&1
 !git clone -q --depth 1 https://github.com/moses-smt/mosesdecoder
 !cd mosesdecoder && ./bjam -j4 -q > ../bjam.log 2>&1; tail -n 1 ../bjam.log
 !git clone -q --depth 1 https://github.com/clab/fast_align
@@ -501,7 +497,7 @@ write("test", 500, "test")
 ```
 
 ```python
-# 3. 翻訳モデル: アライメントからフレーズ対を抽出し、翻訳確率と並べ替えモデルを推定する（手順 4〜9）
+# 3. 翻訳モデル: アライメントからフレーズ対を抽出し、翻訳確率と並べ替えモデルを推定する (手順 4〜9)
 !mkdir -p train/model && cp data/aligned.grow-diag-final-and train/model/
 !mosesdecoder/scripts/training/train-model.perl --root-dir train --corpus data/train --f ja --e en \
     --alignment grow-diag-final-and --reordering msd-bidirectional-fe --lm 0:3:$PWD/data/lm.blm:8 \
@@ -517,7 +513,7 @@ with gzip.open("train/model/phrase-table.gz", "rt") as f:
     for line in f:
         src, tgt, scores = line.split(" ||| ")[:3]
         if src in ("ありがとう", "分から ない", "お 願い"):
-            table[src].append((float(scores.split()[2]), tgt))      # 3 番目のスコアが P（英語 | 日本語）
+            table[src].append((float(scores.split()[2]), tgt))      # 3 番目のスコアが P(英語 | 日本語)
 for src, cands in table.items():
     print(src, "→", [(tgt, round(p, 3)) for p, tgt in sorted(cands, reverse=True)[:6]])
 ```
@@ -743,7 +739,7 @@ from transformers import DataCollatorForSeq2Seq, Seq2SeqTrainer, Seq2SeqTraining
 
 args = Seq2SeqTrainingArguments(
     output_dir="mt-finetuned", num_train_epochs=1, learning_rate=3e-5, warmup_steps=100, weight_decay=0.01,
-    per_device_train_batch_size=32, fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="no", report_to="none", seed=0,
+    per_device_train_batch_size=32, fp16=True, logging_steps=100, save_strategy="no", report_to="none", seed=0,
 )
 trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=train_enc, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model))
 trainer.train()
@@ -835,7 +831,7 @@ print(sacrebleu.corpus_bleu(bt_en, [refs]))
 - データが大量にあるときは、ビームサーチよりサンプリングで作った逆翻訳のほうが効果が高いと報告されている。原文側が多様になり、学習の信号が増えるため。データが少ないときは、ビームサーチのほうが安全。
 - 逆翻訳に使うモデル自体の質が低いと、効果は小さい。次項のフィルタリングで質の低い組を捨てる方法がある。
 
-## 擬似対訳データを往復翻訳の一致度でふるいにかける {pseudo_parallel_filter gpu}
+## 擬似対訳データを往復翻訳の一致度でふるいにかける {pseudo_parallel_filter}
 
 逆翻訳で作った擬似対訳には、誤訳や意味の抜けが混ざる。質の低い組を自動的に取り除きたい。
 
@@ -1066,7 +1062,7 @@ from transformers import DataCollatorForSeq2Seq, Seq2SeqTrainer, Seq2SeqTraining
 
 enc = train.map(lambda b: tokenizer(b["en"], text_target=b["ja"], truncation=True, max_length=64), batched=True, remove_columns=["en", "ja", "style"])
 args = Seq2SeqTrainingArguments(output_dir="mt-style", num_train_epochs=1, learning_rate=5e-5, warmup_steps=20,
-                                per_device_train_batch_size=32, fp16=torch.cuda.is_available(), logging_steps=50, save_strategy="no", report_to="none", seed=0)
+                                per_device_train_batch_size=32, fp16=True, logging_steps=50, save_strategy="no", report_to="none", seed=0)
 Seq2SeqTrainer(model=model, args=args, train_dataset=enc, data_collator=DataCollatorForSeq2Seq(tokenizer, model=model)).train()
 ```
 
@@ -1411,7 +1407,7 @@ for i in list(dict.fromkeys(show_ids)):
 - タグによる文体制御や、LLM による古文の語釈注入との比較は、この章の「タグを付けて訳文の文体を制御する（丁寧さの制御）」および「古文を現代語に訳す」を参照。
 - 翻訳品質の自動評価指標 (BLEU, chrF) と意味ベース評価 (COMET) の使い分けは、この章の「機械翻訳を BLEU で評価する (sacreBLEU)」「chrF と TER で翻訳を評価する」「COMET で翻訳の品質を評価する」を参照。
 
-## 1 つの原文から多様な訳を複数出す {diverse_translation gpu}
+## 1 つの原文から多様な訳を複数出す {diverse_translation}
 
 1 つの原文に対して、言い回しの違う訳を複数出したい。ビームサーチの上位候補が似たものばかりになる問題にも対処したい。
 
