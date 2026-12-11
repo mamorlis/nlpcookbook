@@ -8,17 +8,18 @@
 
 ```python
 import difflib
+import html
 from IPython.display import HTML
 
 def diff_html(src, tgt):
     out = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, src, tgt, autojunk=False).get_opcodes():
         if op == "equal":
-            out.append(src[i1:i2])
+            out.append(html.escape(src[i1:i2]))                  # < や & を含む文でも表示が崩れないようにする
         if op in ("delete", "replace"):
-            out.append(f"<del style='background:#ffd7d5; color:#82071e'>{src[i1:i2]}</del>")
+            out.append(f"<del style='background:#ffd7d5; color:#82071e'>{html.escape(src[i1:i2])}</del>")
         if op in ("insert", "replace"):
-            out.append(f"<ins style='background:#ccffd8; color:#116329; text-decoration:none'>{tgt[j1:j2]}</ins>")
+            out.append(f"<ins style='background:#ccffd8; color:#116329; text-decoration:none'>{html.escape(tgt[j1:j2])}</ins>")
     return "".join(out)
 
 pairs = [("私は昨日学校を行きました。", "私は昨日学校に行きました。"),
@@ -117,7 +118,7 @@ for e in edits:
     print(e.to_m2())
 ```
 
-- タイプは「操作:品詞:詳細」。操作は M（Missing、脱落）、U（Unnecessary、余剰）、R（Replacement、置換）。
+- タイプは「操作:種類（品詞など）:詳細」。種類には、品詞のほかに SPELL（綴り）、ORTH（表記）、WO（語順）、MORPH、OTHER などもある。操作は M（Missing、脱落）、U（Unnecessary、余剰）、R（Replacement、置換）。
 - 入力は空白でトークン化済みの文を想定している。句読点の前に空白を入れる。
 - ERRANT は BEA-2019 Shared Task の公式評価ツールでもある。コマンドラインでは `errant_parallel` で M2 を作り、`errant_compare` でスコアを計算する。
 
@@ -166,7 +167,7 @@ for tokens, edits in read_m2(m2):
         print(f"  アノテータ {annotator}: {apply_edits(tokens, es)}   {[(s, e, t) for s, e, t, _ in es]}")
 ```
 
-- `S` 行が原文、`A` 行が 1 つの編集 (`開始 終了|||タイプ|||訂正|||必須か|||コメント|||アノテータ ID`)。位置はトークン単位で、終了は含まない。
+- `S` 行が原文、`A` 行が 1 つの編集（`開始 終了|||タイプ|||訂正|||必須か|||コメント|||アノテータ ID`）。位置はトークン単位で、終了は含まない。
 - 訂正が不要な文は `noop` の行が 1 つ付く。アノテータが複数いる場合は、同じ文に対して ID の違う編集の集合が並ぶ。
 
 ## 文法誤り訂正を編集単位の F0.5 で評価する {gec_f05}
@@ -201,8 +202,8 @@ src = ["I has went to school yesterday .", "She like apples very much .", "He go
 ref = ["I went to school yesterday .", "She likes apples very much .", "He goes to the park every day ."]
 systems = {
     "何もしない": src,
-    "慎重 (1 か所だけ直す)": ["I went to school yesterday .", "She like apples very much .", "He go to the park every days ."],
-    "積極的 (直しすぎ)": ["I went to the school yesterday .", "She likes apples a lot .", "He goes to a park every day ."],
+    "慎重（1 か所だけ直す）": ["I went to school yesterday .", "She like apples very much .", "He go to the park every days ."],
+    "積極的（直しすぎ）": ["I went to the school yesterday .", "She likes apples a lot .", "He goes to a park every day ."],
     "完全": ref,
 }
 for name, hyp in systems.items():
@@ -210,7 +211,7 @@ for name, hyp in systems.items():
 ```
 
 - F0.5 は適合率を再現率の 2 倍重視する。間違った訂正を学習者に見せる害のほうが、見逃しより大きいという考え方。
-- 正しい訂正は 1 通りではない。参照が 1 つだけだと、妥当な別解（「very much → a lot」）が誤りとして数えられる。複数参照の場合は、文ごとに最も F 値が高くなる参照を選ぶ。
+- 正しい訂正は 1 通りではない。参照が 1 つだけだと、妥当な別解（「very much → a lot」）が誤りとして数えられる。複数参照の場合は、文ごとに最も F 値が高くなる参照を選ぶ（簡略な説明。ERRANT や M2 scorer は、それまでの累積の TP・FP・FN に足したときにコーパス全体の F 値が最大になる参照を文ごとに選ぶ）。
 - 流暢性まで含めた訂正の評価には GLEU や、参照なしの指標（IMPARA、SOME など）が使われる。
 
 ## 英語のスペルミスをライブラリで直す (pyspellchecker) {spellcheck}
@@ -241,6 +242,7 @@ spell.word_frequency.load_words(["nlp", "tokenizer"])  # 専門用語を辞書�
 print(spell.unknown(["nlp", "tokenizer", "transformr"]))
 ```
 
+- 最初のセルの候補は `sorted` でアルファベット順に並べて 5 つで切っており、確からしさの順ではない。また `correct` は直した語を小文字で返すので、文頭の大文字は失われる。
 - 編集距離と単語頻度に基づく Norvig 方式。文脈は見ないので `their/there` のような実在語の誤りは直せない。文脈を見る方法は、この章の「symspellpy とマスク言語モデルで英語のスペル誤りを文脈に合わせて直す」を参照。
 
 ## symspellpy とマスク言語モデルで英語のスペル誤りを文脈に合わせて直す {spelling_correction}
@@ -297,7 +299,7 @@ for name, f in [("symspellpy", by_symspell), ("pyspellchecker", by_pyspellchecke
     sec = time.perf_counter() - t
     acc = sum(o == r for o, (_, r) in zip(out, tests)) / len(tests)
     print(f"{name}: 正解率 {acc:.3f} / {len(tests) / sec:.0f} 語/秒")
-    print("   誤りの例 (入力, 出力, 正解):", [(w, o, r) for o, (w, r) in zip(out, tests) if o != r][:8])
+    print("   誤りの例（入力, 出力, 正解）:", [(w, o, r) for o, (w, r) in zip(out, tests) if o != r][:8])
 ```
 
 ```python
@@ -360,7 +362,7 @@ for s in ["I want a peace of cake .", "The whether is nice today .", "Their is a
 
 ```python
 # 手作りの文で比べる: 実在語の誤り（19 文）、辞書にない語の誤り（4 文）、誤りのない文（12 文）
-# Colab の CPU で 1〜3 分
+# Colab の CPU で 1〜3 分（モデルの読み込みを含む。訂正そのものは 35 文で 40 秒ほど）
 data = """I want a peace of cake . || I want a piece of cake .
 He will except the offer . || He will accept the offer .
 She lives in a quite village . || She lives in a quiet village .
@@ -494,7 +496,7 @@ with torch.no_grad():
 print(tokenizer.batch_decode(out, skip_special_tokens=True))
 ```
 
-- T5 は入力の先頭にタスクを表す接頭辞 (`grammar: `) を付ける約束で学習されている。付け忘れると訂正されない。
+- T5 は入力の先頭にタスクを表す接頭辞 (`grammar: `) を付ける約束で学習されている。付け忘れると訂正されにくい。
 - 系列変換型は書き換えすぎる（正しい文まで変える）ことがある。逆に、直しきれないこともある。この出力では 2 文目が「She doesn't likes swimming in the see.」となり、likes と see の誤りが残った。編集タグを予測する方式 (GECToR) は高速で、過剰訂正が少ない。
 - 現在は LLM による訂正が流暢性の面で強いが、必要以上に書き換える傾向がある。「最小限の訂正」を求める評価（CoNLL-2014、BEA-2019）では専用モデルが有利なことも多い。
 
@@ -749,6 +751,7 @@ for i in range(6):
 - 実データの参照には流暢な書き直しも含まれるので、それで学習すると言い換えも覚える（「駅の近く」→「駅のすぐそば」）。実データだけで学習したモデルは、主語まで変えて意味の違う文を作った（「私の家を駅の近くあります。」→「彼は駅の近くに住んでいます。」）。最小限の訂正が欲しいなら、参照のうち編集の少ないものだけで学習する。
 - 同じ 100 文を、同じ編集の取り出し方と参照の選び方で評価しているので、この章の「LLM で日本語の文法誤りを訂正して評価する」の数値と比べられる。そのレシピの LLM (3B) は、最小限の訂正の指示で F0.5 0.441 だった。約 2.5 億パラメータの T5 でも、同じ分布のデータで学習すれば上回る。ただし学習に使った 611 文と評価の 100 文は JFLEG-JA の同じ分割から取ったもので、作り方も誤りの傾向も同じなので、T5 に有利な条件である。
 - 時間の目安: 学習は 3 回合わせて、検証の GPU で約 2 分（ほかの処理と共有したときは約 4 分）だった。T4 では 10 分前後の見込み。T5 v1.1 の構造は float16 で値があふれるので、T4 では float32 で学習する（要約の章の「日本語の T5 をファインチューニングして見出しを生成する (Seq2SeqTrainer)」を参照）。擬似データを増やす、エポックを増やす、といった調整の余地は大きい。実際の研究では数百万〜数千万文の擬似データを使う。
+- JFLEG-JA の中では、評価用の 100 文と学習用の 611 文の間に同じ誤り文はなかったが、参照訂正には同じ文が 15 あり、評価用の 10 文は参照の 1 つが学習側の訂正文にも出てくる（「時間があれば、映画を見ます。」のような短い型の文）。学習側の訂正文をそのまま出して当たる場合があるので、実データで学習した条件の値は少し甘い。
 - 評価用の 100 文の参照訂正のうち 1 文が、擬似データの正しい文（田中コーパス）にもあった。短く平易な文はコーパスをまたいで重なりやすいので、学習データと評価データの重なりは確かめておく。
 - データとモデルの出典とライセンス: 田中コーパス（EDRDG 配布版）は CC BY。JFLEG-JA (ronantakizawa/jfleg-japanese) は、データセットのページのメタデータでは MIT だが、本文には CC BY-NC-SA 4.0 とあるので、非営利で使うものとして扱う。誤り文の多くは GPT-4 で作られたもので、実際の学習者の文ではない。sonoisa/t5-base-japanese-v1.1 は CC BY-SA 4.0。
 
@@ -843,6 +846,7 @@ for src, hyp, ref in outputs["LLM (最小限の訂正)"][:8]:
 - 「誤りだけを最小限に直す」のか「自然な文に書き直す」のかで、出力も評価も大きく変わる。指示で明確にする。学習者へのフィードバックには前者、文章の清書には後者が向く。
 - 出力の整形が評価を左右する。小さな LLM は「訂正後の文:」のような見出しや「（誤りはありません）」のような注釈を付けたり、助詞を重ねて（「駅のの近く」）新しい誤りを作ったりする。見出しや注釈は機械的に取り除き、新しい誤りはそのまま評価に反映させる。訂正文に続けて説明を書き出す出力（「…見に行きました。」が正しい文です。…」）は `clean` では取り除けないので、必要なら規則を足す。
 - 意味を変えてしまう訂正も出る（「レストランが夕食を食べました」→「レストランは夕食を食べませんでした」）。
+- 「何もしない」の適合率が 0.000 と表示されるのは、編集が 0 件のときに 0 で割らないよう分母に小さな値を足しているためである。この章の「擬似誤りデータで日本語の文法誤り訂正モデルを学習する（擬似データと少量の実データ）」や ERRANT は、編集が 0 件なら適合率を 1.0 とする。F0.5 はどちらでも 0 なので結論は変わらないが、表を並べるときは注意する。
 - LLM は直しすぎる傾向がある（正しい部分まで言い換える）。編集単位の適合率が下がるので、F0.5 のように適合率を重視する指標では不利になる。この実験では、流暢な書き直しは再現率が高い (0.545) が適合率が低く (0.436)、F0.5 は 0.454 で、最小限の訂正の 0.469 をわずかに下回った（Colab の L4 で、bfloat16 で実行した値。100 文なので、この程度の差は誤差の範囲）。逆に、最小限の訂正は直すべき文を変えずに残すことがある（「公園に友達と遊びました。」）。
 - 参照訂正は 1 つとは限らない。複数の参照と比べないと、正しい訂正を誤りと数えてしまう。それでも参照にない正しい訂正は残る。
 - ここでは文字単位の差分で編集を作った。きちんと評価するなら、形態素単位で編集を取り出す（この章の ERRANT のレシピの日本語版にあたる処理）。
@@ -1159,6 +1163,8 @@ print(check(s, c, comment))
 
 - フィードバックコメント生成は、訂正（何を直すか）とは別のタスクとして研究されている。学習効果のためには、答えを示すだけでなく、規則に気付かせる説明が重要とされる。
 - 訂正箇所を差分で明示してから説明させると、どの誤りについての説明かがぶれにくい。誤りが複数あるときは、1 か所ずつ説明させる。
+- ここで LLM に渡している訂正箇所は文字単位の差分で、文法の単位になっていない（2 つ目の文は「い」→「かった」、「した」→「す」）。2 つ目の説明が食い違ったのは、この分かりにくい渡し方も一因と考えられる。この章の「訂正前後の文から編集（置換・挿入・削除）を取り出す」のように形態素単位で差分を取るか、「おいしいでした」→「おいしかったです」のように文節にまとめて渡すほうがよい。
+- 最後のセルの「訂正後の表現に触れている」の点検も、同じ文字単位の差分を使っている。1 文目では「に」の 1 文字が説明に含まれるかを見るだけなので、ほぼ必ず通る。この点検が保証するのは長さと形式くらいで、説明が訂正と合っているかまでは確かめられない。確かめるなら、訂正後の文節（「学校に」「おいしかった」）が引用されているかを見る。
 - 長さの指示は守られにくい。この実験でも、3 つ目の説明は「150 字以内」の指示を大きく超えて 400 字近くになり、「recentness」のような英語まで混ざった。2 つ目と 4 つ目も 150 字を少し超えている（下の点検は上限を 300 字にしているので通る）。生成後に長さを点検し、超えたら要約させ直す、といった後処理を用意する。
 - 説明そのものが誤っていることもある。2 つ目の説明は、形容詞の過去形の訂正なのに「「する」は「した」ではなく「した」または「だった」になります」と意味の通らない規則を書き、最後の例文（「この本はとても面白いです」）も過去形になっていない。
 - 小さな LLM は、もっともらしいが誤った文法説明を書くことがある（存在しない規則を作る、助詞の働きを取り違える）。学習者にそのまま見せる前に、教師による確認か、誤りの種類ごとに用意した説明文（テンプレート）との併用を検討する。

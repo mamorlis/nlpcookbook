@@ -491,7 +491,7 @@ Hugging Face Transformers と Datasets で、事前学習済みモデルを動�
 | # | やりたいこと | Colab |
 |---|---|---|
 | 21-01 | [オープンな LLM とチャットする（チャットテンプレート）](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_chat_local.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_chat_local.ipynb) |
-| 21-02 | [生成結果を 1 文字ずつ表示する（ストリーミング）](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_streaming_local.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_streaming_local.ipynb) |
+| 21-02 | [生成結果を出力されたそばから表示する（ストリーミング）](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_streaming_local.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_streaming_local.ipynb) |
 | 21-03 | [複数のプロンプトをまとめてバッチ生成する](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_batch_generation.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_batch_generation.ipynb) |
 | 21-04 | [vLLM で大量のプロンプトをまとめて高速に生成する](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/vllm_generation.ipynb) ⚡ | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/vllm_generation.ipynb) |
 | 21-05 | [LLM を 4bit 量子化して少ないメモリで動かす](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_4bit.ipynb) ⚡ | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/21_llm/llm_4bit.ipynb) |
@@ -558,7 +558,7 @@ LLM を比べ、その性質を調べる。日本語のベンチマークでの�
 
 ### 25. RAG（検索拡張生成）
 
-手元の文書を検索して LLM に答えさせる。分割・検索・生成・出典から、LLM に検索語を決めさせて検索を繰り返させ、複数の文書をたどって答えさせる方法（エージェント型 RAG）、評価、検索した文書に紛れ込んだ指示（プロンプトインジェクション）への対策まで扱う。基本の組み立てと評価の多くは CPU で動く小型モデルで試せる（マルチホップの検索や数十問を何度も生成する「LLM に検索を繰り返させて、複数の文書をまたぐ質問に答えさせる（エージェント型 RAG）」「RAG 全体を評価して設定を比べる」「RAG の失敗を検索と生成に切り分けて分析する」「プロンプトインジェクションを再現し、防御で成功率がどう変わるか測る」は GPU を使う）。検索の部品（BM25、意味検索、ハイブリッド、リランキング）は「検索」の章を参照。RAG を組み込んだ対話とマルチターン文脈補完（クエリ書き換え・出典付与・閾値による回答拒否）の基礎演習については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の第 4 章も参照。
+手元の文書を検索して LLM に答えさせる。分割・検索・生成・出典から、LLM に検索語を決めさせて検索を繰り返させ、複数の文書をたどって答えさせる方法（エージェント型 RAG）、評価、検索した文書に紛れ込んだ指示（プロンプトインジェクション）への対策まで扱う。基本の組み立てと評価の多くは CPU で動く小型モデルで試せる（マルチホップの検索や数十問を何度も生成する「LLM に検索を繰り返させて、複数の文書をまたぐ質問に答えさせる（エージェント型 RAG）」「RAG 全体を評価して設定を比べる」「RAG の失敗を検索と生成に切り分けて分析する」「プロンプトインジェクションを再現し、防御で成功率がどう変わるか測る」は GPU を使う）。検索の部品（BM25、意味検索、ハイブリッド、リランキング）は「検索」の章を参照。RAG を組み込んだ対話とマルチターン文脈補完（クエリ書き換え・出典付与・閾値による回答拒否）の基礎演習については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の GitHub リポジトリにある第 4 章のノートブック (notebooks/ch4_dialogue.ipynb) と演習も参照。
 
 | # | やりたいこと | Colab |
 |---|---|---|
@@ -580,7 +580,7 @@ LLM を比べ、その性質を調べる。日本語のベンチマークでの�
 
 ### 26. 対話システム
 
-FAQ 検索、意図の分類と問い合わせの振り分け、タスク指向（実際の対話データでの対話状態の追跡の評価を含む）、LLM による雑談、応答の評価、音声で話せる対話システムまで。チャットボットを組み立てる部品を、なるべく CPU で動く範囲で（3〜4B の LLM で何度も生成するレシピと、音声認識を使うレシピは GPU を使う）。規則だけで応答するチャットボット（ELIZA 方式）は付録の「仕組みを理解するための実装」にある。対話システムの設計や応用（ルールベース・用例検索型・タスク指向対話・RAG を組み込んだ知識接地型対話とマルチターン文脈補完を含む）については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の第 4 章も参照。
+FAQ 検索、意図の分類と問い合わせの振り分け、タスク指向（実際の対話データでの対話状態の追跡の評価を含む）、LLM による雑談、応答の評価、音声で話せる対話システムまで。チャットボットを組み立てる部品を、なるべく CPU で動く範囲で（3〜4B の LLM で何度も生成するレシピと、音声認識を使うレシピは GPU を使う）。規則だけで応答するチャットボット（ELIZA 方式）は付録の「仕組みを理解するための実装」にある。対話システムの設計や応用（ルールベース・用例検索型・タスク指向対話・RAG を組み込んだ知識接地型対話とマルチターン文脈補完を含む）については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の GitHub リポジトリにある第 4 章のノートブック (notebooks/ch4_dialogue.ipynb) と演習も参照（教科書の本文 4-3 節が扱うのは、ルールベース・用例検索型・ニューラル対話と、その評価・コーパスまで）。
 
 | # | やりたいこと | Colab |
 |---|---|---|
