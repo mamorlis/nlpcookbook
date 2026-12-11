@@ -21,7 +21,8 @@ print(ai.generate_text("BPE と WordPiece の違いを 3 行で説明してく�
 
 ```python
 # モデルを指定する / ストリーミングで、生成されたそばから表示する
-model = next((m for m in models if "flash" in m), models[0])
+# 名前に flash を含むテキスト用のモデルを選ぶ（音声合成 -tts、画像 -image、リアルタイム -live 用のモデルは除く）
+model = next((m for m in models if "flash" in m and not any(x in m for x in ("-tts", "-image", "-live"))), models[0])
 for chunk in ai.generate_text("自然言語処理の研究テーマを 5 つ、1 行ずつ挙げてください。", model_name=model, stream=True):
     print(chunk or "", end="")
 ```
@@ -35,14 +36,14 @@ print(ai.generate_text(prompt))
 ```
 
 - `google.colab.ai` は Colab に組み込まれた機能で、API キーも Google Cloud のアカウントも要らない。Colab の外（手元の Python など）では使えない。
-- できることは「1 つのプロンプトを送ってテキストを受け取る」だけ。システムプロンプト、対話の履歴、JSON スキーマによる出力の制約、温度などの設定は渡せない。それらが必要なら、次のレシピの Gemini API を使う。
+- できることは「1 つのプロンプトを送ってテキストを受け取る」だけ。システムプロンプト、対話の履歴、JSON スキーマによる出力の制約などの設定は渡せない。それらが必要なら、次のレシピの Gemini API を使う。
 - 使えるモデルと利用の上限は、Colab の利用状況や時期によって変わる。上限に達するとエラーになるので、大量の処理には向かない。
 - モデル名は `google/gemini-...` のような形式。`list_models()` の結果から選ぶ。
 - 送った内容は Google のサービスで処理される。個人情報や機密の文書は送らない。
 
 ## Gemini API を呼び出す（無料枠） {gemini_basic key norun}
 
-Gemini を API で使いたい。システムプロンプト、温度、対話の履歴などを細かく指定したい。Colab のシークレット機能で API キーを安全に扱いたい。
+Gemini を API で使いたい。システムプロンプトや対話の履歴などを細かく指定したい。Colab のシークレット機能で API キーを安全に扱いたい。
 
 ```python
 !pip install -q google-genai
@@ -65,14 +66,13 @@ for m in client.models.list():
 ```python
 from google.genai import types
 
-MODEL = "gemini-2.5-flash"         # 上の一覧にあるモデル ID（models/ を除いた部分）を指定する（google-genai 3 系は既定が v1 API）
+MODEL = "gemini-3.8-flash"         # 上の一覧にあるモデル ID（models/ を除いた部分）を指定する（google-genai 3 系は既定が v1 API）
 
 response = client.models.generate_content(
     model=MODEL,
     contents="BPE と WordPiece の違いを 3 行で説明してください。",
     config=types.GenerateContentConfig(
         system_instruction="あなたは自然言語処理の専門家です。簡潔に答えてください。",
-        temperature=0.2,
     ),
 )
 print(response.text)
@@ -89,9 +89,12 @@ print(len(chat.get_history()), "件の発話が履歴にある")
 ```
 
 - API キーをノートブックに直接書かない。共有や GitHub への push で漏れる。
-- Gemini API には無料枠があり、Flash 系のモデルは料金なしで使える（2026 年時点）。ただし、1 分あたり・1 日あたりのリクエスト数に上限がある。上限は AI Studio の画面でプロジェクトごとに確認できる。
+- Gemini API には無料枠があり、Flash 系のモデルは料金なしで使える（2026 年時点）。ただし、1 分あたり・1 日あたりのリクエスト数に上限があり、モデルによっては 1 日に数十リクエスト程度と厳しい。上限は AI Studio の画面でプロジェクトごとに確認できる。軽い処理には Flash-Lite 系のモデルも使える。
+- 2.5 系のモデル（`gemini-2.5-flash` など）は、過去に使ったことのある利用者に限って提供されている。新しく作ったキーでは、モデルの一覧に出ていても呼び出すとエラー (404) になる。
+- Gemini 3 系では、`temperature`、`top_p`、`top_k` は既定のままにすることが勧められているので、ここでは指定していない。出力を安定させたいときは、`system_instruction` で形式や方針を明示する。
+- google-genai 3 系は、既定の API のバージョンが v1 になった。v1 で使えない機能に当たったら、`genai.Client(api_key=..., http_options=types.HttpOptions(api_version="v1beta"))` で以前の v1beta に戻せる。
 - 無料枠で送った入力と出力は、Google のモデルの改善に使われることがある。個人情報や機密の文書は送らない（有料枠に切り替えると使われなくなる）。
-- 最近の Gemini は答える前に考える（思考）ため、思考のトークンも消費する。単純な処理なら `thinking_config=types.ThinkingConfig(thinking_budget=0)` で思考を止めると速くなる（止められないモデルもある）。
+- 最近の Gemini は答える前に考える（思考）ため、思考のトークンも消費する。単純な処理なら `thinking_config=types.ThinkingConfig(thinking_level="minimal")` で思考を最小にすると速くなる（完全に止まるとは限らない。Gemini 3 系では、以前の `thinking_budget` は推奨されておらず、`thinking_level` と同時には指定できない）。
 - `response.text` が `None` になることがある（安全フィルタで止められた、出力の上限に達した、など）。`response.candidates[0].finish_reason` で理由を確かめる。
 
 ## Gemini の応答をストリーミングで受け取る {gemini_streaming key norun}
@@ -107,7 +110,7 @@ from google import genai
 from google.colab import userdata
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.8-flash"
 
 for chunk in client.models.generate_content_stream(model=MODEL, contents="日本語の形態素解析の歴史を 300 字程度で説明してください。"):
     print(chunk.text or "", end="", flush=True)
@@ -143,7 +146,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.8-flash"
 
 class Entity(BaseModel):
     text: str
@@ -195,7 +198,7 @@ from google import genai
 from google.colab import userdata
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.8-flash"
 
 samples = {
     "日本語": "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。",
@@ -219,7 +222,7 @@ print(f"{n_docs} 件なら約 {n_docs * per_doc / 1e6:.1f}M トークン")
 
 - トークン数はモデルのトークナイザで決まる。他社のトークナイザ（tiktoken など）での推定は当てにならないので、使うモデルで数える。
 - 無料枠では料金はかからないが、1 分あたりのトークン数やリクエスト数の上限がある。大量の文書を処理する前に、件数 × 1 件あたりのトークン数で、上限に収まるかを見積もる。
-- 思考 (thinking) をするモデルでは、出力とは別に思考のトークンも消費する。単純な処理なら思考を止める (`thinking_budget=0`)。
+- 思考 (thinking) をするモデルでは、出力とは別に思考のトークンも消費する。単純な処理なら思考を最小にする (`thinking_level="minimal"`)。
 - トークン数のカウント自体は無料で、生成のリクエスト数にも数えられない（レート制限はある）。
 
 ## Gemini で大量のテキストをまとめて処理する (Batch API) {gemini_batch key norun}
@@ -236,7 +239,7 @@ from google import genai
 from google.colab import userdata
 
 client = genai.Client(api_key=userdata.get("GOOGLE_API_KEY"))
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.8-flash"
 
 reviews = ["画面がきれいで操作も軽快。買ってよかった。", "届いてすぐ壊れた。サポートの対応も遅い。", "値段相応。可もなく不可もなく。",
            "思っていたより小さかったが、使いやすい。", "説明書が分かりにくく、設定に苦労した。"]
@@ -251,11 +254,14 @@ print(job.name, job.state.name)          # ジョブ名を控えておけば、�
 # 完了を待つ（数分〜最大 24 時間）
 while True:
     job = client.batches.get(name=job.name)
-    if job.state.name in ("JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"):
+    if job.state.name in ("JOB_STATE_SUCCEEDED", "JOB_STATE_PARTIALLY_SUCCEEDED", "JOB_STATE_FAILED",
+                          "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED", "JOB_STATE_PAUSED"):
         break
     print(job.state.name); time.sleep(30)
 print(job.state.name)
-if job.state.name != "JOB_STATE_SUCCEEDED":
+if job.state.name == "JOB_STATE_PARTIALLY_SUCCEEDED":
+    print("一部のリクエストが失敗しました:", job.error)          # 成功した分の結果は下で読める
+elif job.state.name != "JOB_STATE_SUCCEEDED":
     raise RuntimeError(f"バッチジョブが正常終了しませんでした: {job.state.name}")
 ```
 
@@ -266,7 +272,7 @@ for r in job.dest.inlined_responses:
 ```
 
 - バッチは非同期で処理される代わりに、料金が通常の約半額になる。急がない大量の処理（データのラベル付け、評価、翻訳など）に向く。
-- バッチ処理は無料枠では使えないことがある（有料枠の機能として提供されている時期がある）。使えない場合は、1 件ずつ `generate_content` を呼び、レート制限に当たったら待って再試行する。
+- バッチ処理は、無料枠では使えないモデルが多い（2026 年 12 月時点の料金表では、3.8 Flash などはバッチの無料枠がなく、Flash-Lite 系の一部だけが無料で使える）。使えない場合は、1 件ずつ `generate_content` を呼び、レート制限に当たったら待って再試行する。
 - 数千件以上なら、リクエストを JSON Lines のファイルにしてアップロードする方法（`client.files.upload` で上げたファイルを `src` に渡す）を使う。
 - 結果の順序に頼らず、`metadata` に付けた番号で入力と対応付けるのが安全。
 
@@ -314,7 +320,7 @@ print("".join(b.text for b in r2.content if b.type == "text"))
 - `response.content` はブロックのリスト（テキストのほかに思考ブロックなどが入る）。`type == "text"` のものだけを取り出す。
 - `max_tokens` は出力の上限。小さくしすぎると途中で切れる (`stop_reason == "max_tokens"`)。
 - 履歴に応答を積むときは、テキストだけでなく `response.content` をそのまま渡す。
-- モデル ID と料金は [公式ドキュメント](https://platform.claude.com/docs/en/about-claude/models/overview) で確認する。大量の単純な処理には、より安価な `claude-haiku-5-5` なども選べる。
+- モデル ID と料金は [公式ドキュメント](https://platform.claude.com/docs/en/models/overview) で確認する。大量の単純な処理には、より安価な `claude-haiku-5-5` なども選べる。
 
 ## Claude の応答をストリーミングで受け取る {claude_streaming key norun}
 
@@ -472,7 +478,9 @@ while True:
 results = {}
 for r in client.messages.batches.results(batch.id):   # 結果は順不同で返るので、custom_id で対応付ける
     if r.result.type == "succeeded":
-        results[r.custom_id] = "".join(b.text for b in r.result.message.content if b.type == "text").strip()
+        text = "".join(b.text for b in r.result.message.content if b.type == "text").strip()
+        # 成功でも、拒否 (refusal) や出力の上限 (max_tokens) で止まると本文が空になるので、止まった理由を残す
+        results[r.custom_id] = text or f"({r.result.message.stop_reason})"
     else:
         results[r.custom_id] = f"({r.result.type})"
 for rid, text in reviews.items():
