@@ -114,7 +114,7 @@ tagger = trainer.train_supervised(train, estimator=lambda fd, bins: nltk.Lidston
 tnt_tagger = tnt.TnT(unk=DefaultTagger("NOUN"), Trained=True)   # trigram HMM + 未知語は名詞とみなす
 tnt_tagger.train(train)
 
-print("ユニグラム (最頻タグ):   ", round(baseline.accuracy(test), 4))
+print("ユニグラム（最頻タグ）:   ", round(baseline.accuracy(test), 4))
 print("HMM (bigram):            ", round(tagger.accuracy(test), 4))
 print("TnT (trigram + 未知語処理):", round(tnt_tagger.accuracy(test), 4))
 ```
@@ -134,11 +134,11 @@ for s in test:
             known += 1; known_ok += gold == pred
         else:
             unknown += 1; unknown_ok += gold == pred
-print(f"既知語 {known_ok / known:.3f} ({known} 語) / 未知語 {unknown_ok / unknown:.3f} ({unknown} 語)")
+print(f"既知語 {known_ok / known:.3f}（{known} 語） / 未知語 {unknown_ok / unknown:.3f}（{unknown} 語）")
 ```
 
 - 「各単語の最頻タグ」だけで 9 割を超える。品詞タグ付けの難しさは、残りの曖昧な語と未知語にある。
-- 素朴な HMM は未知語の出力確率をうまく見積もれず、未知語でほぼ当たらない。そのせいで全体ではユニグラムのベースラインに負けることすらある。
+- 素朴な HMM は未知語の出力確率をうまく見積もれず、未知語の正解率は 4 割に届かない（0.363。既知語は 97% 前後）。そのせいで全体ではユニグラムのベースラインに負けることすらある。
 - HMM は単語の綴りを見ないのが弱点。接尾辞や大文字などの特徴を使える CRF やニューラルモデルが有利な理由。
 
 ## ビタビアルゴリズムを実装して最適なラベル列を求める {viterbi}
@@ -170,7 +170,7 @@ transition = log([[0.2, 0.2, 0.6],     # 名詞 → 名詞 / 動詞 / 助詞
                   [0.3, 0.3, 0.4],     # 動詞 →
                   [0.6, 0.39, 0.01]])  # 助詞 →
 emission = log([[0.9, 0.05, 0.05],     # 猫
-                [0.5, 0.1, 0.4],       # が（単独では「蛾」の名詞の確率が高い）
+                [0.5, 0.1, 0.4],       # が（このスコアだけなら名詞の「蛾」が高い。HMM なら P(単語 | 品詞) を使うが、ここでは単語ごとのラベルのスコアとして与えている）
                 [0.9, 0.05, 0.05],     # 魚
                 [0.1, 0.1, 0.8],       # を
                 [0.1, 0.85, 0.05]])    # 食べる
@@ -359,7 +359,7 @@ for xs, gold in tests:
 print(f"系列正解率: MEMM {memm_ok}/{len(tests)} vs CRF {crf_ok}/{len(tests)}")
 ```
 
-- MEMM では各時刻で直前の状態ごとに確率の和が 1 になるよう局所正規化するため、遷移先が 1 通りしかない状態 (`L1` → `L2`) には確率約 0.994 が集中し、2 通りに分岐する状態 (`M1` → `M2`/`M4`) はそれぞれ約 0.496 へ割り引かれる。その結果、末尾の観測 `y`/`z` を見ても先頭の優位を覆せず、MEMM はすべて `L1 → L2 → L3` と誤る（ラベルバイアス問題。Lafferty ら 2001）。
+- MEMM では各時刻で直前の状態ごとに確率の和が 1 になるよう局所正規化するため、遷移先が 1 通りしかない状態 (`L1` → `L2`) には確率約 0.994 が集中し、2 通りに分岐する状態 (`M1` → `M2`/`M4`) はそれぞれ約 0.496 へ割り引かれる。その結果、末尾の観測 `y`/`z` を見ても先頭の優位を覆せず、MEMM は 3 つの入力をすべて `L1 → L2 → L3` と復号し、`y` と `z` で終わる 2 つで誤る（ラベルバイアス問題。Lafferty ら 2001）。
 - 線形鎖 CRF は系列全体のすべてのラベル列にわたる分配関数 $Z(\mathbf{x})$ で大域正規化するため、末尾の観測 `y`/`z` の証拠が前向き・後ろ向き計算を通じて系列全体に伝わり、3 パターンすべてを高い確信度で正しく復号できる。
 - 日本語単語分割で CRF を使う実例は、この付録の「単語分割を文字単位の系列ラベリングとして解く」を参照。
 
@@ -550,7 +550,7 @@ random.seed(0); np.random.seed(0); torch.manual_seed(0)
 wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 texts = [a["text"][:2000] for a in wiki.shuffle(seed=0, buffer_size=10000).take(25000) if len(a["text"]) >= 300]
 train_texts, val_texts = texts[:-500], texts[-500:]   # 最後の 500 記事を検証用に取っておく
-print(len(train_texts), "記事 (学習) /", len(val_texts), "記事 (検証)", f"学習データ {sum(map(len, train_texts)) / 1e6:.1f}M 文字")
+print(len(train_texts), "記事（学習） /", len(val_texts), "記事（検証）", f"学習データ {sum(map(len, train_texts)) / 1e6:.1f}M 文字")
 print(train_texts[0][:100])
 ```
 
@@ -604,7 +604,7 @@ torch.manual_seed(0)
 model = GPT2LMHeadModel(config).to(device)            # from_pretrained ではなく、設定から重みがランダムなモデルを作る
 n_params = sum(p.numel() for p in model.parameters())
 n_emb = model.transformer.wte.weight.numel() + model.transformer.wpe.weight.numel()
-print(f"{n_params / 1e6:.1f}M パラメータ (うち埋め込み {n_emb / 1e6:.1f}M。出力層は入力の埋め込みと重みを共有)")
+print(f"{n_params / 1e6:.1f}M パラメータ（うち埋め込み {n_emb / 1e6:.1f}M。出力層は入力の埋め込みと重みを共有）")
 ```
 
 ```python
@@ -641,7 +641,7 @@ log, samples, recent = [], {}, []        # log:（ステップ, 検証の損失,
 step, t0 = 0, time.time()
 data_gen = torch.Generator().manual_seed(0)   # データの順番専用の乱数。sample() の manual_seed の影響を受けない
 model.train()
-# Colab の T4 で 10〜15 分程度（検証の GPU での時間の 2〜3 倍として見積もった目安。T4 では測っていない。最初に出る loss_type=None の警告は無害）
+# Colab の T4 で 10 分程度（最初に出る loss_type=None の警告は無害）
 while step < STEPS:
     for idx in torch.randperm(len(train_data), generator=data_gen).split(BATCH):          # 1 周（エポック）ごとにブロックの順番をシャッフル
         if step % 250 == 0 or step in (50, 100):
@@ -718,12 +718,12 @@ for label, kw in [("貪欲法", dict(do_sample=False)), ("貪欲法 + no_repeat_
 ```
 
 - 言語モデルの事前学習は「次のトークンを当てる」分類の繰り返し。`labels=input_ids` を渡すと、1 つずらした交差エントロピー（言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ平均負対数尤度）が返る。重みがランダムな学習前のモデルの検証の損失は 9.069 (PPL 8,685) で、語彙 8,000 から一様に選ぶ場合の log 8000 ≈ 8.99 にほぼ等しい。
-- 50 ステップで検証 PPL が 1,642 と出現頻度だけのユニグラム (1,813) を下回り、5,000 ステップ（2.3 エポック）で検証データ全体の PPL は 36.7 になった（学習中の表示は先頭 200 ブロックでの概算）。学習の損失（直前 250 ステップの平均）は 1 周目を終えた直後の 2,500 ステップでは検証を上回り、3 周目に入った 4,500 ステップ以降で学習と検証の差が 0.02 から 0.04（学習 3.567、検証 3.605）に近づいた。同じデータを繰り返し見ると過学習が進むので、さらに下げるにはデータとステップ数を一緒に増やす必要がある（この実験では確かめていない）。
+- 50 ステップで検証 PPL が 1,642 と出現頻度だけのユニグラム (1,813) を下回り、5,000 ステップ（2.3 エポック）で検証データ全体の PPL は 36.7 になった（学習中の表示は先頭 200 ブロックでの概算）。学習の損失（直前 250 ステップの平均）は 4,250 ステップまで検証より高く、3 周目に入った 4,500 ステップ以降は検証を 0.02〜0.06 下回った（5,000 ステップで学習 3.567、検証 3.605）。同じデータを繰り返し見ると過学習が進むので、さらに下げるにはデータとステップ数を一緒に増やす必要がある（この実験では確かめていない）。
 - 生成文の変化: 学習前はでたらめなトークンの列（バイトの切れ端が `�` になる）、100 ステップでは「監督」のような頻出の断片と空白が並ぶだけ、1,000 ステップで「富山県立福島市出身」のような人物記事の書式が現れる。5,000 ステップでは「日本の首都は、日本の測日和刑務所(旧)で、兵庫県伊予郡宍里町…」と文の形は整うが、内容は誤っている。この規模では、知識より先に書式や文の形を覚える。
 - バイト単位の BPE（GPT-2 と同じ方式）で語彙 8,000 にすると、1 トークンあたり 1.56 文字で、「吾輩」は 1 文字ずつ、「人工知能」は「人工 / 知 / 能」に分かれた（トークナイザーの学習はサブワードとトークナイザの章の「Hugging Face tokenizers で BPE / WordPiece を学習する」も参照）。トークンあたりの PPL はトークナイザーで変わるので、分割の違うモデルと比べるときは 1 文字あたりのビット数（ここでは 3.33 bit）にそろえる。
 - 言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ 3 文では、PPL が正しい文 138.0、助詞を誤った文 384.2、語順を崩した文 1,192.3 の順になった。最小対は 4 組すべてで正しい文を選んだ。4 組では何も言えないので、系統的に調べるなら言語モデルの確率と内部を調べるの章の「言語モデルの文法知識を最小対で調べる (BLiMP / JBLiMP)」の方法を使う。
 - 貪欲法では後半で「早稲田大学文学部英文科卒業。大学卒業後、早稲田大学文学部」のような繰り返しに陥った。`no_repeat_ngram_size=3` で同じ 3-gram の繰り返しは止まるが、「福岡県立福岡高等学校を経て、福岡県立岡山東高等学校を経て…」のように形を変えた繰り返しは残る。小さなモデルほど繰り返しに陥りやすく、Transformers の基本操作の章の「テキスト生成のデコード方法（貪欲法・ビームサーチ・サンプリング）を比べる」のサンプリングの設定が効いてくる。
-- 13.8M パラメータ（うち埋め込み 3.2M）、学習中の GPU メモリは 2.7 GB。検証の GPU（T4 より速いもの。T4 と同じ float16 の経路）で学習のセルは約 4 分（1 ステップ約 50ms）で、T4 ではこの 2〜3 倍かかると見込む。ここに書いた数値と生成文は検証の GPU での 1 回の結果で、GPU が違うと計算の細部が変わり、生成文や最小対の結果は別のものになりうる。
+- 13.8M パラメータ（うち埋め込み 3.2M）、学習中の GPU メモリは 2.7 GB。検証の GPU（T4 より速いもの。T4 と同じ float16 の経路）で学習のセルは約 4 分（1 ステップ約 50ms）だった。Colab の T4 では、ノートブック全体で約 14 分かかった（大半が学習のセル）。ここに書いた数値と生成文は検証の GPU での 1 回の結果で、GPU が違うと計算の細部が変わり、生成文や最小対の結果は別のものになりうる（T4 で実行したときは、ストリーミングで読まれる記事も少し違い、5,000 ステップでの学習中の表示の検証 PPL は、上の出力の 36.8 に対して 37.3 だった）。
 - 学習したトークンは延べ 4,100 万（重複しないのは 1,770 万）で、パラメータ数の約 3 倍（重複なしでは約 1.3 倍）。Chinchilla (Hoffmann et al., 2022) は 70B パラメータを 1.4 兆トークン（約 20 倍）で学習しており、それに比べるとデータがかなり少ない。エンコーダー・デコーダーをゼロから学習する例は、機械翻訳の章の「Transformer の翻訳モデルをゼロから学習する」にある。
 - データは日本語版 Wikipedia（wikimedia/wikipedia の 20231101.ja、データセットカードによれば本文は GFDL と CC BY-SA 3.0）。読み込みは Transformers の基本操作の章の「巨大なデータセットをダウンロードせずにストリーミングで読む」と同じストリーミングで、`shuffle` はバッファ内の近似的なシャッフル。各記事の先頭 2,000 文字だけを使っているので、記事の冒頭（定義文）に偏っている。
 - 実務でライブラリを使って同じことをする版は、Transformers の基本操作の章の「統制した自前のコーパスで小さな GPT を事前学習する (Trainer)」。
@@ -791,7 +791,7 @@ gold = np.array([d["label"] for d in jsts])
 jsts_spearman = lambda model: spearmanr(jsts_cos(model), gold).statistic   # 文埋め込みとクラスタリングの章の「文の意味的類似度 (STS) でモデルを評価する」と同じ指標
 
 bert = AutoModel.from_pretrained(name).to("cuda")
-print(f"学習前の BERT (平均プーリング): JSTS Spearman = {jsts_spearman(bert):.4f}")
+print(f"学習前の BERT（平均プーリング）: JSTS Spearman = {jsts_spearman(bert):.4f}")
 ```
 
 ```python
@@ -894,7 +894,7 @@ from sentence_transformers.losses import MultipleNegativesRankingLoss
 z1, z2, z3 = torch.randn(3, 8, 768)
 mnrl = MultipleNegativesRankingLoss(model=None)
 print("自作:", simcse_loss(z1, z2).item(), " MNRL:", mnrl.compute_loss_from_embeddings([z1, z2], None).item())
-print("自作 (ハードネガティブあり):", simcse_loss(z1, z2, z3=z3).item(), " MNRL:", mnrl.compute_loss_from_embeddings([z1, z2, z3], None).item())
+print("自作（ハードネガティブあり）:", simcse_loss(z1, z2, z3=z3).item(), " MNRL:", mnrl.compute_loss_from_embeddings([z1, z2, z3], None).item())
 print(f"最大メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f}GB")
 ```
 
@@ -985,8 +985,8 @@ for per_class in [2, 5, 20]:
         labeled = np.concatenate([rng.choice(np.where(y == c)[0], per_class, replace=False) for c in range(y.max() + 1)])
         rest = np.setdiff1d(np.arange(len(y)), labeled)
         row = {"1 クラスあたりのラベル数": per_class,
-               "ロジスティック回帰 (ラベル付きのみ)": (LogisticRegression(C=10, max_iter=1000).fit(X[labeled], y[labeled]).predict(X[rest]) == y[rest]).mean()}
-        for name, mutual in [("ラベル伝播 (k 近傍)", False), ("ラベル伝播 (相互 k 近傍)", True)]:
+               "ロジスティック回帰（ラベル付きのみ）": (LogisticRegression(C=10, max_iter=1000).fit(X[labeled], y[labeled]).predict(X[rest]) == y[rest]).mean()}
+        for name, mutual in [("ラベル伝播（k 近傍）", False), ("ラベル伝播（相互 k 近傍）", True)]:
             row[name] = (label_propagation(knn_graph(S, 30, mutual), y, labeled)[rest] == y[rest]).mean()
         results.append(row)
 pd.DataFrame(results).groupby("1 クラスあたりのラベル数").mean().round(3)
@@ -1090,7 +1090,7 @@ def oracle(words, heads):
             elif heads[s0 - 1] == s1 and n_children[s0] == 0:
                 action = "RIGHT-ARC"      # スタックの一番上が、2 番目の語に係る
         if action == "SHIFT" and not buffer:
-            raise ValueError("この木は arc-standard では作れません (交差する係り受けがある)")
+            raise ValueError("この木は arc-standard では作れません（交差する係り受けがある）")
         steps.append((action, [name(i) for i in stack], [name(i) for i in buffer]))
         if action == "SHIFT":
             stack.append(buffer.pop(0))
@@ -1105,7 +1105,7 @@ heads = [6, 1, 4, 6, 4, 0, 6]          # 太郎→読ん, が→太郎, 赤い�
 steps, arcs = oracle(words, heads)
 for action, stack, buffer in steps:
     print(f"{action:10} スタック: {' '.join(stack):24} バッファ: {' '.join(buffer)}")
-print("作られた係り受け (主辞 → 従属語):", arcs)
+print("作られた係り受け（主辞 → 従属語）:", arcs)
 ```
 
 ```python
@@ -1474,7 +1474,7 @@ for k1, b in [(1.5, 0.75), (0.0, 0.75), (10.0, 0.75), (1.5, 0.0), (1.5, 1.0)]:
 ```
 
 ```python
-# ライブラリの実装と順位が一致することを確かめる（IDF の式に細かい違いがあるので値は少し違う）
+# ライブラリの実装と順位が一致することを確かめる（rank_bm25 は +1 のない IDF を使い、半数を超える文書に出る語（ここでは「猫」）の負の IDF を小さな正の値に置き換えるので、値はかなり違う）
 from rank_bm25 import BM25Okapi
 
 lib = BM25Okapi(tokenized, k1=1.5, b=0.75).get_scores(tok("猫 ペット"))
@@ -1640,7 +1640,7 @@ print(pd.DataFrame(rows).round(2).to_string(index=False))
 for n_chars in [25, 50, 100, 200, None]:
     z = np.array([detect(t[:n_chars], 0.25) for t in marked])
     n_tok = np.mean([len(tokenizer(t[:n_chars], add_special_tokens=False)["input_ids"]) for t in marked])
-    print(f"先頭 {n_chars or '全部'} 文字 (平均 {n_tok:.0f} トークン): z の平均 {z.mean():.2f}, z>4 の割合 {np.mean(z > 4):.2f}")
+    print(f"先頭 {n_chars or '全部'} 文字（平均 {n_tok:.0f} トークン）: z の平均 {z.mean():.2f}, z>4 の割合 {np.mean(z > 4):.2f}")
 ```
 
 ```python
@@ -1663,7 +1663,7 @@ para_split = [[next(para) for _ in ss] for ss in split]
 half = ["".join(p if i % 2 else s for i, (s, p) in enumerate(zip(ss, ps))) for ss, ps in zip(split, para_split)]   # 2 文目、4 文目… だけ言い換える
 full = ["".join(ps) for ps in para_split]
 print("元の文章:", marked[2][:100], "\n全部言い換え:", full[2][:100])
-for label, texts in [("言い換えなし", marked), ("半分の文を言い換え", half), ("全部の文を言い換え", full), ("(参考) 透かしなし", plain)]:
+for label, texts in [("言い換えなし", marked), ("半分の文を言い換え", half), ("全部の文を言い換え", full), ("（参考）透かしなし", plain)]:
     z = np.array([detect(t, 0.25) for t in texts])
     print(f"{label}: z の平均 {z.mean():.2f}, z>4 の割合 {np.mean(z > 4):.2f}")
 ```
@@ -1690,7 +1690,7 @@ print(f"GPU メモリの最大使用量: {torch.cuda.max_memory_allocated() / 1e
 
 
 - Kirchenbauer らの方法 (Kirchenbauer et al., 2023, "A Watermark for Large Language Models")。検出には、鍵と、生成時と同じトークン化とハッシュの方式があればよく、モデルもプロンプトも要らない。z が 4 を超えたら透かしありとする（論文の基準。透かしのない文章が偶然超える確率は約 3e-5）。原論文は直前のトークンのハッシュを乱数の種にして green のトークンを γ|V| 個選ぶが、ここでは（直前のトークン, 次のトークン, 鍵）のハッシュ値で直接決める簡略版にした（green の数は平均して γ|V|）。
-- 60 件（約 200 トークン）で、透かしなしの z は平均 0.10（最大 3.15）、γ = 0.25、δ = 2 の透かしありは平均 5.32 で、z > 4 は 85% だった。60 件なので、割合には ±10 ポイント余りの幅がある。
+- 60 件（約 200 トークン）で、透かしなしの z は平均 0.10（最大 3.15）、γ = 0.25、δ = 2 の透かしありは平均 5.32 で、z > 4 は 85% だった。60 件なので、割合には ±10 ポイント程度の幅がある。
 - 検出は文章をトークン化し直して行うので、生成時と分割が同じでないと透かしが弱まる。sarashina2.2 のトークナイザーを transformers 5 のまま使うと分割が大きく変わり（大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書き）、z の平均は 3.94、z > 4 は 50% まで下がった。直したトークナイザーでは 5.32 で、生成したトークン列のままの 5.38 とほとんど変わらない。それでも同じトークン列に戻ったのは 55% で（「には / 多くの」→「には多くの」のように、同じ文字列に分割が複数ありうる）、その分だけ目減りは残る。
 - δ を大きくすると検出しやすくなるが、文章の質が落ちる。γ = 0.25 で δ を 0, 1, 2, 4, 8 と上げると、z の平均は 0.10, 2.45, 5.32, 11.20, 18.41、3B のモデルで測ったパープレキシティの中央値は 10.3, 11.1, 12.4, 21.4, 83.4 になった。同じ δ では γ = 0.25 のほうが γ = 0.5 より z が高い。パープレキシティは同じ系列のモデルで測ったので、目安と考える。
 - 短い文章では検出できない。z は green の割合が同じでも √T に比例するので、先頭 100 文字（約 45 トークン）に切ると z > 4 は 0%、200 文字（約 90 トークン）で 35% だった。また、次のトークンがほぼ決まっている箇所（エントロピーが低い箇所）では、δ を足しても選ばれるトークンが変わらず、透かしが入りにくい（原論文）。
@@ -1822,13 +1822,13 @@ mat = pd.DataFrame(
 print("=== 翻訳確率行列 t(f | e) ===")
 print(mat.round(2).to_string())
 
-print("\n=== Viterbi アライメント (各英単語に最も確からしい日本語語彙) ===")
+print("\n=== Viterbi アライメント（各英単語に最も確からしい日本語語彙） ===")
 for f in fs:
     best_e = mat.loc[f].idxmax()
     print(f"  {f:5s} ← {best_e} ({mat.loc[f, best_e]:.3f})")
 ```
 
-- IBM Model 1 の目的関数（対数尤度）はパラメータに関して凸（厳密に言えば確率分布上で凹）であるため、EM アルゴリズムは局所解に陥らず、反復ごとに必ず単調増加して大域最適解へ収束する。
+- IBM Model 1 の目的関数（対数尤度）は凹なので、EM アルゴリズムは局所解に陥らず、大域的な最大値に収束する（反復ごとに尤度が下がらないのは EM 一般の性質）。ただし狭義の凹ではないので、最大値を与えるパラメータは 1 つとは限らず、初期値で結果が変わりうる (Toutanova & Galley, 2011)。「学校」が school と at に 0.5 ずつになるのは、一様な初期値から始めた結果である。
 - 日本語の助詞（「が」「を」）や英語の冠詞 (`the`, `a`) は相手側に対応する語がないことも多く、`NULL` や共起頻度の高い助詞へ確率が分散する（上の例でも *the* は「が」や `NULL` に割り当てられる）。
 - 語順を考慮しないため、長い文では遠い位置への誤った対応が起きやすい。実務の統計的機械翻訳では、GIZA++ が IBM Model 1 の結果を初期値にして位置モデルを含む HMM や IBM Model 3・4 へ進む（`fast_align` は IBM Model 2 を簡略化して高速にしたもの）。そのうえで日→英と英→日の双方向アライメントを対称化して使う（機械翻訳の章の「Moses で統計的機械翻訳システムを作る」を参照）。
 
@@ -1892,7 +1892,7 @@ bleu = [sacrebleu.sentence_bleu(h, [r], tokenize="ja-mecab").score for h, r in z
 chrf = [sacrebleu.sentence_chrf(h, [r]).score for h, r in zip(test["mt"], test["ref"])]
 
 rows = [{"指標": name, "Kendall τ": kendalltau(test["score"], s).statistic, "Pearson": np.corrcoef(test["score"], s)[0, 1]}
-        for name, s in [("文単位の BLEU", bleu), ("chrF", chrf), ("埋め込みのコサイン類似度 (学習なし)", cos_test), ("学習した回帰モデル (線形)", linear), ("学習した回帰モデル (SVR)", learned)]]
+        for name, s in [("文単位の BLEU", bleu), ("chrF", chrf), ("埋め込みのコサイン類似度（学習なし）", cos_test), ("学習した回帰モデル（線形）", linear), ("学習した回帰モデル (SVR)", learned)]]
 print(pd.DataFrame(rows).round(3).to_string(index=False))
 
 # 文字列はあまり一致しないが、学習した指標が高く評価した例
@@ -1904,7 +1904,7 @@ for r in test[test["chrF"] < 25].sort_values("learned", ascending=False).head(3)
 - 訳文と参照訳をそれぞれ文埋め込みにし、その組み合わせから人手のスコアを回帰する。RUSE という指標の考え方で、のちの BLEURT や COMET（学習型の評価指標）につながった。
 - 特徴量に差の絶対値と要素ごとの積を入れるのは、2 つの文の関係を学習するときの定番（自然言語推論のモデルと同じ）。
 - 回帰モデルの選び方で結果が大きく変わる。この実験では、線形の回帰は学習なしのコサイン類似度にも負け、非線形の SVR にして初めて上回った。高次元の特徴量に対して学習データが数千件しかないので、過学習しやすい。
-- 相関の絶対値は低い（Kendall の τ で 0.2 前後）。最近の翻訳システムの出力は質が高くて差が小さく、文単位の人手評価の雑音も大きいため。
+- 相関の絶対値は低い（Kendall の τ で 0.2 以下）。最近の翻訳システムの出力は質が高くて差が小さく、文単位の人手評価の雑音も大きいため。
 - 学習型の指標は、学習データと同じ言語対・同じ年の評価では強いが、分野や翻訳システムの種類が変わると当てにならなくなることがある。原文単位で分割して、見たことのない文で評価する。
 - 文単位の BLEU は人手評価との相関が低い。文単位で比べたいときは、chrF か学習型の指標を使う。
 - 実用では、自分で学習するより公開されている COMET を使う（機械翻訳の章の「COMET で翻訳の品質を評価する」）。ここでの目的は、学習型の指標が何をしているかを理解すること。
@@ -2001,8 +2001,8 @@ for i, (h, r) in enumerate(zip(hyps, refs)):
 # 定義式の性質を確かめる極端な例
 cases = [
     ("単語の重複 (" + "the " * 6 + ")", ["the"] * 6, ["the", "cat", "sat", "on", "the", "mat"]),
-    ("短すぎる出力 (BP で減点)", ["the", "cat"], ["the", "cat", "sat", "on", "the", "mat"]),
-    ("語順を逆転 (R1=1.0 だが RL が低下)", ["mat", "the", "on", "sat", "cat", "the"], ["the", "cat", "sat", "on", "the", "mat"]),
+    ("短すぎる出力（BP で減点）", ["the", "cat", "sat", "on"], ["the", "cat", "sat", "on", "the", "mat"]),
+    ("語順を逆転（R1=1.0 だが RL が低下）", ["mat", "the", "on", "sat", "cat", "the"], ["the", "cat", "sat", "on", "the", "mat"]),
 ]
 for label, h_tok, r_tok in cases:
     b, _, bp_c = bleu_scratch([h_tok], [[r_tok]])
@@ -2011,8 +2011,8 @@ for label, h_tok, r_tok in cases:
     print(f"{label:34s} | BLEU={b:5.1f} (BP={bp_c:.3f}) | R1={r1_f:.3f} | RL={rl_f:.3f}")
 ```
 
-- 上限クリッピング（参照訳に出現する最大回数で頭打ち）がないと `"the the the..."` のような同じ語の繰り返しで適合率が 100% になってしまう。また、短い出力だけで適合率を稼ぐのを防ぐために簡潔性ペナルティ (BP) が掛かる。
-- BLEU は 1〜4-gram 適合率の幾何平均をとるため、1〜4-gram のいずれか 1 つでもコーパス全体での一致数がゼロになるとスコア全体が 0 になる（文単位の BLEU で平滑化が必要な理由）。
+- 上限クリッピング（参照訳に出現する最大回数で頭打ち）がないと `"the the the..."` のような同じ語の繰り返しで適合率が 100% になってしまう。また、短い出力だけで適合率を稼ぐのを防ぐために簡潔性ペナルティ (BP) が掛かる。「短すぎる出力」の例は 1〜4-gram の適合率がすべて 100% で、BP (0.607) だけで 60.7 に下がっている。
+- BLEU は 1〜4-gram 適合率の幾何平均をとるため、1〜4-gram のいずれか 1 つでもコーパス全体での一致数がゼロになるとスコア全体が 0 になる（文単位の BLEU で平滑化が必要な理由）。sacrebleu の `corpus_bleu` は既定で平滑化する (`smooth_method="exp"`) ので、一致数が 0 の n-gram がある例（単語の重複、語順の逆転）では 0 にならず、自作の値と一致しない。`smooth_method="none"` を渡すと定義式どおりになる。
 - ROUGE-1 は語順を見ないため語順を逆にしても 1.000 のままになるが、動的計画法による LCS を使う ROUGE-L は語順の崩れを捉えて低下する。実務での利用は、機械翻訳の章の「機械翻訳を BLEU で評価する (sacreBLEU)」と要約と平易化の章の「要約を ROUGE で評価する（日本語対応）」を参照。
 
 ## TextRank と LexRank を自分で実装して抽出型要約を作る {textrank_lexrank_scratch}
@@ -2049,7 +2049,7 @@ tokenized = [tokenize(s) for s in sents]
 
 ```python
 def textrank_matrix(toks_list):
-    """TextRank: 2 文の共通語の数を log(|S_i|) + log(|S_j|) で正規化した類似度行列"""
+    """TextRank: 2 文の共通語の数を log(|S_i|) + log(|S_j|) で正規化した類似度行列（|S_i| は異なり語数で数える変種）"""
     N = len(toks_list)
     W = np.zeros((N, N))
     sets = [set(ws) for ws in toks_list]
@@ -2101,7 +2101,7 @@ pi_tr, it_tr = pagerank_power(W_tr)
 pi_lr, it_lr = pagerank_power(W_lr)
 nx_tr = np.array(list(nx.pagerank(nx.from_numpy_array(W_tr), alpha=0.85, weight="weight").values()))
 nx_lr = np.array(list(nx.pagerank(nx.from_numpy_array(W_lr), alpha=0.85, weight="weight").values()))
-print(f"べき乗法 vs networkx 最大差: TextRank={np.max(np.abs(pi_tr - nx_tr)):.2e} ({it_tr} 回), LexRank={np.max(np.abs(pi_lr - nx_lr)):.2e} ({it_lr} 回)")
+print(f"べき乗法 vs networkx 最大差: TextRank={np.max(np.abs(pi_tr - nx_tr)):.2e}（{it_tr} 回）, LexRank={np.max(np.abs(pi_lr - nx_lr)):.2e}（{it_lr} 回）")
 ```
 
 ```python
@@ -2150,7 +2150,7 @@ TOTAL = sum(WORDS.values())
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 
 def edits1(word):
-    """編集距離 1 の文字列をすべて作る（削除・隣接文字の入れ替え・置換・挿入）"""
+    """編集距離 1 の文字列をすべて作る（削除・隣接文字の入れ替え・置換・挿入）。入れ替えも 1 回と数える Damerau–Levenshtein 距離"""
     splits = [(word[:i], word[i:]) for i in range(len(word) + 1)]
     deletes = [a + b[1:] for a, b in splits if b]
     transposes = [a + b[1] + b[0] + b[2:] for a, b in splits if len(b) > 1]
@@ -2182,7 +2182,7 @@ def accuracy(corrector, tests):
 
 print(len(tests), "組 / 正解率:", round(accuracy(correct, tests), 3), "/ 正解の語が辞書にない割合:", round(sum(r not in WORDS for _, r in tests) / len(tests), 3))
 errors = [(w, correct(w), r) for w, r in tests if correct(w) != r][:8]
-print("誤りの例 (入力, 出力, 正解):", errors)
+print("誤りの例（入力, 出力, 正解）:", errors)
 ```
 
 ```python

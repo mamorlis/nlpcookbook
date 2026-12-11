@@ -280,7 +280,7 @@ def three_lines(text, max_retries=1):
         if len(lines) == 3:
             return lines, attempt
         messages += [{"role": "assistant", "content": output}, {"role": "user", "content": "形式が違います。「・」で始まる 3 行だけを出力し直してください。"}]
-    return (lines + ["(要約できませんでした)"] * 3)[:3], attempt      # それでも駄目なら、先頭 3 行に切り詰める・埋める
+    return (lines + ["（要約できませんでした）"] * 3)[:3], attempt      # それでも駄目なら、先頭 3 行に切り詰める・埋める
 
 articles = [
     ("市は 14 日、来年 4 月から市内の全小中学校で給食費を無償化すると発表した。対象は約 1 万 2 千人で、年間の費用は約 6 億円を見込む。"
@@ -292,7 +292,7 @@ articles = [
 ]
 for text in articles:
     lines, retries = three_lines(text)
-    print(f"(再試行 {retries} 回)")
+    print(f"（再試行 {retries} 回）")
     for l in lines:
         print(f"  ・{l}  ({len(l)} 字)")
 ```
@@ -338,7 +338,7 @@ rows = []
 for label, summary in summaries.items():
     sents = [s for s in re.split(r"(?<=。)", summary) if s.strip()]
     for sent, p in zip(sents, nli_probs(source, sents)):
-        verdict = "含意" if p[0] > 0.5 else "矛盾" if p[2] > 0.5 else "中立 (原文にない)"
+        verdict = "含意" if p[0] > 0.5 else "矛盾" if p[2] > 0.5 else "中立（原文にない）"
         rows.append({"要約": label, "文": sent, "含意": round(p[0].item(), 2), "矛盾": round(p[2].item(), 2), "判定": verdict})
 pd.set_option("display.max_colwidth", 60)
 pd.DataFrame(rows)
@@ -1178,7 +1178,7 @@ for k, chunk in enumerate(chunks, 1):
         print(f"--- 分割 {k}: 出し直し {retry} 回でも有効な JSON が得られなかった。この分割は手で確かめる")
         continue
     parts.append(m)
-    print(f"--- 分割 {k} (出し直し {retry} 回)")
+    print(f"--- 分割 {k}（出し直し {retry} 回）")
     for t in m.todos:
         print("  ToDo:", t.model_dump())
 ```
@@ -1261,7 +1261,7 @@ def todo_line(t):
     return line
 
 todo_lines = "\n".join(todo_line(t) for t in todos)
-print(f"# 議事録: リリース準備会議\n参加者: {'、'.join(speakers)}\n\n## 要約\n{summary}\n\n## 決定事項\n{bullet(decisions)}\n\n## ToDo\n{todo_lines}\n\n## 論点 (未決)\n{bullet(issues)}")
+print(f"# 議事録: リリース準備会議\n参加者: {'、'.join(speakers)}\n\n## 要約\n{summary}\n\n## 決定事項\n{bullet(decisions)}\n\n## ToDo\n{todo_lines}\n\n## 論点（未決）\n{bullet(issues)}")
 ```
 
 - 書き起こしに発言番号を付け、抜き出した項目ごとに根拠の発言番号 (evidence) を答えさせる。人が確かめるときにすぐ原文に戻れるうえ、担当者や期限がその発言に本当に書かれているかを機械的に検査できる。JSON の取り出しと、壊れていたら出し直させる方法は、大規模言語モデルの章の「LLM の出力から JSON を取り出して検証する」と同じ（上の出力でも、分割 1 は 1 回目の出力が検証を通らず出し直している）。出し直しを使い切った分割は、空の結果にせずに知らせる。
@@ -1873,9 +1873,9 @@ def difficulty(text):
     words = [(w.surface, w.feature.pos1, w.feature.orthBase or w.surface) for s in sents for w in tagger(s) if w.feature.pos1 not in ("補助記号", "空白")]
     content = [base for _, pos, base in words if pos in ("名詞", "動詞", "形容詞", "形状詞", "副詞")]
     chars = regex.findall(r"\S", text)
-    return {"文数": len(sents), "平均文長 (語)": round(len(words) / len(sents), 1),
+    return {"文数": len(sents), "平均文長（語）": round(len(words) / len(sents), 1),
             "漢字率": round(len(regex.findall(r"\p{Han}", text)) / len(chars), 2),
-            "語の頻度 (平均)": round(sum(zipf_frequency(w, "ja") for w in content) / len(content), 2),
+            "語の頻度（平均）": round(sum(zipf_frequency(w, "ja") for w in content) / len(content), 2),
             "低頻度語の割合": round(sum(zipf_frequency(w, "ja") < 4 for w in content) / len(content), 2)}
 
 rows = []
@@ -1970,7 +1970,7 @@ def simplify_word(sentence, target, k=30, min_prob=0.02):
     return sorted(ranked, key=lambda x: -x[2])[:5]                 # 文脈に合う確率の高い順
 
 for target, z in complex_words(sentence):
-    print(f"{target} (頻度 {z}) →", simplify_word(sentence, target))
+    print(f"{target}（頻度 {z}） →", simplify_word(sentence, target))
 ```
 
 ```python
@@ -2391,7 +2391,7 @@ summary.round(2)
 pd.set_option("display.max_colwidth", 60)
 print("■ 規則: 目標の文体にならなかった文")
 print(d[(d.方法 == "規則") & ~d.成功][["課題", "入力", "出力"]].to_string(index=False))
-print("■ 規則: 判定器は成功としたが、読むと誤っている文 (老婆の古風な台詞)")
+print("■ 規則: 判定器は成功としたが、読むと誤っている文（老婆の古風な台詞）")
 print(d[(d.方法 == "規則") & d.成功 & d.入力.str.contains("であろ。|ぞよ。")][["入力", "出力"]].to_string(index=False))
 llm_d = d[(d.方法 == "LLM") & (d.課題 != "くだけ→敬語")]
 print(f"\n■ LLM: 目標の文体にならなかった文 ({(~llm_d.成功).sum()} 件のうち先頭 10 件)")

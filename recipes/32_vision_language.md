@@ -7,6 +7,11 @@
 画像とテキストを同じベクトル空間に置いて、学習データなしに日本語のラベルで画像を分類したり、日本語の文で画像を検索したりしたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは clip-japanese-base のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q matplotlib-fontja
 ```
 
@@ -35,7 +40,7 @@ FILES = {
 }
 COUNT = ["2020-09-22 Shiba Inu running.jpg", "2020-09-22 two Shiba Inus 01.jpg", "2020-09-22 three Shiba Inus.jpg"]  # 柴犬が 1・2・3 匹
 
-UA = {"User-Agent": "nlpcookbook-clip-recipe/0.1"}   # Wikimedia は User-Agent のないアクセスを拒否する
+UA = {"User-Agent": "nlpcookbook/0.1 (https://github.com/mamorlis/nlpcookbook)"}   # Wikimedia は User-Agent のないアクセスを拒否する。連絡先を入れる決まり
 
 def commons_images(names, width=330):
     """Commons の API で縮小画像の URL・ファイルページの URL・ライセンス・作者を 1 回で取得し、画像を順にダウンロードする"""
@@ -186,7 +191,7 @@ target = torch.arange(8, device=device)
 for t in [1.0, 0.1, temperature]:
     logits = S / t
     loss = (F.cross_entropy(logits, target) + F.cross_entropy(logits.T, target)) / 2
-    print(f"温度 {t:<5} 損失 {loss:.3f}  正しい組の確率 (画像→文) の平均 {logits.softmax(1).diag().mean():.3f}")
+    print(f"温度 {t:<5} 損失 {loss:.3f}  正しい組の確率（画像→文）の平均 {logits.softmax(1).diag().mean():.3f}")
 ```
 
 ```python
@@ -245,7 +250,7 @@ if device == "cuda":
 import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 
-# 初回はモデル（約 8.3GB）のダウンロードに数分かかる
+# 初回はモデル（約 8.9GB）のダウンロードに数分かかる
 name = "Qwen/Qwen3-VL-4B-Instruct"   # Apache 2.0。画像エンコーダ (ViT) + 射影 + 4B の LLM
 processor = AutoProcessor.from_pretrained(name)   # 画像の前処理（リサイズ・パッチ分割）とトークナイザをまとめたもの
 BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
@@ -297,7 +302,7 @@ def ask(image, text, max_new_tokens=128, max_image_tokens=1024):
 messages = [{"role": "user", "content": [{"type": "image", "image": food}, {"type": "text", "text": "説明してください。"}]}]
 print(processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=False))
 inputs = processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt")
-print("グリッド (時間, 縦, 横) =", inputs["image_grid_thw"].tolist(), "→ 画像のトークン数",
+print("グリッド（時間, 縦, 横） =", inputs["image_grid_thw"].tolist(), "→ 画像のトークン数",
       (inputs["input_ids"] == model.config.image_token_id).sum().item(), "/ 全体", inputs["input_ids"].shape[1])
 
 for prompt in ["この画像を日本語で一文で説明してください。", "この画像を日本語で詳しく説明してください。"]:
@@ -308,7 +313,7 @@ for prompt in ["この画像を日本語で一文で説明してください。"
 
 ```python
 # 物の種類・数・色・位置について質問する。データに付いている人手の答えと並べる（最後の 2 問は自分で足した質問）
-qas = [(qa["question"], qa["answer"]) for qa in vqa[31]["qas"]] + [("人参は何本ありますか？", "6本 (目視で数えた)"), ("スプーンは何色ですか？", "(スプーンは写っていない)")]
+qas = [(qa["question"], qa["answer"]) for qa in vqa[31]["qas"]] + [("人参は何本ありますか？", "6本（目視で数えた）"), ("スプーンは何色ですか？", "（スプーンは写っていない）")]
 for q, gold in qas:
     print(f"Q: {q}\n  正解: {gold}\n  VLM : {ask(food, q + ' 短く答えてください。', max_new_tokens=60)}")
 ```
@@ -390,20 +395,20 @@ def norm2(s):   # さらに助数詞と「色」を落とす（「3つ」「3」
 
 golds = [g for _, _, g in items]
 scores = {
-    "完全一致 (そのまま)": [p == g for p, g in zip(preds, golds)],
-    "完全一致 (正規化1)": [norm1(p) == norm1(g) for p, g in zip(preds, golds)],
-    "完全一致 (正規化2)": [norm2(p) == norm2(g) for p, g in zip(preds, golds)],
-    "部分一致 (正規化2)": [norm2(g) in norm2(p) or norm2(p) in norm2(g) for p, g in zip(preds, golds)],
+    "完全一致（そのまま）": [p == g for p, g in zip(preds, golds)],
+    "完全一致（正規化1）": [norm1(p) == norm1(g) for p, g in zip(preds, golds)],
+    "完全一致（正規化2）": [norm2(p) == norm2(g) for p, g in zip(preds, golds)],
+    "部分一致（正規化2）": [norm2(g) in norm2(p) or norm2(p) in norm2(g) for p, g in zip(preds, golds)],
 }
 print({k: round(sum(v) / len(v), 2) for k, v in scores.items()})
-df = pd.DataFrame({"質問": [q for _, q, _ in items], "正解": golds, "VLM": preds, "一致(正規化2)": scores["完全一致 (正規化2)"],
-                   "部分一致": scores["部分一致 (正規化2)"]})
-df[~df["一致(正規化2)"]]   # 一致しなかったものを見る: 本当の誤りと、言い換え・表記ゆれが混ざっている
+df = pd.DataFrame({"質問": [q for _, q, _ in items], "正解": golds, "VLM": preds, "一致（正規化2）": scores["完全一致（正規化2）"],
+                   "部分一致": scores["部分一致（正規化2）"]})
+df[~df["一致（正規化2）"]]   # 一致しなかったものを見る: 本当の誤りと、言い換え・表記ゆれが混ざっている
 ```
 
 - 以下の数値と出力は、検証の GPU で float16 の経路（`BF16 = False`、T4 と同じ dtype）で実行したもの。VLM の大まかな構成は「画像エンコーダ (ViT) → 射影 → LLM」で、画像を 16×16 画素のパッチに切って ViT で特徴にし、2×2 のパッチをまとめて射影（上の `merger`）で LLM の埋め込み（2560 次元）に写す。これは簡略化した説明で、Qwen3-VL は ViT の最終層だけでなく複数の層の特徴を使う（DeepStack、モデルカードによる）。パラメータは画像エンコーダ 0.42B、LLM 4.02B である。
 - 呼び方はテキストの LLM（大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」）とほぼ同じで、`content` を `{"type": "image"}` と `{"type": "text"}` のリストにするだけである。テンプレートの文字列では画像は `<|image_pad|>` 1 個だが、トークン化すると画像のトークン数だけ並ぶ。500×375 画素の料理の画像は 24×32 のパッチで 192 トークンになり、入力 207 トークンのほとんどを占めた。
-- 画像のトークン数はおよそ「画素数 ÷ (32×32)」で、`processor_kwargs={"size": {"shortest_edge": 最小画素数, "longest_edge": 最大画素数}}` で範囲を決める（以前の版の `min_pixels` / `max_pixels` に当たる）。3072×4080 の駅名標は既定の上限のままだと 12288 トークンになり、上の実行では 1 回の質問に 13.3 秒、最大メモリ 12.6GB だった。上限 1024 トークン（972 トークン）では 1.6 秒、9.2GB で同じ駅名を答えた。T4 では数倍かかる見込みである（未測定）。減らしすぎると、54 トークンでは隣の駅を「東寺公園」と作り、逆に 4015 トークンでは「浜」を簡体字の「滨」と書いた。トークン数を増やせば必ず良くなるわけではない。
+- 画像のトークン数はおよそ「画素数 ÷ (32×32)」で、`processor_kwargs={"size": {"shortest_edge": 最小画素数, "longest_edge": 最大画素数}}` で範囲を決める（以前の版の `min_pixels` / `max_pixels` に当たる）。3072×4080 の駅名標は既定の上限のままだと 12288 トークンになり、上の実行では 1 回の質問に 13.3 秒、最大メモリ 12.6GB だった。上限 1024 トークン（972 トークン）では 1.6 秒、9.2GB で同じ駅名を答えた。Colab の T4 で実行すると、それぞれ 33.7 秒と 2.4 秒だった。減らしすぎると、54 トークンでは隣の駅を「東寺公園」と作り、逆に 4015 トークンでは「浜」を簡体字の「滨」と書いた。トークン数を増やせば必ず良くなるわけではない。
 - 説明文は「一文で」（40 文字）と「詳しく」（400 トークンの上限で途中で打ち切られた）で長さが大きく違い、「詳しく」では「おそらくピーナッツまたはホワイトビーン」のような推測が増える。説明文では左下の器を「人参」と書いたのに、「人参は何本ありますか」には「0」と答えた。同じ画像でも聞き方で答えが食い違う。
 - 画像の外の知識を問うと、もっともらしい誤り（ハルシネーション）が出る。駅名は正しく読んだのに「大阪市営地下鉄の千日前線、大阪市東淀川区」と誤った説明を付け足し（実際は南海本線、堺市西区）、都道府県には「わからなければそう答えて」と指示しても理由まで作って「千葉県」と答えた。写っていないスプーンの色には「なし」と答えた。文字の読み取り自体は得意だが、「諏訪ノ森」を「観訪ノ森」と読み違えた（誤り率の測り方は評価指標と統計的検定の章の「音声認識や OCR の誤り率 (WER / CER) を計算する」）。
 - 数と位置関係は苦手である。赤い丸は 3 個と 8 個は正しく数えたが、5 個を 4、12 個を 10、17 個を 15、25 個を 20 と少なめに答えた。料理の写真では「右手前」の器（ブロッコリー）を「人参」「オレンジ色」と答えた。数を正確に知りたいなら物体検出のモデルで数えるほうが確実である。
@@ -414,6 +419,11 @@ df[~df["一致(正規化2)"]]   # 一致しなかったものを見る: 本当�
 ## 画像の説明文を評価する（BLEU・CIDEr・CLIPScore） {caption_eval}
 
 画像の説明文（キャプション）を、参照のキャプションとの一致（BLEU・CIDEr）と、画像そのものとの一致 (CLIPScore) で自動評価したい。それぞれの指標がどんな誤りに強く、どんな誤りに弱いかを、日本語のキャプションで確かめたい。この章の「視覚言語モデルで画像を説明し、画像について質問に答える (VQA)」で作った説明文も、この方法で評価できる。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは clip-japanese-base のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 # pycocoevalcap は METEOR や SPICE の Java の部品も含むので、ダウンロードが約 100MB ある（ここでは CIDEr だけを使う）
@@ -457,7 +467,7 @@ EDITS = {
     "色": {"赤い": "青い", "青い": "赤い", "白い": "黒い", "黒い": "白い", "白と黒": "赤と青", "茶色": "緑色", "緑": "赤"},
     "位置・数": {"の上に": "の下に", "の下に": "の上に", "の前": "の後ろ", "の横": "の上", "左": "右", "右": "左",
                "一人": "三人", "二人": "一人", "一頭": "三頭", "二頭": "一頭", "1人": "3人", "2人": "1人", "たくさんの": "一つの"},
-    "言い換え (意味は同じ)": {"男性": "男の人", "女性": "女の人", "少年": "男の子", "少女": "女の子", "子供": "子ども",
+    "言い換え（意味はほぼ同じ）": {"男性": "男の人", "女性": "女の人", "少年": "男の子", "少女": "女の子", "子供": "子ども",
                       "パソコン": "コンピューター", "バイク": "オートバイ", "道路": "道", "机": "テーブル", "沢山": "たくさん"},
 }
 
@@ -503,9 +513,9 @@ def cider(hyps, refsets, tok=mecab):
     mean, per_image = Cider().compute_score(gts, res)
     return mean, per_image
 
-print(f"人のキャプション (参照 4 つ): BLEU = {bleu_corpus(cand, refs):.1f}  CIDEr = {cider(cand, refs)[0]:.3f}")
+print(f"人のキャプション（参照 4 つ）: BLEU = {bleu_corpus(cand, refs):.1f}  CIDEr = {cider(cand, refs)[0]:.3f}")
 refs2 = [r[:2] for r in refs]
-print(f"人のキャプション (参照 2 つ): BLEU = {bleu_corpus(cand, refs2):.1f}  CIDEr = {cider(cand, refs2)[0]:.3f}")
+print(f"人のキャプション（参照 2 つ）: BLEU = {bleu_corpus(cand, refs2):.1f}  CIDEr = {cider(cand, refs2)[0]:.3f}")
 ```
 
 ```python
@@ -588,7 +598,7 @@ for kind, hyps in variants.items():
                                 for k in base_each}})
 print("誤りを入れた候補の値 ÷ 元の候補の値")
 display(pd.DataFrame(ratio))
-print("1 枚ごとに、元の候補のほうが高く評価された割合 (括弧内は同点の割合)")
+print("1 枚ごとに、元の候補のほうが高く評価された割合（括弧内は同点の割合）")
 display(pd.DataFrame(wins))
 ```
 
@@ -609,7 +619,7 @@ for generic in ["男性が立っている", "テーブルの上に置いてあ�
 
 - 人が書いたキャプションを同じ画像の別の人のキャプションで評価しても、BLEU は 25.3、CIDEr は 0.806 にとどまった（300 枚、参照 4 つ）。システムの値は、この「人同士の一致」を目安に読む。参照を 2 つに減らすと BLEU は 17.1 に下がった（どれかの参照と一致すればよいので、参照が多いほど一致しやすい）が、CIDEr は参照ごとの類似度の平均なので 0.822 とほとんど変わらなかった。参照の数が違う結果同士は比べない。
 - 日本語は単語に分割してから数える。英語向けの `13a` では BLEU が 0.0、分割しない CIDEr は 0.002 になった。文字単位にすると BLEU 39.2・CIDEr 1.108 と MeCab で分割したとき（25.3・0.806）より高く出るので、分割の方法が違う値も比べられない（機械翻訳の章の「機械翻訳を BLEU で評価する (sacreBLEU)」の署名を参照）。pycocoevalcap の分割器 (PTBTokenizer) は英語用で Java も要るので使わず、MeCab で分割した文字列を `Cider` に渡している。
-- n-gram の一致の指標は言い換えに弱い。意味が同じ言い換え（「バイク → オートバイ」など）でも、BLEU は元の 86%、CIDEr は 88% に下がり、文単位の BLEU では 70% の画像で元の候補のほうが高かった。CLIPScore は 101% で、元のほうが高いのは 48%（ほぼ半々）だった。言い換えに強い参照ありの指標には、評価指標と統計的検定の章の「BERTScore で意味的な近さを評価する」もある。
+- n-gram の一致の指標は言い換えに弱い。意味がほぼ同じ言い換え（「バイク → オートバイ」など）でも、BLEU は元の 86%、CIDEr は 88% に下がり、文単位の BLEU では 70% の画像で元の候補のほうが高かった。CLIPScore は 101% で、元のほうが高いのは 48%（ほぼ半々）だった。言い換えに強い参照ありの指標には、評価指標と統計的検定の章の「BERTScore で意味的な近さを評価する」もある。
 - CLIPScore は細かい誤りに鈍い。物の入れ替えは 92% の画像で見分けたが、位置・数の誤り（「の上に → の下に」「2人 → 1人」など）では値が元の 97% のままで、見分けたのは 70% だった。参照と画像の両方を使う RefCLIPScore は、物の入れ替えで 98%、位置・数で 80% と、CLIPScore より見分けた。
 - 色の入れ替えでは、文単位の BLEU の 48% が同点だった。元の語（「赤い → 青い」の「赤い」）も新しい語（「青い」）も参照に出てこなければ、一致する n-gram は変わらないからである。CIDEr はコサイン類似度で、候補の n-gram のベクトルの長さで割るので、参照と一致しない語でも、元の語と新しい語の IDF が違えば値が変わる。そのため同点は 0% だったが、色を入れ替えたほうが高くなった画像も 17% あった（元のほうが高いのは 83%）。誤りを入れれば必ず下がるわけではない。
 - CIDEr は、多くの画像の参照に出てくる n-gram を IDF で割り引く（「が」は 0.00、「男性」は 1.99、「パソコン」は 3.76）。どの画像にも当てはまりそうな「男性が立っている」を全画像に出すと、BLEU は人の値の約 23% (5.9) なのに、CIDEr は約 4〜5% (0.036) まで下がった。IDF は評価する画像の集合の参照から求めるので、集合が変われば値も変わる（上の表では、誤りの種類ごとに集合が違うので、元の候補との比で示した）。
@@ -729,7 +739,7 @@ results["Qwen3-VL"] = [vlm_ocr(img) for _, _, img in data]
 seconds["Qwen3-VL"] = (time.time() - t) / len(data)
 for i in [0, 2]:
     print(repr(results["Qwen3-VL"][i]))
-print(f"GPU メモリの最大使用量 (manga-ocr を含む): {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
+print(f"GPU メモリの最大使用量（manga-ocr を含む）: {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
 ```
 
 ```python
@@ -745,12 +755,12 @@ rows = []
 for method, outs in results.items():
     for (c, ref, _), hyp in zip(data, outs):
         rows.append({"条件": c, "手法": method, "CER": jiwer.cer(normalize(ref), normalize(hyp) or " "),
-                     "CER (正規化なし)": jiwer.cer(ref, hyp.strip() or " ")})
+                     "CER（正規化なし）": jiwer.cer(ref, hyp.strip() or " ")})
 df = pd.DataFrame(rows)
 table = df.pivot_table(index="条件", columns="手法", values="CER", sort=False)
 table.loc["平均"] = table.mean()
 print(table.round(3).to_string())
-print("\n正規化しない場合の平均 CER:", df.groupby("手法")["CER (正規化なし)"].mean().round(3).to_dict())
+print("\n正規化しない場合の平均 CER:", df.groupby("手法")["CER（正規化なし）"].mean().round(3).to_dict())
 print("1 枚あたりの秒数:", {k: round(v, 2) for k, v in seconds.items()})
 ```
 
@@ -793,18 +803,18 @@ def masked(text, start, n, size=32):     # text[start:start+n] を白い四角�
     ImageDraw.Draw(img).rectangle([x0, 20, x1, 24 + size * 1.3], fill="white")
     return img
 
-demo = {"誤字 (ごさいました)": render("本日はご来店いただき、誠にありがとうごさいました。"),
-        "誤字 (シュミレーション)": render("明日は避難訓練のシュミレーションを行います。"),
-        "重複 (からから)": render("会議は午後3時からからです。"),
-        "1 字を消す (回)": masked("急がば回れ、急いては事を仕損じる。", 3, 1)}
+demo = {"誤字（ごさいました）": render("本日はご来店いただき、誠にありがとうごさいました。"),
+        "誤字（シュミレーション）": render("明日は避難訓練のシュミレーションを行います。"),
+        "重複（からから）": render("会議は午後3時からからです。"),
+        "1 字を消す（回）": masked("急がば回れ、急いては事を仕損じる。", 3, 1)}
 for k, img in demo.items():
     print(f"[{k}]\n  Tesseract {tesseract(img).strip()!r}\n  manga-ocr {mocr(img)!r}\n  Qwen3-VL  {vlm_ocr(img)!r}")
 ```
 
-- 表の値は、条件ごとに 1 枚ずつ計算した CER の平均。評価指標と統計的検定の章の「音声認識や OCR の誤り率 (WER / CER) を計算する」のように jiwer に文の一覧をまとめて渡すと、全体の文字数で割った CER になり、値が少し違う。1 条件は 3 枚（計約 120 字、1 枚約 40 字）しかないので、1 字の誤りで CER が約 0.008 動く（基準の 0.008 と低解像度の 0.016 の差は 1 字ぶん）。小さな差で手法の優劣を決めない。
+- 表の値は、条件ごとに 1 枚ずつ計算した CER の平均。評価指標と統計的検定の章の「音声認識や OCR の誤り率 (WER / CER) を計算する」のように jiwer に文の一覧をまとめて渡すと、全体の文字数で割った CER になり、値が少し違う。1 条件は 3 枚（計約 120 字、1 枚約 40 字）しかないので、1 字の誤りで CER が約 0.008 動く（基準の 0.008 と低解像度の 0.016 の差は 1 字ぶん）。「紛らわしい文字」の 3 枚は 14〜27 字と短く、1 字で 0.01〜0.02 動く。小さな差で手法の優劣を決めない。
 - 正規化の影響: Tesseract は縦書きで字の間に空白を入れ、括弧を半角にする。manga-ocr はライブラリの後処理で空白を除き、英数字を全角にする。Qwen3-VL も「A I」のように空白を入れる。正規化しないと平均 CER は Tesseract 0.397、manga-ocr 0.253、Qwen3-VL 0.037 で、NFKC と空白の除去をすると 0.280、0.190、0.019 になった。ここでは記号の誤りも見たいので句読点は残した。正規化の方針で値が変わるので、そろえて明記する。
 - 従来型の OCR は、レイアウト解析（ブロックや行を見つける。`--psm` で指定する）と、行ごとの文字認識（Tesseract 4 以降は LSTM）を順に行う。内部で二値化（大津の方法）してから文字を探すので（公式ドキュメント「Improving the quality of the output」）、背景の模様（縞を N や S と読んだ）やノイズ（空の出力）で読めなくなり、小さい文字や傾きでも誤りが増えた。VLM は画像全体を見て、読み順も含めて文字列を生成する。そのぶん重く、1 枚あたり Tesseract は 0.18 秒 (CPU)、Qwen3-VL は 1.17 秒 (GPU) かかった（検証に使った 32 コアの CPU と GPU での値で、実行ごとに 2〜3 割変わる。Colab の T4 では確かめていない）。
-- 誤りの種類（上の出力より）。似た字形: Tesseract は「ＡＩ」の I を T やエと読み、堂→登、意→斉と取り違えた。Qwen3-VL は意味のない並びの「力カ二ニ夕タ卜ト八ハ」で、漢字の力・二・夕・卜・八をカタカナにした（口ロ工エは区別できた）。記号: Tesseract は ¥ をバックスラッシュ (`\`) に、「9.5%」を「9.59%」に、「3,980」を「3,.980」や「3980」にした。異体字: 髙→高、﨑→崎は Tesseract と Qwen3-VL の両方が常用の字形に置き換えた（鷗は Qwen3-VL だけが正しく、Tesseract は「暗」）。NFKC の正規化では、これらは同じ字にならない。
+- 誤りの種類（上の出力より）。似た字形: Tesseract は「ＡＩ」の I を T やエと読み、堂→登、意→斉と取り違えた。Qwen3-VL は意味のない並びの「力カ二ニ夕タ卜ト八ハ」で、漢字の力・二・夕・卜・八をカタカナにした（口ロ工エは区別できた）。記号: Tesseract は ¥ をバックスラッシュ (`\`) に、「9.5%」を「9.59%」に、「3,980」を「3,.980」や「3980」にした。Qwen3-VL も「型番B8-0O1l」を「型番B8-001」と読み、O を 0 にして l を落とした。異体字: 髙→高、﨑→崎は Tesseract と Qwen3-VL の両方が常用の字形に置き換えた（鷗は Qwen3-VL だけが正しく、Tesseract は「暗」）。NFKC の正規化では、これらは同じ字にならない。
 - 縦書きは、Tesseract では縦書き用のモデル `jpn_vert` と `--psm 5` を指定すると読み順も正しく読めた。横書きのモデル `jpn` で読むと、2 列を横に並べて読んでしまう（「営 ク / 業 ツ ...」）。manga-ocr と Qwen3-VL は、指定しなくても縦書きを右の列から読んだ。
 - VLM は、書かれていない文字をもっともらしく直すことがある。誤字の「ごさいました」を「ございました」に、「シュミレーション」を「シミュレーション」に直して出力した（Tesseract は書かれたとおり。manga-ocr も「ございました」に直した）。一方、「からから」の重複や、消した「回」は補わなかったので、いつ直すかは予測しにくい。誤字の検出や史料の翻刻のように、書かれたとおりに読みたい用途では、この書き換えが誤りになる。manga-ocr（kha-white/manga-ocr-base、Apache-2.0）は漫画の吹き出しを主な対象とするモデル。入力を 224×224 に縮小する (preprocessor_config) ので、横に長い 2 行の画像は不利だと考えられ、「人工知能」を「人工知識」と読むような、もっともらしい別の語を出す誤りが目立った。
 - この結果は、ゴシック体・明朝体の 2 種類のフォント (Noto CJK) で描いた短い文の合成画像に限ったもの。Qwen3-VL の CER がほぼ 0 でも、VLM が完璧に読めるということではない。段組み、表、長いページ、手書き、写真の中の文字は試していない。長いページでは、この `max_new_tokens=200` だと出力が途中で切れる。対象と同じ種類の画像を集めて正解を付け、同じ方法で CER を測ってから選ぶ。PDF に文字のデータがあるなら、データの収集と入出力の章の「PDF からテキストを抽出する (PyMuPDF)」のように抽出するほうが正確で速い（そのレシピの注意書きにある PyMuPDF の `get_textpage_ocr()` は、中で Tesseract を呼び出す）。
@@ -912,7 +922,10 @@ for dpi in [100, 150]:
             for r in [[int(x) for x in re.findall(r"\d+", line)]]}
     if dpi == 100:
         print(ans)
-    errors = [abs(rows[int(y)][j] - v[i]) for i, y in enumerate(years) for j, v in enumerate(series.values())]
+    header = next(line for line in ans.splitlines() if "|" in line and all(k in line for k in series))   # 列の順は指定していないので、見出しの行から読む
+    cols = [c.strip() for c in header.strip().strip("|").split("|")][1:]
+    col = {k: next(j for j, c in enumerate(cols) if k in c) for k in series}
+    errors = [abs(rows[int(y)][col[k]] - v[i]) for i, y in enumerate(years) for k, v in series.items()]
     print(f"{dpi} dpi: 15 個の値の平均絶対誤差 {sum(errors) / len(errors):.1f} 千冊、最大 {max(errors)} 千冊")
 ```
 
@@ -936,7 +949,7 @@ QA = [  # （ページ, 質問, 正解）。統計局の資料の正解はペー
 pages = {"pub": pub, "rep": rep}
 
 def is_correct(answer, gold, question):
-    a = unicodedata.normalize("NFKC", answer).replace(",", "").replace("~", "～").replace("−", "-")
+    a = unicodedata.normalize("NFKC", answer).replace(",", "").replace("~", "～").replace("〜", "～").replace("−", "-")   # 波ダッシュ (U+301C) も全角チルダにそろえる
     if not re.fullmatch(r"-?[\d.]+", gold):
         return a.startswith(gold)            # 「12～14歳」「2020年度」は可、「一般書、児童書」のような列挙は不可
     nums = re.findall(r"-?\d+(?:\.\d+)?", a)
@@ -972,15 +985,15 @@ for dpi in [50, 72, 100, 150, 200]:
     n_image = ask("", image=page_image(pub, dpi), max_new_tokens=1)[1]
     print(f"{dpi:3d} dpi: {page_image(pub, dpi).size} 画素, {n_image:4d} 画像トークン, 正答 {score:2d}/{len(QA)}, "
           f"{sec:.2f} 秒/問, 最大 {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
-    print("     誤答 (正解→出力):", ", ".join(wrong))
+    print("     誤答（正解→出力）:", ", ".join(wrong))
 ```
 
 - 出力の値は float16（T4 と同じ）で実行したもの。bfloat16（Ampere 以降の GPU）でも大部分は同じで、違うところは括弧内に書く。
-- テキストを抽出すると、表 2 の 2 段の見出しが「こどもの未就学の乳幼児（０～５歳）| 小学生（６～11歳）| 中学生 | 数 | …」のように崩れ、どの列の値かが分からなくなる。同じモデルにこのテキストだけを渡すと、表 2 の「9～11 歳の男」を 118、「0～5 歳の女」を 104 と答えた（正解は 152、222）。図 1 の棒グラフの値 (213〜309) はテキストに含まれているのに、最も多い年齢階級を「6～8歳」と答えた。一方、自作 PDF の表 1 のような見出しが 1 段の表は、テキストだけでも正しく答えた。失われるのは、入れ子の見出しやグラフのように位置で意味が決まる情報である。
+- テキストを抽出すると、表 2 の 2 段の見出しが「こどもの未就学の乳幼児(０～５歳)| 小学生(６～11歳)| 中学生 | 数 | …」のように崩れ、どの列の値かが分からなくなる。同じモデルにこのテキストだけを渡すと、表 2 の「9～11 歳の男」を 118、「0～5 歳の女」を 104 と答えた（正解は 152、222）。図 1 の棒グラフの値 (213〜309) はテキストに含まれているのに、最も多い年齢階級を「6～8歳」と答えた。一方、自作 PDF の表 1 のような見出しが 1 段の表は、テキストだけでも正しく答えた。失われるのは、入れ子の見出しやグラフのように位置で意味が決まる情報である。
 - 値を書き込んでいない折れ線グラフは、テキストには軸の目盛りしか残らない。テキストだけでは 2020 年度の一般書も 2023 年度の児童書も「300」と答えた（正解は 560、520）。画像を渡すと 550 と 520（bfloat16 では 570 と 520）になった。グラフ全体を表にさせると、15 個の値の誤差は 100 dpi で平均 2.5 千冊（bfloat16 では 4.2 千冊）、最大 10 千冊だった。グラフから読んだ値は目盛りの細かさに応じた誤差を含む推定値で、元のデータの代わりにはならない。
 - 画像を渡しても誤りはある。表 2 の「9～11 歳の男」には男女計の行の 296 を、「3～5 歳の割合」には 1 列左の 1.7 を答えた。Markdown に変換した表 2 も、2 段目の見出しが 7 列しかなく、9 列のデータとずれている。図 1 は `![図1](https://example.com/image.png)` という実在しない URL への参照に置き換わり、値を表にさせると値が列見出しに入った空の表になった。出力はもっともらしい形をしていても、元のページと突き合わせて確かめる。結合したセルのある表は、セルごとに質問するなどの工夫が要る。
 - この例では、「2019 年度より 2023 年度のほうが多い分類」（正解は児童書）に 50、100、200 dpi で「一般書」と答えた。1 つの値を読む質問より間違えやすかった。
-- 画像トークン数は画素数にほぼ比例する（約 32×32 画素で 1 トークン）。A4 のページで 50 dpi なら 234、100 dpi なら 962、200 dpi なら 3796 だった。正答は 50 dpi で 4/12、72 dpi で 7/12、100 dpi で 9/12、150 dpi と 200 dpi で 10/12。1 問あたりの時間は 0.20 秒から 1.30 秒に、VRAM の最大使用量は 9.0GB から 10.0GB に増えた（重みだけで約 8.9GB）。T4 (16GB) に収まる。時間は検証の GPU で測ったもので、T4 では長くなると見込まれる（T4 では測っていない）。このページでは 100〜150 dpi が釣り合いがよい。bfloat16 では 150 dpi の正答が 9/12 だった。数値の精度が違うだけで 1 問変わるので、12 問での 1 問の差は誤差の範囲である。
+- 画像トークン数は画素数にほぼ比例する（約 32×32 画素で 1 トークン）。A4 のページで 50 dpi なら 234、100 dpi なら 962、200 dpi なら 3796 だった。正答は 50 dpi で 4/12、72 dpi で 7/12、100 dpi で 9/12、150 dpi と 200 dpi で 10/12。1 問あたりの時間は T4 で 0.48 秒から 5.07 秒に、VRAM の最大使用量は 9.0GB から 10.0GB に増えた（重みだけで約 8.9GB）。T4 (16GB) に収まる。このページでは 100〜150 dpi が釣り合いがよい。bfloat16 では 150 dpi の正答が 9/12 だった。数値の精度が違うだけで 1 問変わるので、12 問での 1 問の差は誤差の範囲である。
 - スキャンした PDF にはテキスト層がなく、`get_text()` は空文字列を返す（上の画像だけの PDF）。ページを画像にして VLM に渡すか、この章の「画像の中の日本語を読み取り (OCR)、文字誤り率で比べる」の方法を使う。長い文書はページごとに処理する。100 dpi でも 1 ページで約 1000 トークンになる。ページごとの Markdown を RAG の章の「長い文書をチャンクに分割する」で分割すれば、RAG に使える。ページの画像のまま検索する方法は、この章の「PDF のページを画像のまま検索して VLM に答えさせる（マルチモーダル RAG）」を参照。
 - Qwen3-VL-4B-Instruct のライセンスは Apache-2.0（モデルカード）。古い transformers では読み込めない（検証時の Colab の transformers 5.22.1 では動いた）。モデルカードはサンプリング（temperature=0.7 など）を推奨しているが、ここでは再現性のために貪欲法 (`do_sample=False`) にした。
 
@@ -989,7 +1002,7 @@ for dpi in [50, 72, 100, 150, 200]:
 請求書やレシートの画像から、取引先・日付・明細・小計・消費税・合計を JSON で取り出して、会計のデータとして扱いたい。正解が分かるように PIL で書類の画像を作り、視覚言語モデル (VLM) に画像から直接 JSON を出させる方法と、OCR (Tesseract) で読んだテキストを LLM で JSON にする方法を、項目ごとの正解率で比べる。明細の合計と小計が合うかのような検算で、誤りをどこまで見つけられるかも確かめる。
 
 ```python
-# 所要時間の目安: T4 の Colab で 10〜15 分程度と見込む（モデルのダウンロード約 9GB を含む。T4 では未測定で、検証の GPU での時間の 2〜3 倍として見積もった）
+# 所要時間の目安: T4 の Colab で 5〜10 分程度（モデルのダウンロード約 9GB を含む）
 # Tesseract 本体（Colab には入っている）と日本語のモデル、日本語フォント (Noto CJK)
 !apt-get install -y -q tesseract-ocr tesseract-ocr-jpn fonts-noto-cjk > /dev/null
 !pip install -q pytesseract
@@ -1110,7 +1123,7 @@ for kind in ["invoice", "receipt"]:
         img = draw_invoice(t, rng, style) if kind == "invoice" else draw_receipt(t, rng, style)
         group = "請求書"
         if kind == "receipt":
-            group = "レシート (劣化)" if i % 2 else "レシート"
+            group = "レシート（劣化）" if i % 2 else "レシート"
             if i % 2:
                 img = degrade(img, rng)
         docs.append({"kind": kind, "group": group, "style": style, "truth": t, "image": img})
@@ -1157,9 +1170,9 @@ def ask_image(doc):    # (A) 画像から直接
 
 # (A) VLM に画像から直接 JSON を出させる（T4 では 3 分前後かかる見込み）
 torch.cuda.reset_peak_memory_stats(); t = time.perf_counter()
-raw = {"VLM (画像→JSON)": generate([ask_image(d) for d in docs])}
+raw = {"VLM（画像→JSON）": generate([ask_image(d) for d in docs])}
 print(f"{time.perf_counter() - t:.0f} 秒, 最大メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
-print(raw["VLM (画像→JSON)"][12])
+print(raw["VLM（画像→JSON）"][12])
 ```
 
 ```python
@@ -1236,18 +1249,18 @@ def to_iso(s):
         return None
 
 norm = lambda s: re.sub(r"\s", "", unicodedata.normalize("NFKC", s))   # 全角半角と空白の違いは許す
-FIELDS = ["取引先", "日付 (モデルが変換)", "日付 (コードで変換)", "小計", "消費税", "合計", "明細 (すべての行)", "書類全体"]
+FIELDS = ["取引先", "日付（モデルが変換）", "日付（コードで変換）", "小計", "消費税", "合計", "明細（すべての行）", "書類全体"]
 
 def score(p, t):
     if p is None:                                  # JSON として読めない・スキーマに合わない
         return dict.fromkeys(FIELDS, False) | {"明細の行": 0.0}
     key = lambda it: (norm(it["name"]), it["quantity"], it["unit_price"], it["amount"])
     pred, gold = sorted(map(key, p["items"])), sorted(map(key, t["items"]))
-    s = {"取引先": norm(p["vendor"]) == norm(t["vendor"]), "日付 (モデルが変換)": p["date"] == t["date"],
-         "日付 (コードで変換)": to_iso(p["date_text"]) == t["date"],
+    s = {"取引先": norm(p["vendor"]) == norm(t["vendor"]), "日付（モデルが変換）": p["date"] == t["date"],
+         "日付（コードで変換）": to_iso(p["date_text"]) == t["date"],
          "小計": p["subtotal"] == t["subtotal"], "消費税": p["tax"] == t["tax"], "合計": p["total"] == t["total"],
-         "明細 (すべての行)": pred == gold, "明細の行": sum(g in pred for g in gold) / len(gold)}   # 正解の行のうち、完全に一致した行の割合
-    s["書類全体"] = all(s[k] for k in FIELDS[:-1] if k != "日付 (モデルが変換)")
+         "明細（すべての行）": pred == gold, "明細の行": sum(g in pred for g in gold) / len(gold)}   # 正解の行のうち、完全に一致した行の割合
+    s["書類全体"] = all(s[k] for k in FIELDS[:-1] if k != "日付（モデルが変換）")
     return s
 
 parsed = {m: [parse(o) for o in outs] for m, outs in raw.items()}
@@ -1258,9 +1271,9 @@ print("JSON として読めなかった数:", {m: sum(p is None for p in ps) for
 cols = FIELDS[:-1] + ["明細の行", "書類全体"]
 print(df.groupby("方法", sort=False)[cols].mean().round(2).T.to_string())
 print("\n書類の種類ごとの「書類全体」の正解率\n" + df.pivot_table(index="書類", columns="方法", values="書類全体", sort=False).round(2).to_string())
-print("\n日付の書き方ごとの正解率 (モデルが変換 / コードで変換)\n" +
-      df.groupby(["方法", "日付の書き方"], sort=False)[["日付 (モデルが変換)", "日付 (コードで変換)"]].mean().round(2).to_string())
-print("\n日付がどちらかで誤った書類 (書かれたとおりの日付 → コードの変換 / モデルの変換 / 正解)")
+print("\n日付の書き方ごとの正解率（モデルが変換 / コードで変換）\n" +
+      df.groupby(["方法", "日付の書き方"], sort=False)[["日付（モデルが変換）", "日付（コードで変換）"]].mean().round(2).to_string())
+print("\n日付がどちらかで誤った書類（書かれたとおりの日付 → コードの変換 / モデルの変換 / 正解）")
 for m, ps in parsed.items():
     for i, (p, d) in enumerate(zip(ps, docs)):
         if p is not None and (to_iso(p["date_text"]) != d["truth"]["date"] or p["date"] != d["truth"]["date"]):
@@ -1277,10 +1290,10 @@ assert "date_text" not in PROMPT_NO_TEXT
 reiwa = [i for i, d in enumerate(docs) if d["style"] == "令和"]
 outs = generate([[{"role": "user", "content": [{"type": "image", "image": docs[i]["image"]},
                                                {"type": "text", "text": PROMPT_NO_TEXT.format(source="この画像の書類")}]}] for i in reiwa])
-get_date = lambda p: p["date"] if p else "(読めない)"
+get_date = lambda p: p["date"] if p else "（読めない）"
 for i, o in zip(reiwa, outs):
     print(f"#{i} {docs[i]['group']}: 正解 {docs[i]['truth']['date']} → date_text なし {get_date(parse(o, ReceiptNoDateText))}"
-          f" / あり {get_date(parsed['VLM (画像→JSON)'][i])}")
+          f" / あり {get_date(parsed['VLM（画像→JSON）'][i])}")
 ```
 
 ```python
@@ -1315,7 +1328,7 @@ for m, ps in parsed.items():
     for i, (p, d) in enumerate(zip(ps, docs)):
         s = score(p, d["truth"])
         if p is not None and not check(p) and not s["書類全体"]:
-            wrong = [k for k in FIELDS[:-1] if k != "日付 (モデルが変換)" and not s[k]]
+            wrong = [k for k in FIELDS[:-1] if k != "日付（モデルが変換）" and not s[k]]
             print(f"{m} #{i} {d['group']}: {', '.join(wrong)} | 出力 {p['vendor']} {p['date_text']} "
                   f"{[(it['name'], it['quantity'], it['unit_price'], it['amount']) for it in p['items']]}")
 ```
@@ -1341,10 +1354,10 @@ for m, ps in parsed.items():
             print(f"    正解 {show(docs[i]['truth'])}\n    1 回目 {show(parsed[m][i])}\n    読み直し {show(p)}")
 
 # 読み直したあとの、検算の結果と正誤の対応
-df["検算 (読み直し後)"] = ["NG" if check(retry[m].get(i, p)) else "OK" for m, ps in parsed.items() for i, p in enumerate(ps)]
-df["正誤 (読み直し後)"] = [("全項目正しい" if score(retry[m].get(i, p), d["truth"])["書類全体"] else "誤りあり")
+df["検算（読み直し後）"] = ["NG" if check(retry[m].get(i, p)) else "OK" for m, ps in parsed.items() for i, p in enumerate(ps)]
+df["正誤（読み直し後）"] = [("全項目正しい" if score(retry[m].get(i, p), d["truth"])["書類全体"] else "誤りあり")
                          for m, ps in parsed.items() for i, (p, d) in enumerate(zip(ps, docs))]
-print(pd.crosstab([df["方法"], df["検算 (読み直し後)"]], df["正誤 (読み直し後)"]).to_string())
+print(pd.crosstab([df["方法"], df["検算（読み直し後）"]], df["正誤（読み直し後）"]).to_string())
 ```
 
 - 数値はすべて float16（`BF16 = False`、T4 と同じ dtype）で実行したもの。書類は 24 枚（請求書 12、レシート 12 のうち 6 枚は縮小・傾き・ぼけ・ノイズで劣化させたもの）で、1 枚で正解率が 0.04（劣化させたレシート 6 枚だけの正解率では 0.17）動く。1 種類のフォントで描いた架空の書式の合成画像なので、手書き、かすれた感熱紙、多様なレイアウト、軽減税率 (8%) の混在や内税は試していない。対象と同じ種類の書類に正解を付けて、同じ方法で測ってから使う。
@@ -1353,7 +1366,7 @@ print(pd.crosstab([df["方法"], df["検算 (読み直し後)"]], df["正誤 (�
 - 検算（数量×単価=金額、数量・金額が正、明細の合計=小計、消費税=小計の 10%、小計+消費税=合計、日付をコードで読めて年が 2000 年から今年まで）で NG になった書類は、VLM の 3 枚、OCR→LLM の 9 枚とも実際に誤りがあった（「信和」の 2 枚は日付の確認で NG になった）。一方、検算を通っても誤りのある書類が VLM で 1 枚（「満しゴム」）、OCR→LLM で 2 枚（宛先を取引先とした #3、品名を「ボールペン（上黒）」とした #6）あった。品名・取引先の誤りは検算では分からず、日付も形式と年の範囲しか見ないので、日の誤読（OCR→LLM の #23 は 3 月 24 日を 3 月 4 日とした）は通る。読み落とした行の数字どうしがたまたま合う場合も通る。検算は「NG なら確実に人が見る」ための仕組みで、「OK なら正しい」とは言えない。消費税の端数の扱い（切り捨て・四捨五入）は事業者で違うので ±1 円を許した。
 - 検算で NG になった書類に、合わない箇所を伝えて読み直させると、VLM は 3 枚中 1 枚（単価に金額を入れていたもの）が直った。残りの 2 枚では、誤読した単価 170 をそのままにして正しかった消費税 209 を 203 に書き換えて検算を合わせたり、金額を数量倍して書類にない合計 9900 を作ったりした。OCR→LLM は 9 枚とも直らず、3 枚が検算に合う数字に書き換えて通ったので、検算を通るのに誤りがある書類が 2 枚から 5 枚に増えた（VLM でも 1 枚から 2 枚に増えた）。テキストにない数字は読み直しても取り戻せず、検算に合う数字を作ってしまう。読み直しは試してよいが、検算を通ったことを正しさの根拠にせず、NG の書類は人が確かめる流れにする。
 - ここでは出力の形式を例で示し、`extract_json` と pydantic で検証した（大規模言語モデルの章の「LLM の出力から JSON を取り出して検証する」）。最初の 48 回の出力で JSON として読めなかったものはなかったが、形式を保証したいなら制約付きデコードや API の構造化出力を使う（LLM の API の章の「Gemini に決まった形式（JSON スキーマ）で出力させる」「Claude に決まった形式（JSON スキーマ）で出力させる」）。形式が保証されても、中の値が正しいとは限らないのは上のとおりである。実際の請求書やレシートには取引先や個人の情報が含まれるので、外部の API に送るかどうかは扱いの規程を確かめる（この手元のモデルなら外に出ない）。
-- 時間とメモリ（検証の GPU で float16 で実行した値。T4 では測っていない）: VLM で 24 枚を 8 枚ずつのバッチで処理するのに 60 秒、OCR のテキストからの JSON 化に 82 秒（共有の GPU なので実行ごとに、前者は 53〜88 秒、後者は 38〜82 秒と変わった）。T4 ではこの 2〜3 倍かかると見込む。GPU メモリの最大使用量は 11.4GB（`torch.cuda.max_memory_allocated` の値で、CUDA の管理領域などは含まない）なので、T4 (16GB) に収まる見込みである。Tesseract は 1 枚 0.32 秒（検証の CPU での値。Colab の CPU ではこれより遅くなりうる）。Qwen3-VL-4B-Instruct は Apache-2.0、Tesseract と日本語のモデル (tesseract-ocr-jpn) は Apache-2.0、Noto CJK フォントは SIL Open Font License 1.1。画像はすべてこのコードで作った架空のもの。
+- 時間とメモリ（Colab の T4 で測った値）: VLM で 24 枚を 8 枚ずつのバッチで処理するのに 82 秒、OCR のテキストからの JSON 化に 69 秒。GPU メモリの最大使用量は 11.4GB（`torch.cuda.max_memory_allocated` の値で、CUDA の管理領域などは含まない）で、T4 (16GB) に収まる。Tesseract は Colab の CPU で 1 枚 0.88 秒。Qwen3-VL-4B-Instruct は Apache-2.0、Tesseract と日本語のモデル (tesseract-ocr-jpn) は Apache-2.0、Noto CJK フォントは SIL Open Font License 1.1。画像はすべてこのコードで作った架空のもの。
 
 ## PDF のページを画像のまま検索して VLM に答えさせる（マルチモーダル RAG） {multimodal_rag gpu}
 
@@ -1381,7 +1394,7 @@ for page in doc:
     pix = page.get_pixmap(dpi=200)
     pages.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
 print(len(doc), "ページ", pages[0].size, "| 文字数:", [len(t) for t in texts])
-print("9 ページ目 (棒グラフ) から抽出したテキスト:", " ".join(texts[8].split())[:160])
+print("9 ページ目（棒グラフ）から抽出したテキスト:", " ".join(texts[8].split())[:160])
 ```
 
 ```python
@@ -1439,7 +1452,7 @@ sims = e5.encode(["query: " + q for q in questions], normalize_embeddings=True) 
        e5.encode(["passage: " + c for c in chunks], normalize_embeddings=True).T
 page_sims = np.stack([sims[:, owner == i].max(axis=1) for i in range(len(texts))], axis=1)
 rank_e5 = [np.argsort(-s) for s in page_sims]
-pd.DataFrame({"BM25": evaluate(rank_bm25), "E5 (チャンク)": evaluate(rank_e5)}).round(3).T
+pd.DataFrame({"BM25": evaluate(rank_bm25), "E5（チャンク）": evaluate(rank_e5)}).round(3).T
 ```
 
 ```python
@@ -1473,8 +1486,8 @@ for max_tokens in [768, 1536]:                       # 1 ページあたりの�
     scores = np.array([[maxsim(q, d) for d in page_emb] for q in query_emb])
     rankings[max_tokens] = [np.argsort(-s) for s in scores]
     n_vec = sum(len(e) for e in page_emb)
-    print(f"上限 {max_tokens}: 索引 {len(page_emb)} ページ × 平均 {n_vec / len(page_emb):.0f} ベクトル × 128 次元 = {n_vec * 128 * 2 / 1e6:.1f} MB (16 ビット)")
-print(f"(参考) E5 の索引: {len(chunks)} チャンク × 384 次元 = {len(chunks) * 384 * 2 / 1e6:.2f} MB")
+    print(f"上限 {max_tokens}: 索引 {len(page_emb)} ページ × 平均 {n_vec / len(page_emb):.0f} ベクトル × 128 次元 = {n_vec * 128 * 2 / 1e6:.1f} MB（16 ビット）")
+print(f"（参考）E5 の索引: {len(chunks)} チャンク × 384 次元 = {len(chunks) * 384 * 2 / 1e6:.2f} MB")
 print(f"VRAM の最大使用量: {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
 del retriever; torch.cuda.empty_cache()              # VLM を載せる前に検索モデルを解放する（質問はすべて検索済み）
 
@@ -1485,8 +1498,8 @@ def rrf(rankings, k=60):                              # RAG の章の「検索�
     return np.argsort(-scores, axis=1)
 
 rank_img = rankings[1536]
-pd.DataFrame({"BM25": evaluate(rank_bm25), "E5 (チャンク)": evaluate(rank_e5),
-              "ColQwen2 (768 トークン)": evaluate(rankings[768]), "ColQwen2 (1536 トークン)": evaluate(rank_img),
+pd.DataFrame({"BM25": evaluate(rank_bm25), "E5（チャンク）": evaluate(rank_e5),
+              "ColQwen2（768 トークン）": evaluate(rankings[768]), "ColQwen2（1536 トークン）": evaluate(rank_img),
               "BM25 + ColQwen2 (RRF)": evaluate(rrf([np.array(rank_bm25), np.array(rank_img)]))}).round(3).T
 ```
 
@@ -1532,7 +1545,7 @@ def answer(qi, use_image=True, k=2):
 
 for qi in [0, 3, 8, 10, 12, 15]:
     kind, q, gold = eval_set[qi]
-    print(f"[{kind}] Q: {q} (正解のページ: {gold})")
+    print(f"[{kind}] Q: {q}（正解のページ: {gold}）")
     for label, use_image in [("(A) テキスト", False), ("(B) 画像", True)]:
         text, hits, cited = answer(qi, use_image)
         mark = "出典○" if cited and set(cited) <= set(gold) else "出典×"     # 出典が正解のページかだけを見る（答えの正しさは見ていない）

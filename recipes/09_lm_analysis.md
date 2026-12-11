@@ -200,6 +200,11 @@ HTML("".join(show(t) for t in texts))
 言語モデルが文法をどれくらい身に付けているかを調べたい。1 か所だけ違う「文法的な文」と「非文法的な文」の組（最小対）を与え、文法的なほうに高い確率を付けるかを見る。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは rinna/japanese-gpt2-small のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q sentencepiece
 ```
 

@@ -50,7 +50,7 @@ def readability(text):
     content = [w for w in words if w[1] in ("名詞", "動詞", "形容詞", "形状詞", "副詞")]
     return {
         "文数": len(sents),
-        "平均文長 (語)": round(len(words) / len(sents), 1),
+        "平均文長（語）": round(len(words) / len(sents), 1),
         "漢字率": round(len(regex.findall(r"\p{Han}", text)) / len(chars), 2),
         "カタカナ率": round(len(regex.findall(r"\p{Katakana}", text)) / len(chars), 2),
         "漢語率": round(sum(w[2] == "漢" for w in content) / len(content), 2),
@@ -344,7 +344,7 @@ for c in dict.fromkeys(ds["context"]):
     title, text = [s.strip() for s in c.split("[SEP]", 1)]
     if 250 <= len(text) <= 450 and title not in POLITICAL:
         by_title.setdefault(title, text)
-titles = random.Random(0).sample(sorted(by_title), 23)
+titles = random.Random(0).sample(sorted(by_title), 23)     # 条件を満たす記事は 23 本なので全部を使う（並び順を入れ替えるだけ）
 passages = [by_title[t] for t in titles]
 print(len(by_title), "記事から", len(titles), "記事:", titles)
 
@@ -357,7 +357,7 @@ sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.mode
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
 tokenizer.padding_side = "left"           # バッチ生成では左パディング
-BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere (A100, L4) 以降。T4 では float16 を使う
+BF16 = torch.cuda.get_device_capability()[0] >= 8      # bfloat16 は Ampere 世代以降の GPU（A100、L4 など）。T4 では float16 を使う
 llm = AutoModelForCausalLM.from_pretrained(name, dtype=torch.bfloat16 if BF16 else torch.float16, device_map="auto").eval()
 
 PROMPT = """次の文章の内容を理解できているかを確かめる 4 択の問題を 3 問作ってください。

@@ -420,8 +420,8 @@ def word_by_word_pyspellchecker(s):
 def compound(s):
     return sym.lookup_compound(" ".join(words_of(s)), max_edit_distance=2)[0].term
 
-systems = {"pyspellchecker (1 語ずつ)": word_by_word_pyspellchecker,
-           "symspellpy (1 語ずつ)": word_by_word_symspell,
+systems = {"pyspellchecker（1 語ずつ）": word_by_word_pyspellchecker,
+           "symspellpy（1 語ずつ）": word_by_word_symspell,
            "symspellpy の lookup_compound": compound,
            "symspellpy + マスク言語モデル": correct_sentence}
 
@@ -826,27 +826,27 @@ def evaluate(system, n=100):
         tp += len(hyp_edits & best); fp += len(hyp_edits - best); fn += len(best - hyp_edits)
         exact += hyp in ex["corrections"]; unchanged += hyp == ex["sentence"]
         examples.append((ex["sentence"], hyp, ex["corrections"][0]))
-    p, r = tp / (tp + fp + 1e-9), tp / (tp + fn + 1e-9)
+    p, r = tp / (tp + fp) if tp + fp else 1.0, tp / (tp + fn + 1e-9)     # 編集が 0 件なら適合率は 1 とする（ERRANT と同じ決まり）
     return {"適合率": p, "再現率": r, "F0.5": 1.25 * p * r / (0.25 * p + r + 1e-9), "参照と完全一致": exact / n, "変更なし": unchanged / n}, examples
 
 import pandas as pd
 
 # 100 文 × 2 通りの指示で生成する。T4 で 10 分ほど
 results, outputs = {}, {}
-for label, system in [("何もしない", lambda s: s), ("LLM (最小限の訂正)", lambda s: clean(chat(MINIMAL.format(s)))), ("LLM (流暢な書き直し)", lambda s: clean(chat(FLUENT.format(s))))]:
+for label, system in [("何もしない", lambda s: s), ("LLM（最小限の訂正）", lambda s: clean(chat(MINIMAL.format(s)))), ("LLM（流暢な書き直し）", lambda s: clean(chat(FLUENT.format(s))))]:
     results[label], outputs[label] = evaluate(system)
 pd.DataFrame(results).T.round(3)
 ```
 
 ```python
-for src, hyp, ref in outputs["LLM (最小限の訂正)"][:8]:
+for src, hyp, ref in outputs["LLM（最小限の訂正）"][:8]:
     print(f"{'○' if hyp == ref else '　'} {src}\n     → {hyp}\n     参照: {ref}")
 ```
 
 - 「誤りだけを最小限に直す」のか「自然な文に書き直す」のかで、出力も評価も大きく変わる。指示で明確にする。学習者へのフィードバックには前者、文章の清書には後者が向く。
 - 出力の整形が評価を左右する。小さな LLM は「訂正後の文:」のような見出しや「（誤りはありません）」のような注釈を付けたり、助詞を重ねて（「駅のの近く」）新しい誤りを作ったりする。見出しや注釈は機械的に取り除き、新しい誤りはそのまま評価に反映させる。訂正文に続けて説明を書き出す出力（「…見に行きました。」が正しい文です。…」）は `clean` では取り除けないので、必要なら規則を足す。
 - 意味を変えてしまう訂正も出る（「レストランが夕食を食べました」→「レストランは夕食を食べませんでした」）。
-- 「何もしない」の適合率が 0.000 と表示されるのは、編集が 0 件のときに 0 で割らないよう分母に小さな値を足しているためである。この章の「擬似誤りデータで日本語の文法誤り訂正モデルを学習する（擬似データと少量の実データ）」や ERRANT は、編集が 0 件なら適合率を 1.0 とする。F0.5 はどちらでも 0 なので結論は変わらないが、表を並べるときは注意する。
+- 「何もしない」は編集が 0 件なので、適合率は 1.0 としている（ERRANT や、この章の「擬似誤りデータで日本語の文法誤り訂正モデルを学習する（擬似データと少量の実データ）」と同じ決まり）。再現率が 0 なので F0.5 は 0 になる。
 - LLM は直しすぎる傾向がある（正しい部分まで言い換える）。編集単位の適合率が下がるので、F0.5 のように適合率を重視する指標では不利になる。この実験では、流暢な書き直しは再現率が高い (0.545) が適合率が低く (0.436)、F0.5 は 0.454 で、最小限の訂正の 0.469 をわずかに下回った（Colab の L4 で、bfloat16 で実行した値。100 文なので、この程度の差は誤差の範囲）。逆に、最小限の訂正は直すべき文を変えずに残すことがある（「公園に友達と遊びました。」）。
 - 参照訂正は 1 つとは限らない。複数の参照と比べないと、正しい訂正を誤りと数えてしまう。それでも参照にない正しい訂正は残る。
 - ここでは文字単位の差分で編集を作った。きちんと評価するなら、形態素単位で編集を取り出す（この章の ERRANT のレシピの日本語版にあたる処理）。
@@ -855,6 +855,11 @@ for src, hyp, ref in outputs["LLM (最小限の訂正)"][:8]:
 ## 参照訂正なしで訂正文の質を評価する {gec_reference_free}
 
 参照訂正（正解）がなくても、訂正システムの出力が「文法的か」「流暢か」「元の意味を保っているか」を自動で評価したい。
+
+```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは rinna/japanese-gpt2-small のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
 
 ```python
 !pip install -q sentencepiece sentence-transformers datasets
@@ -892,7 +897,7 @@ def meaning(source, hypothesis):
 
 source = "私は毎日学校を行きますが、昨日は病気ので休みました。"
 candidates = {
-    "元の文 (訂正なし)": source,
+    "元の文（訂正なし）": source,
     "正しい訂正": "私は毎日学校に行きますが、昨日は病気なので休みました。",
     "一部だけ訂正": "私は毎日学校に行きますが、昨日は病気ので休みました。",
     "流暢だが意味が違う": "私は毎日会社に行きますが、明日は休みます。",
@@ -1080,7 +1085,7 @@ for threshold in [0.001, 0.01, 0.05]:
     wrong = [n_flagged(ex["sentence"], threshold) > 0 for ex in ds]
     right = [n_flagged(ex["corrections"][0], threshold) > 0 for ex in ds]
     tp, fp = sum(wrong), sum(right)
-    print(f"しきい値 {threshold}: 誤りのある文で指摘あり {tp / len(ds):.2f} / 正しい文で指摘あり (誤検出) {fp / len(ds):.2f} / 適合率 {tp / (tp + fp):.2f}")
+    print(f"しきい値 {threshold}: 誤りのある文で指摘あり {tp / len(ds):.2f} / 正しい文で指摘あり（誤検出） {fp / len(ds):.2f} / 適合率 {tp / (tp + fp):.2f}")
 ```
 
 - マスク言語モデルは「この位置にこの語が来る確率」を出せる。確率が極端に低い語は、文脈に合っていない、つまり誤りの可能性がある。誤りの注釈データなしで使える。
@@ -1096,12 +1101,14 @@ for threshold in [0.001, 0.01, 0.05]:
 ```python
 # Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは Sarashina のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
 !pip install -q -U protobuf
+!pip install -q fugashi unidic-lite
 ```
 
 ```python
 import difflib
 import sentencepiece as spm
 import torch
+from fugashi import Tagger
 from huggingface_hub import hf_hub_download
 from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -1122,10 +1129,20 @@ def chat(prompt, max_new_tokens=160):
     out = llm.generate(**ids, max_new_tokens=max_new_tokens, do_sample=False, repetition_penalty=1.1, pad_token_id=tokenizer.eos_token_id)
     return tokenizer.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
 
-def diff(source, corrected):
-    """訂正箇所を「元 → 訂正後」の組として取り出す"""
-    ops = difflib.SequenceMatcher(None, source, corrected, autojunk=False).get_opcodes()
-    return [(source[i1:i2] or "(なし)", corrected[j1:j2] or "(削除)") for op, i1, i2, j1, j2 in ops if op != "equal"]
+tagger = Tagger()
+
+def diff(source, corrected, gap=1):
+    """訂正箇所を「元 → 訂正後」の組として取り出す。形態素単位で比べ、間が 1 形態素以下の訂正は 1 つにまとめる"""
+    a, b = [w.surface for w in tagger(source)], [w.surface for w in tagger(corrected)]
+    edits = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if edits and i1 - edits[-1][1] <= gap:
+            edits[-1][1], edits[-1][3] = i2, j2          # 直前の訂正とつなげる（「おいしいでした」→「おいしかったです」）
+        else:
+            edits.append([i1, i2, j1, j2])
+    return [("".join(a[i1:i2]) or "（なし）", "".join(b[j1:j2]) or "（削除）") for i1, i2, j1, j2 in edits]
 
 pairs = [("私は毎日学校を行きます。", "私は毎日学校に行きます。"), ("この料理はとてもおいしいでした。", "この料理はとてもおいしかったです。"),
          ("日本に来たばかりので、日本語がまだ下手です。", "日本に来たばかりなので、日本語がまだ下手です。"), ("彼は私にプレゼントをもらいました。", "彼は私にプレゼントをくれました。")]
@@ -1151,22 +1168,22 @@ for s, c in pairs:
 ```
 
 ```python
-# 訂正と説明を別々に行う理由: LLM に一度に任せると、説明が訂正と食い違うことがある。説明に訂正後の表現が含まれているかを機械的に確かめる
+# 訂正と説明を別々に行う理由: LLM に一度に任せると、説明が訂正と食い違うことがある。説明に訂正後の表現がかぎかっこ付きで引用されているかを機械的に確かめる
 def check(source, corrected, comment):
-    return {"訂正後の表現に触れている": all(b in comment for a, b in diff(source, corrected) if b != "(削除)"),
+    return {"訂正後の表現を引用している": all(f"「{b}」" in comment for a, b in diff(source, corrected) if b != "（削除）"),
             "長すぎない": len(comment) <= 300}
 
-s, c = pairs[0]
-comment = chat(PROMPT.format(source=s, corrected=c, edits="、".join(f"「{a}」→「{b}」" for a, b in diff(s, c))))
-print(check(s, c, comment))
+for s, c in pairs:
+    comment = chat(PROMPT.format(source=s, corrected=c, edits="、".join(f"「{a}」→「{b}」" for a, b in diff(s, c))))
+    print(s, check(s, c, comment))
 ```
 
 - フィードバックコメント生成は、訂正（何を直すか）とは別のタスクとして研究されている。学習効果のためには、答えを示すだけでなく、規則に気付かせる説明が重要とされる。
 - 訂正箇所を差分で明示してから説明させると、どの誤りについての説明かがぶれにくい。誤りが複数あるときは、1 か所ずつ説明させる。
-- ここで LLM に渡している訂正箇所は文字単位の差分で、文法の単位になっていない（2 つ目の文は「い」→「かった」、「した」→「す」）。2 つ目の説明が食い違ったのは、この分かりにくい渡し方も一因と考えられる。この章の「訂正前後の文から編集（置換・挿入・削除）を取り出す」のように形態素単位で差分を取るか、「おいしいでした」→「おいしかったです」のように文節にまとめて渡すほうがよい。
-- 最後のセルの「訂正後の表現に触れている」の点検も、同じ文字単位の差分を使っている。1 文目では「に」の 1 文字が説明に含まれるかを見るだけなので、ほぼ必ず通る。この点検が保証するのは長さと形式くらいで、説明が訂正と合っているかまでは確かめられない。確かめるなら、訂正後の文節（「学校に」「おいしかった」）が引用されているかを見る。
-- 長さの指示は守られにくい。この実験でも、3 つ目の説明は「150 字以内」の指示を大きく超えて 400 字近くになり、「recentness」のような英語まで混ざった。2 つ目と 4 つ目も 150 字を少し超えている（下の点検は上限を 300 字にしているので通る）。生成後に長さを点検し、超えたら要約させ直す、といった後処理を用意する。
-- 説明そのものが誤っていることもある。2 つ目の説明は、形容詞の過去形の訂正なのに「「する」は「した」ではなく「した」または「だった」になります」と意味の通らない規則を書き、最後の例文（「この本はとても面白いです」）も過去形になっていない。
+- 訂正箇所は形態素単位で取り出し、間が 1 形態素以下の訂正は 1 つにまとめて渡している（「おいしいでした」→「おいしかったです」）。文字単位の差分だと、同じ訂正が「い」→「かった」、「した」→「す」のように分かれてしまい、文法の単位にならない。この章の「訂正前後の文から編集（置換・挿入・削除）を取り出す」も参照。
+- 最後のセルの点検は、訂正後の表現がかぎかっこ付きで引用されているかを見る。1 つ目と 2 つ目は通ったが、3 つ目（「な」の挿入）と 4 つ目（「もらい」→「くれ」）は通らなかった。3 つ目の説明は「ので」の使い方を述べるだけで、肝心の「な」に触れていない。4 つ目は「くれる」と辞書形で説明していて、内容は訂正に沿っている。機械的な点検は、このように見落としも誤検出もするので、人が確認する候補を絞る用途にとどめる。
+- 長さの指示は守られにくい。この実験では、3 つ目の説明が「150 字以内」の指示を超えて 280 字近くになった（ほかの 3 つは 135〜143 字。点検は上限を 300 字にしているので通る）。生成後に長さを点検し、超えたら要約させ直す、といった後処理を用意する。
+- 説明そのものが誤っていることもある。3 つ目の説明は、誤りが「ので」の前の「な」の脱落であることを説明できていない。4 つ目の「「もらう」は一般的に受身の意味を持ち」も正確ではない（「もらう」は受け取る側を主語にする動詞で、受身ではない）。
 - 小さな LLM は、もっともらしいが誤った文法説明を書くことがある（存在しない規則を作る、助詞の働きを取り違える）。学習者にそのまま見せる前に、教師による確認か、誤りの種類ごとに用意した説明文（テンプレート）との併用を検討する。
 - 誤りの種類が分かっていれば（助詞の選択、時制、活用など）、種類ごとに人が書いた説明を引いてくる方法が最も安全。誤りタイプの判定には、この章の ERRANT のレシピの考え方が使える。
 - 学習者のレベルに合わせて説明の言葉を変える（初級者には母語で、など）ことも、LLM への指示で行える。
@@ -1408,7 +1425,7 @@ def prf(preds, cat):
     fn = sum(cat not in p and cat in g for p, (_, g) in zip(preds, DOCS))
     return f"{tp}/{tp + fp}" if tp + fp else "-", f"{tp}/{tp + fn}"
 
-COLS = ("適合 (正しい指摘/指摘)", "再現 (見つけた/正解)")
+COLS = ("適合（正しい指摘/指摘）", "再現（見つけた/正解）")
 table = {sys_name: {(cat, col): v for cat in CATS for col, v in zip(COLS, prf(preds, cat))}
          for sys_name, preds in [("規則", rule_pred), ("textlint", tl_pred), ("LLM", llm_pred)]}
 pd.DataFrame(table)
