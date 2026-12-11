@@ -56,7 +56,7 @@ t = time.time()
 con.execute("CREATE VIRTUAL TABLE wak USING fts5(title, body, tokenize='unicode61')")
 con.executemany("INSERT INTO wak(rowid, title, body) VALUES (?, ?, ?)",
                 ((i, " ".join(seg(a)), " ".join(seg(b))) for i, a, b in zip(range(len(df)), df["title"], df["body"])))
-print(f"分かち書きの索引: {time.time() - t:.1f} 秒 (分かち書きを含む)")
+print(f"分かち書きの索引: {time.time() - t:.1f} 秒（分かち書きを含む）")
 for name in ["docs", "tri", "wak"]:   # 表と索引の大きさ（dbstat で集計）
     size = con.execute("SELECT sum(pgsize) FROM dbstat WHERE name = ? OR name GLOB ?", (name, name + "_*")).fetchone()[0]
     print(f"  {name}: {size / 1e6:.0f} MB")
@@ -103,7 +103,7 @@ rows = []
 for w in ["東京", "京都", "東京都", "スマートフォン", "日本代表", "iPhone", "iphone"]:
     rows.append({"語": w, "分かち書き": " ".join(seg(w)), "部分文字列": contains(w),
                  "trigram": search(f'"{w}"', "tri")[0], "分かち書き索引": search(f'"{w}"', "wak")[0],
-                 "分かち書き索引 (末尾を前方一致)": search(f'"{w}" *', "wak")[0]})
+                 "分かち書き索引（末尾を前方一致）": search(f'"{w}" *', "wak")[0]})
 print(pd.DataFrame(rows).to_string(index=False))
 # 文書の中での区切られ方の例
 print(seg("東京都内で"), seg("東京都千代田区"), seg("最新のハイスペックスマートフォン「"))
@@ -124,7 +124,7 @@ for sql, arg in [("SELECT count(*) FROM tri WHERE tri MATCH ?", '"東京都"'),
     print(f"{(time.perf_counter() - t) / 10 * 1000:7.2f} ms  {n:5d} 件  {sql.split('WHERE')[1].strip()} {arg}")
 t = time.perf_counter()
 n = int(df["body"].str.contains("東京", regex=False).sum())
-print(f"{(time.perf_counter() - t) * 1000:7.2f} ms  {n:5d} 件  pandas の str.contains (本文) 東京")
+print(f"{(time.perf_counter() - t) * 1000:7.2f} ms  {n:5d} 件  pandas の str.contains（本文）東京")
 ```
 
 - FTS5 は SQLite に組み込まれた全文検索の機能で、Python の標準ライブラリの sqlite3 から使える。検索サーバーも追加のパッケージも要らず、`sqlite3.connect("ファイル名")` にすれば索引をファイルに保存して持ち運べる。SQLite はパブリックドメイン。trigram の tokenizer は SQLite 3.34.0 以降で使える（Colab の Python の SQLite は上の出力の版）。
@@ -415,7 +415,7 @@ Xw, Xc = word_vec.fit_transform(docs), char_vec.fit_transform(docs)
 def top(vec, X, q):
     sims = (X @ vec.transform([q]).T).toarray().ravel()
     i = int(sims.argmax())
-    return f"{sims[i]:.2f} {docs[i][:16]}" if sims[i] > 0 else "(ヒットなし)"
+    return f"{sims[i]:.2f} {docs[i][:16]}" if sims[i] > 0 else "（ヒットなし）"
 
 for q in queries:
     print(f"{q}\n   単語: {top(word_vec, Xw, q)}\n   文字 2-gram: {top(char_vec, Xc, q)}")
@@ -429,7 +429,7 @@ for q in ["京都", "都立"]:
     print(q, "→", [(round(float(s), 2), docs[i][:10]) for i, s in enumerate(sims) if s > 0])
 ```
 
-- 文字 n-gram は、長音の有無（サーバ / サーバー）、送り仮名（引っ越し / 引越し）、複合語の一部（都立大）のような表記の違いに強い。検索漏れが減る。
+- 文字 n-gram は、長音の有無（サーバ / サーバー）、送り仮名（引っ越し / 引越し）のような表記の違いに強い。検索漏れが減る。「都立大」のような複合語の一部は、この例では単語の検索でも当たる（「都立 / 大」と「東京 / 都立 / 大学」が「都立」で一致する）。単語の区切りと合わない「立大」のようなクエリでは、文字 n-gram でしか当たらない。
 - かわりに「東京都」の中の「京都」のような、意味のない一致が増える。単語の検索と併用し、単語で一致したものを上位にする構成が実用的。
 - 日本語の全文検索エンジンでは、形態素解析による索引と 2-gram の索引を両方持つのが定石。
 - 表記ゆれの吸収には、検索前の正規化（NFKC、長音の統一、Sudachi の正規化形）も有効。
@@ -475,7 +475,7 @@ for prefix in ["自然", "しぜんげんごし", "機械", "きかい", "けい
 ```
 
 ```python
-# 前方一致で見つからないときは、編集距離の近い語を「もしかして」として出す
+# 前方一致で見つからないときは、文字列として近い語を「もしかして」として出す
 def did_you_mean(query, limit=2, threshold=60):
     by_surface = process.extract(query, list(terms), scorer=fuzz.ratio, limit=limit)
     by_reading = process.extract(reading(query), {t: reading(t) for t in terms}, scorer=fuzz.ratio, limit=limit)
@@ -492,6 +492,7 @@ for q in ["自然原語処理", "機会翻訳", "けいたいそかいせき", "
 - サジェストは「前方一致 + 人気順」が基本。候補をソートしておけば二分探索で引ける。大規模にはトライ木や、検索エンジンの補完機能を使う。
 - 日本語では、変換前のひらがなやローマ字で入力されることが多い。読みでも引けるようにしておくと、「しぜんげんごし」の時点で候補を出せる。
 - 「機会翻訳」のような同音の誤変換は、表記の編集距離では遠くても、読みに直すと完全に一致する。表記と読みの両方で照合するのが有効。
+- rapidfuzz の `fuzz.ratio` は、挿入と削除だけで数える Indel 距離を 0〜100 の類似度にしたもの。置換を 1 と数える編集距離（レーベンシュタイン距離）とは定義が違い、1 文字の置換は「削除 + 挿入」で 2 と数える。レーベンシュタイン距離で比べたいときは `rapidfuzz.distance.Levenshtein.normalized_similarity` を使う。
 - しきい値未満なら何も出さない。無関係な語を「もしかして」と出すと、かえって邪魔になる。
 
 ## 検索結果の上位からクエリを拡張する（擬似適合性フィードバック） {query_expansion}
@@ -695,7 +696,7 @@ for q, (ranked, gains) in runs.items():
 print("平均: Recall@1 {:.3f}  Recall@5 {:.3f}  MRR {:.3f}  MAP {:.3f}  nDCG@5 {:.3f}".format(*np.mean(rows, axis=0)))
 ```
 
-- RAG の検索段階なら Recall@k（正解が上位 k 件に入っているか）、最終的な順位付けなら MRR や nDCG を見る。
+- RAG の検索段階なら Recall@k（正解のうち上位 k 件に入った割合。正解が 1 件だけなら「上位 k 件に入っているか」と同じ）、最終的な順位付けなら MRR や nDCG を見る。
 - MRR は最初の正解の順位だけを見る。正解が複数あって段階的な関連度が付いているなら nDCG。
 - 標準的な実装は `pytrec_eval` や `ranx`。論文で報告するなら、それらを使うのが安全。
 
@@ -751,6 +752,7 @@ search("深層学習に使うグラボ")
 ```
 
 - RRF はスコアの尺度が違うランキング同士を、順位だけを使って統合する。調整するパラメータがほぼなく（k=60 が定番）、頑健。
+- この例の 2 つのクエリでは、Hybrid の順位が Dense と同じになり、組み合わせた効果は見えない（1 つ目は BM25 が 1 件しか返さず、2 つ目は BM25 に一致する語がほとんどない）。差が出るのは、型番や固有名のように埋め込みが苦手な語で BM25 だけが正解を上位にするクエリが混ざるときである。
 - スコアを正規化して重み付き和をとる方法もあるが、重みの調整が必要になる。
 
 ## クロスエンコーダで検索結果を並べ替える（リランキング） {rerank}
@@ -907,7 +909,7 @@ def evaluate(data, col):
         nd.append(ndcg_at_k(ranked, gold[qid], 10)); rr.append(reciprocal_rank(ranked[:10], set(gold[qid])))
     return np.array(nd), np.array(rr)
 
-methods = [("BM25", "bm25"), ("埋め込み", "dense"), ("RRF", "rrf"), ("LTR (LambdaMART)", "ltr"), ("上限 (20 件中の正解を全部上に)", "label")]
+methods = [("BM25", "bm25"), ("埋め込み", "dense"), ("RRF", "rrf"), ("LTR (LambdaMART)", "ltr"), ("上限（20 件中の正解を全部上に）", "label")]
 results = {name: evaluate(ev, col) for name, col in methods}
 print(pd.DataFrame({k: {"nDCG@10": v[0].mean(), "MRR@10": v[1].mean()} for k, v in results.items()}).T.round(4))
 
@@ -940,7 +942,7 @@ for tr_idx, te_idx in GroupKFold(n_splits=5).split(ev, groups=ev["q_id"]):
     imps.append(m.booster_.feature_importance("gain"))
 nd, rr = evaluate(ev, "ltr_cv")
 m_, lo, hi = paired_ci(nd - results["RRF"][0])
-print(f"LTR (test の別の質問で学習): nDCG@10 {nd.mean():.4f}  MRR@10 {rr.mean():.4f}  | RRF との差 {m_:+.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]")
+print(f"LTR（test の別の質問で学習）: nDCG@10 {nd.mean():.4f}  MRR@10 {rr.mean():.4f}  | RRF との差 {m_:+.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]")
 imp = pd.Series(np.mean(imps, axis=0), index=features)
 print((imp / imp.sum()).sort_values(ascending=False).round(3))
 ```
@@ -948,7 +950,7 @@ print((imp / imp.sum()).sort_values(ascending=False).round(3))
 - Learning to Rank (LTR) は、クエリと文書の組ごとの特徴量から並べる順番を学習する。文書ごとの関連度を当てる pointwise、同じクエリの 2 文書のどちらが上かを当てる pairwise、並び全体の良さを目的にする listwise に分けられる。LambdaMART は、ペアの順序の誤りに「入れ替えたら nDCG がどれだけ変わるか」で重みを付けた勾配を勾配ブースティング木で学習する方式で、LightGBM の objective="lambdarank" がこれにあたる。クロスエンコーダのスコア（この章の「クロスエンコーダで検索結果を並べ替える（リランキング）」）も特徴量の 1 つにできる。
 - `group` は「最初の 20 行が 1 つ目のクエリ、次の 20 行が 2 つ目…」という件数の並びで、合計が行数と一致しなければならない。同じクエリの行は連続させる。ここでは全クエリが 20 件だが、件数はクエリごとに違ってよい。予測は行ごとのスコアなので `group` は要らず、クエリの中でスコア順に並べればよい。
 - 学習と評価はクエリ単位で分ける。同じクエリの候補が両方に入ると、そのクエリに特有の傾向を覚えたまま評価することになり、数値が甘くなる。ここでは dev の質問で学習して test の質問で評価し（assert で確認）、最後のセルは `GroupKFold` で質問単位に分割している。また配布データの候補は上位ほど正解が多い（最初のセルの出力で、dev は 1〜5 番目が 1.0〜0.29 で 6 番目以降は 0、test も 1〜8 番目で 0.61 から 0.22 に下がる）ので、順番が答えを漏らさないよう混ぜてから使う。データの質問と答えは JAQKET 由来で CC BY-SA 4.0、段落は Wikipedia 由来（CC BY-SA 4.0 または GFDL）。
-- 100 質問の評価では、どの方法の差も誤差の範囲にある。dev で学習した LTR は nDCG@10 0.478 で RRF の 0.484 より低いが、質問ごとの差のブートストラップ 95% 信頼区間は [−0.023, +0.011] で 0 をまたぎ、勝ち負けも 37 対 43 である。BM25 との差（+0.013、[−0.016, +0.043]）も同様。RRF と埋め込みの差（+0.023、[+0.003, +0.043]）だけは 0 をまたがなかったが、いくつも比べたうちの 1 つなので強くは言えない。信頼区間の考え方は評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照。LTR を入れるなら、もっと多くの質問で調整なしの RRF より良いことを確かめてからにする。
+- 100 質問の評価では、ほとんどの差が誤差の範囲にある。dev で学習した LTR は nDCG@10 0.478 で RRF の 0.484 より低いが、質問ごとの差のブートストラップ 95% 信頼区間は [−0.023, +0.011] で 0 をまたぎ、勝ち負けも 37 対 43 である。BM25 との差（+0.013、[−0.016, +0.043]）も同様。RRF と埋め込みの差（+0.023、[+0.003, +0.043]）だけは 0 をまたがなかったが、いくつも比べたうちの 1 つなので強くは言えない。信頼区間の考え方は評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照。LTR を入れるなら、もっと多くの質問で調整なしの RRF より良いことを確かめてからにする。
 - dev と test では性質が違う。dev で学習したモデルの重要度は dense に偏り (0.889)、test の別の質問で学習すると bm25 や coverage にも分散する (dense 0.402)。BM25 の上位 20 件に残る正解の割合も dev 93.4%、test 51.5% と違う。README によれば、候補数が dev 50 件・test 100 件で、dev は正解を LLM で確かめた最大 5 件に絞っており、test のほうが正解が多い。また候補自体が e5-large など 5 つの埋め込みモデルの検索結果を RRF で絞ったもので、ここでの BM25 の第 1 段はその中での絞り込みにすぎない。dense の重要度が高いのは、候補を作った方法と同系統だからという可能性もある。ただし、これらが性能差の原因だとは、この実験からは言えない。なお最後のセルの LTR（nDCG@10 0.486、RRF との差 +0.002、[−0.020, +0.023]）は、評価と同じ分布のラベルで学習しているのに対し、BM25・埋め込み・RRF はラベルを使っていない。しかも特徴量や設定は、試行の段階で test の結果を見ながら決めたので、楽観的な参考値である。
 - 第 1 段で落ちた正解は並べ替えでは取り戻せない。20 件の候補の中の正解を全部上に並べたときの上限は nDCG@10 0.700・MRR@10 0.920 で、どの方法 (0.46〜0.49) も方法同士の差よりはるかに大きく上限を下回る。test の正解のうち上位 20 件に残ったのは 51.5% なので、第 1 段をハイブリッド検索にする、候補を増やすなどで上限を上げる余地が大きい。
 - 木のモデルは値の大小で分岐するので、特徴量の標準化は要らない。重要度 (gain) は分岐で損失を減らした量の合計で、似た特徴量の間で分け合われ、学習データで大きく変わる（上の 2 つのモデルのとおり）。ラベルは 0 以上の整数で、0〜3 のような段階もそのまま渡せる。LightGBM の lambdarank は既定で関連度 l の重みを 2^l − 1 とし、31 以上のラベルはエラーになる（`label_gain` で変えられる）。この章の「検索・ランキングを評価する（Recall@k、MRR、nDCG）」の `ndcg_at_k` は関連度をそのまま足すので、段階のあるラベルでは LightGBM の nDCG と値が一致しない（0/1 なら同じ）。
@@ -1014,7 +1016,7 @@ print("関連度順:", round(redundancy(top), 3), " MMR:", round(redundancy(mmr(
 - MMR (Maximal Marginal Relevance) は、「クエリに近い」と「すでに選んだものと違う」の両方を満たす文書を順に選ぶ。λ が 1 なら関連度順、小さいほど多様性を重視する。
 - `k` が候補数を超える場合は候補数まで選ぶ。候補がない場合や `k <= 0` の場合は空リストを返す。選んだ文書が 2 件未満なら、文書間の平均類似度は定義できないので `nan` とする。
 - RAG では、同じ内容のチャンクを何個も渡しても情報が増えない。MMR で多様にすると、限られた件数で広い範囲の情報を渡せる。
-- 多様にしすぎると関連の薄い文書が入る。λ は 0.5〜0.8 あたりから試す。
+- 多様にしすぎると関連の薄い文書が入る。この例では λ=0.7 でも「北海道の紅葉」や「京都の秋の味覚」が入っている。e5 のように類似度が狭い範囲に集まる埋め込みでは、関連度の差より多様性の項のほうが効きやすい。λ は 0.5〜0.8 あたりから試し、関連の薄い文書が入るなら 0.9 前後まで上げるか、関連度を候補の中で 0〜1 に正規化してから使う。
 - 完全に同じ内容の文書は、検索より前に重複除去しておく（データの収集と入出力の章の MinHash のレシピを参照）。
 
 ## 記事に似た記事を推薦する（関連記事、重複除去・多様化・新しさ） {related_articles gpu}
@@ -1343,6 +1345,7 @@ model.save("e5-finetuned")
 ```
 
 - 学習データは（クエリ, 正解文書）の組だけでよい。バッチ内の他の組の文書が自動的に不正解の例になるので、バッチサイズが大きいほど学習が効く。
-- 1200 組・1 エポック（CPU で数分）では、改善はごくわずか（Recall@1 で 0.715 → 0.723）。はっきりした効果を得るには、数万組以上のデータと GPU での学習が要る。学習データには、実際のクエリのログや、LLM に文書から作らせた質問（質問応答の章の質問生成）が学習データになる。
+- 1200 組・1 エポック（CPU で数分）では、改善は誤差の範囲（Recall@1 で 0.715 → 0.723。600 件中 5 件の差）。はっきりした効果を得るには、数万組以上のデータと GPU での学習が要る。学習データには、実際のクエリのログや、LLM に文書から作らせた質問（質問応答の章の質問生成）が使える。
+- `max_seq_length = 128` にしているので、300 字の文書はほとんどが途中で切られる（平均 173 トークンで、97% が 128 を超える。実際に使われるのは先頭の 215 字ほど）。CPU での学習時間を抑えるための設定で、全体を使うなら 256 にする。
 - 「正解ではないが紛らわしい文書」（ハードネガティブ）を BM25 や元のモデルの検索結果から集めて加えると、さらに伸びる。
 - 評価データは必ず学習に使っていない組にする。微調整後は、分野外のクエリでの性能が下がっていないかも確かめる。

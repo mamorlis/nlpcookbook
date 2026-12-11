@@ -37,7 +37,7 @@ import pandas as pd
 targets = ["料金", "解約", "故障", "個人情報"]
 for avg in ["micro", "macro", "weighted"]:
     p, r, f, _ = precision_recall_fscore_support(gold, pred, labels=targets, average=avg, zero_division=0)
-    print(f"{avg:8} (その他を除く): P = {p:.3f}  R = {r:.3f}  F1 = {f:.3f}")
+    print(f"{avg:8}（その他を除く）: P = {p:.3f}  R = {r:.3f}  F1 = {f:.3f}")
 
 # 表として扱う (output_dict=True)。F1 の低い順に並べると弱いクラスが分かる
 rep = pd.DataFrame(classification_report(gold, pred, labels=targets, output_dict=True, zero_division=0)).T
@@ -170,7 +170,7 @@ import jiwer
 ref = ["the quick brown fox jumps over the lazy dog", "natural language processing is fun"]
 hyp = ["the quick brown fox jumped over lazy dog", "natural language processing fun is"]
 out = jiwer.process_words(ref, hyp)
-print(f"WER = {out.wer:.3f}  (置換 {out.substitutions} / 削除 {out.deletions} / 挿入 {out.insertions} / 正解 {out.hits})")
+print(f"WER = {out.wer:.3f}（置換 {out.substitutions} / 削除 {out.deletions} / 挿入 {out.insertions} / 正解 {out.hits}）")
 print(jiwer.visualize_alignment(out))
 ```
 
@@ -218,7 +218,8 @@ print(round(F.item(), 3), setting)
 ```
 
 - 言い換え（「本 / 書籍」「面白い / 興味深い」）にも高いスコアが付く。一方で、否定のような小さいが決定的な違い（4 つ目の例）には鈍感。
-- 値はモデルと層に依存する。報告するときはハッシュを添える。英語などでは `rescale_with_baseline=True` で値の範囲を広げて読みやすくできる。
+- 値はモデルと層に依存する。報告するときはハッシュを添える。英語などでは `rescale_with_baseline=True` で値の範囲を広げて読みやすくできる。ただしベースラインが同梱されているのは英語・中国語・ドイツ語など一部の言語だけで、日本語用はない（`lang="ja"` では使えない）。
+- bert-score の最後のリリースは 0.3.13（2023 年 2 月）で、メンテナンスはほぼ止まっている（`__version__` は 0.3.12 のままなので、ハッシュにも 0.3.12 と出る）。transformers 5 系でも動くことは、このレシピの出力で確かめている。
 - 翻訳評価では、人手評価で学習した COMET などのほうが人間の判断との相関が高い。
 
 ## 生成テキストの多様性と繰り返しを測る (distinct-n) {distinct_n}
@@ -240,7 +241,7 @@ def ngrams(tokens, n):
     return list(zip(*[tokens[i:] for i in range(n)]))
 
 def distinct_n(texts, n):
-    """出力全体での、異なり n-gram 数 ÷ 延べ n-gram 数"""
+    """出力全体での、異なり n-gram 数 ÷ 延べ n-gram 数（原論文 Li et al., 2016 は延べ語数で割る。これはよく使われる変種）"""
     all_ngrams = [g for t in texts for g in ngrams(tokenize(t), n)]
     return len(set(all_ngrams)) / max(1, len(all_ngrams))
 
@@ -259,6 +260,7 @@ loop = "私は猫が好きです。私は猫が好きです。私は猫が好き
 print("繰り返し率:", round(repetition_rate(loop), 3), "/", round(repetition_rate(diverse[0]), 3))
 ```
 
+- distinct-n の分母には流儀がある。Li et al. (2016) の定義は「異なり n-gram 数 ÷ 生成された語の総数」で、ここでは延べ n-gram 数で割っている。短い応答では両者の差が大きいので、比べる相手の論文と流儀をそろえる。
 - distinct-n は出力の総量が増えると下がるので、比較するシステム間で出力数と長さを揃える。
 - 多様性だけ高くても意味がない（ランダムな文字列が最も多様）。品質の指標と必ず組み合わせて見る。
 - 複数の出力同士の類似度を測る Self-BLEU も、多様性の指標としてよく使われる（低いほど多様）。
@@ -308,7 +310,7 @@ for size in [100, 500, 2000, 10000]:
 
 ## 2 つのシステムの差が有意かどうかを検定する {significance_test}
 
-システム A が B より 1 ポイント高かった。この差は偶然なのか、本当に A のほうが良いと言えるのかを確かめたい。
+システム A が B より 2〜3 ポイント高かった。この差は偶然なのか、本当に A のほうが良いと言えるのかを確かめたい。
 
 ```python
 import numpy as np
@@ -354,6 +356,7 @@ table = [[(correct_a & correct_b).sum(), (correct_a & ~correct_b).sum()],
 print(f"A だけ正解: {table[0][1]}  B だけ正解: {table[1][0]}  McNemar（両側） p = {mcnemar(table, exact=True).pvalue:.4f}")
 ```
 
+- この例の差は 2.6 ポイント（1000 件で 0.858 と 0.832）で、p 値は 0.04 前後になる。差が 1 ポイントなら、1000 件ではまず有意にならない（片方だけが正解する事例が 15% 程度なら、5% 水準で検出するのに 6,000 件ほど要る）。
 - 同じテストセットで 2 つのシステムを比べるときは、事例ごとの対応を使う「対応のある」検定にする。対応を無視すると検出力が大きく落ちる。
 - p 値は、帰無仮説（ここでは両システムの正解率に差がない）の下で、観測値と同じかそれ以上に極端な検定統計量が得られる確率。A のほうが良いかを調べる片側検定では A − B が観測差以上の場合を数え、方向を問わず差を調べる両側検定では差の絶対値が観測差の絶対値以上の場合を数える。片側か両側かは結果を見る前に決める。
 - ここでのブートストラップは事例の組を復元抽出し、観測差を引いて帰無分布を近似する。近似並べ替え検定は各事例の A と B を入れ替えて帰無分布を近似する。正誤の比較では一方だけが正解した事例だけが差に効くため、この両側の並べ替えをすべて列挙した p 値は McNemar の正確検定と一致する。
@@ -374,7 +377,7 @@ proposed = np.array([85.0, 85.9, 84.1, 86.2, 85.3])
 
 for name, x in [("baseline", baseline), ("proposed", proposed)]:
     ci = stats.t.interval(0.95, len(x) - 1, loc=x.mean(), scale=stats.sem(x))
-    print(f"{name}: {x.mean():.2f} ± {x.std(ddof=1):.2f} (標準偏差)  95% 信頼区間 [{ci[0]:.2f}, {ci[1]:.2f}]  最小 {x.min()} 最大 {x.max()}")
+    print(f"{name}: {x.mean():.2f} ± {x.std(ddof=1):.2f}（標準偏差）  95% 信頼区間 [{ci[0]:.2f}, {ci[1]:.2f}]  最小 {x.min()} 最大 {x.max()}")
 ```
 
 ```python
@@ -389,7 +392,7 @@ print(f"最良同士の差: {proposed.max() - baseline.max():+.1f} / 提案の�
 
 - 小さなデータセットでの BERT のファインチューニングでは、シードだけで数ポイント変わることがある。最低でも 3〜5 シードの平均と標準偏差を報告する。
 - シード数が少ないと検定の検出力は低い。有意にならなくても「差がない」とは言えない。
-- 両手法で同じシードを使ったからといって、対応のあるデータになるわけではない（初期値やデータ順が同じでも、手法が違えば別の乱数列になる）。
+- 両手法で同じシードを使ったからといって、対応のあるデータになるわけではない（同じシードを与えても、手法が違えば乱数の消費のしかたが変わり、初期値やデータ順は一致しない）。
 
 ## アノテーションの一致度を測る（κ 係数、Krippendorff の α） {agreement}
 
@@ -433,7 +436,7 @@ for level in ["nominal", "ordinal", "interval"]:
     print(f"α ({level}):", round(krippendorff.alpha(reliability_data=data, level_of_measurement=level), 3))
 ```
 
-- κ の目安 (Landis & Koch): 0.41〜0.60 中程度、0.61〜0.80 かなりの一致、0.81 以上ほぼ完全。ただし絶対的な基準ではない。
+- κ の目安 (Landis & Koch): 0.41〜0.60 中程度 (moderate)、0.61〜0.80 かなりの一致 (substantial)、0.81 以上ほぼ完全 (almost perfect)。教科書 5 章は訳語が違い、0.40〜0.60 を「かなり一致」、0.60〜0.80 を「すごく一致」としているので、原語で確かめる。ただし絶対的な基準ではない。
 - κ はラベルの分布が偏っていると、一致率が高くても低く出る。混同行列も併せて見る。
 - 一致度が低いときは、アノテータではなくガイドラインに問題があることが多い。食い違った事例を見て、基準を明確にする。
 
