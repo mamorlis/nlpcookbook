@@ -82,7 +82,7 @@ doc = nlp("太郎は図書館で花子に借りた本を昨日返した。")
 for sent in doc.sents:
     for span in ginza.bunsetu_spans(sent):
         head = ginza.bunsetu_span(span.root.head)
-        target = "(文末)" if head.start == span.start else head.text
+        target = "（文末）" if head.start == span.start else head.text
         print(f"{span.text:　<6} → {target:　<6} 主辞: {ginza.phrase(span.root)}")
 ```
 
@@ -122,7 +122,7 @@ print("主辞句:", [(s.text, s.label_) for s in ginza.bunsetu_phrase_spans(doc)
 ```python
 import CaboCha
 
-parser = CaboCha.Parser()  # コマンドと同じオプションを文字列で渡せる (例: CaboCha.Parser("-n 1"))
+parser = CaboCha.Parser()  # コマンドと同じオプションを文字列で渡せる（例: CaboCha.Parser("-n 1")）
 
 def cabocha_chunks(text):
     """文節ごとに（文節の文字列, 係り先の文節番号, 主辞の形態素, 機能語の形態素）を返す。係り先 -1 は文末"""
@@ -138,7 +138,7 @@ def cabocha_chunks(text):
 text = "太郎は図書館で花子に借りた本を昨日返した。"
 chunks = cabocha_chunks(text)
 for i, (surface, link, head, func) in enumerate(chunks):
-    target = chunks[link][0] if link >= 0 else "(文末)"
+    target = chunks[link][0] if link >= 0 else "（文末）"
     # 「昨日」のように付属語がない文節では、機能語の位置 (func_pos) が主辞と同じになる
     print(f"{i} {surface:　<6} → {target:　<6} 主辞: {head}  機能語: {func}")
 ```
@@ -154,12 +154,12 @@ def ginza_pairs(text):
     pairs = []
     for span in ginza.bunsetu_spans(nlp(text)):
         head = ginza.bunsetu_span(span.root.head)
-        pairs.append((span.text, "(文末)" if head.start == span.start else head.text))
+        pairs.append((span.text, "（文末）" if head.start == span.start else head.text))
     return pairs
 
 def cabocha_pairs(text):
     chunks = cabocha_chunks(text)
-    return [(s, chunks[link][0] if link >= 0 else "(文末)") for s, link, _, _ in chunks]
+    return [(s, chunks[link][0] if link >= 0 else "（文末）") for s, link, _, _ in chunks]
 
 for t in [text, "彼は赤い帽子をかぶった女の子に道を教えてあげた。", "吾輩は猫である。名前はまだ無い。"]:
     print(t)
@@ -209,18 +209,18 @@ doc = kwja("太郎と花子は、昨日京都で買った抹茶とお菓子を�
 DEP = {"D": "係り受け", "P": "並列", "A": "同格", "I": "部分並列"}
 print("文節:")
 for p in doc.phrases:
-    print(f"  {p.text:　<8} → {p.parent.text if p.parent else '(文末)':　<8} {DEP[p.dep_type.value]}")
+    print(f"  {p.text:　<8} → {p.parent.text if p.parent else '（文末）':　<8} {DEP[p.dep_type.value]}")
 ```
 
 ```python
-print("基本句 (文節をさらに細かくした、係り受けと述語項構造の単位):")
+print("基本句（文節をさらに細かくした、係り受けと述語項構造の単位）:")
 for bp in doc.base_phrases:
-    print(f"  {bp.text:　<6} → {bp.parent.text if bp.parent else '(文末)':　<6} {bp.dep_type.value}  主辞: {bp.head.text}")
+    print(f"  {bp.text:　<6} → {bp.parent.text if bp.parent else '（文末）':　<6} {bp.dep_type.value}  主辞: {bp.head.text}")
 
 print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in doc.morphemes][:6])
 ```
 
-- 「太郎と → 花子は」「抹茶と → お菓子を」は、普通の係り受け (D) ではなく並列 (P) として区別される。日本語の UD (GiNZA) では「〜と〜」「〜や〜」のような名詞の並列も `nmod` になってしまうので、並列構造を区別して扱いたいときはこちらが便利。
+- 「太郎と → 花子は」「抹茶と → お菓子を」は、普通の係り受け (D) ではなく並列 (P) として区別される。GiNZA（UD Japanese-BCCWJ の基準で学習）では「〜と〜」「〜や〜」のような名詞の並列も `nmod` になってしまうので、並列構造を区別して扱いたいときはこちらが便利。
 - 解析結果は KNP 形式。`rhoknp` で文 → 文節 → 基本句 → 形態素の階層をたどれる。
 - 形態素は JUMAN の品詞体系・辞書に基づく。MeCab + UniDic とは単語の区切りも品詞名も違う点に注意。
 - インストール時に Transformers のバージョンが入れ替わることがある。import でエラーになったらランタイムを再起動する。
@@ -259,13 +259,13 @@ sent = knp.apply_to_sentence("太郎と花子は、昨日京都で買った抹�
 DEP = {"D": "係り受け", "P": "並列", "A": "同格", "I": "部分並列"}
 print("文節:")
 for p in sent.phrases:
-    print(f"  {p.text:　<8} → {p.parent.text if p.parent else '(文末)':　<8} {DEP[p.dep_type.value]}")
+    print(f"  {p.text:　<8} → {p.parent.text if p.parent else '（文末）':　<8} {DEP[p.dep_type.value]}")
 print([(m.text, m.reading, m.lemma, m.pos, m.subpos) for m in sent.morphemes][:6])
 ```
 
 ```python
 # 格解析の結果: 述語の基本句ごとに、格フレームの ID と、各格に割り当てられた項
-ARG = {"C": "表層の形から格が決まる (格助詞・時間表現など)", "N": "格が表層に現れない (提題・連体修飾など)",
+ARG = {"C": "表層の形から格が決まる（格助詞・時間表現など）", "N": "格が表層に現れない（提題・連体修飾など）",
        "O": "省略", "E": "外界"}
 
 def arg_text(a):
@@ -273,7 +273,7 @@ def arg_text(a):
     return a.base_phrase.text if hasattr(a, "base_phrase") else str(a)
 
 for pas in sent.pas_list:
-    print(f"{pas.predicate.text}  (格フレーム {pas.predicate.cfid})")
+    print(f"{pas.predicate.text}（格フレーム {pas.predicate.cfid}）")
     print("  素性:", pas.predicate.base_phrase.features["格解析結果"])
     for case, args in pas.get_all_arguments(relax=False).items():
         for a in args:
@@ -288,7 +288,7 @@ import time
 t = time.time()
 for _ in range(20):
     knp.apply_to_sentence(sent.text)
-print(f"1 文あたり {(time.time() - t) / 20 * 1000:.0f} ミリ秒 (Juman++ と KNP の合計)")
+print(f"1 文あたり {(time.time() - t) / 20 * 1000:.0f} ミリ秒（Juman++ と KNP の合計）")
 ```
 
 ```python
@@ -304,8 +304,8 @@ kw = Document.from_knp(out).sentences[0]
 assert [p.text for p in sent.phrases] == [q.text for q in kw.phrases]
 print(f"{'文節':　<8} {'KNP':　<10} {'KWJA':　<10}")
 for p, q in zip(sent.phrases, kw.phrases):
-    a = (p.parent.text if p.parent else "(文末)") + p.dep_type.value
-    b = (q.parent.text if q.parent else "(文末)") + q.dep_type.value
+    a = (p.parent.text if p.parent else "（文末）") + p.dep_type.value
+    b = (q.parent.text if q.parent else "（文末）") + q.dep_type.value
     print(f"{p.text:　<8} {a:　<10} {b:　<10}", "" if a == b else "← 違う")
 
 def args_of(pas):
@@ -423,7 +423,8 @@ for match_id, ids in m(doc):
 ```
 
 - `REL_OP` には `>`（直接の子）、`<`（直接の親）、`>>`（子孫）、`<<`（祖先）、`.`（直後）、`;`（直前）などがある。
-- 日本語の UD では、名詞の並列は `conj` ではなく「と」「や」の付いた `nmod` として表される。パターンを書く前に、狙った構文が実際にどう解析されるかを確認する。
+- GiNZA（UD Japanese-BCCWJ の基準で学習）では、名詞の並列は `conj` ではなく「と」「や」の付いた `nmod` として表される。ツリーバンクやモデルによっては `conj` になる（UD Japanese-GSD には、名詞どうしの `conj` と、「と」「や」の付いた `nmod` の両方がある）。パターンを書く前に、狙った構文が実際にどう解析されるかを確認する。
+- 「連体修飾節」のパターンは、出力の「大切なケーキ」のように形容詞・形状詞による修飾にも当たる。UD では連体形の形容詞・形状詞も `acl` になるため。節だけに絞るなら、`pred` の `POS` を `VERB` に限る。
 - 「られる」は受身のほかに可能・尊敬・自発の用法があり、係り受けの形だけでは区別できない。
 - 表層の語順で書くなら `Matcher`、係り受けの形で書くなら `DependencyMatcher`。語順が自由な日本語では後者が向いている場面が多い。
 
@@ -488,6 +489,7 @@ doc = nlp_ja("新しい事前学習済み言語モデルが、複数の機械翻
 print([c.text for c in doc.noun_chunks])
 ```
 
+- 出力には取りこぼしがある。英語では「several machine translation benchmarks」が出ていない。`benchmarks` が動詞 (VBZ) と誤ってタグ付けされていて、`noun_chunks` は主辞が名詞・固有名詞・代名詞の句しか返さないためである。日本語でも、係り受けは正しく解析されているのに「最高性能」が出ておらず、「複数の機械翻訳ベンチマーク」も「複数」と「機械翻訳ベンチマーク」に分かれている。結果は目で確かめてから使う。
 - `noun_chunks` は入れ子にならない「基本名詞句」を返す。前置詞句や関係節まで含めた大きい句は `token.subtree` で取る。
 
 ## 依存距離と構文木の深さで文の複雑さを測る {dep_distance}
@@ -526,6 +528,7 @@ pd.DataFrame(complexity(text))
 ```
 
 - 平均依存距離 (MDD) は、係り元と係り先が離れているほど大きくなり、ワーキングメモリの負荷の指標とされる。
+- ここでは句読点を係り元からは除いているが、距離は句読点も 1 語と数えた位置 (`t.i`) の差なので、読点をまたぐ係り受けは 1 ずつ長くなる。Liu (2008) などの定義に厳密に合わせるなら、句読点を除いてから番号を振り直す。
 - 日本語は主辞後置型なので、長い連体修飾節があると依存距離が大きくなる。
 
 ## spaCy で大量の文書を高速に処理する {spacy_pipe}
@@ -550,7 +553,7 @@ def timeit(label, fn):
 
 nlp = spacy.load("en_core_web_sm")
 _ = timeit("1 件ずつ nlp(text)", lambda: [nlp(t) for t in texts])
-_ = timeit("nlp.pipe (バッチ処理)", lambda: list(nlp.pipe(texts, batch_size=256)))
+_ = timeit("nlp.pipe（バッチ処理）", lambda: list(nlp.pipe(texts, batch_size=256)))
 
 nlp_light = spacy.load("en_core_web_sm", exclude=["parser", "ner", "lemmatizer"])  # 品詞だけ欲しい場合
 _ = timeit("不要な要素を除外 + pipe", lambda: list(nlp_light.pipe(texts, batch_size=256)))
@@ -588,9 +591,10 @@ def to_conllu(doc):
         lines += [f"# sent_id = {sid}", f"# text = {sent.text}"]
         for i, t in enumerate(sent, 1):
             head = 0 if t.dep_ == "ROOT" else t.head.i - sent.start + 1
-            feats = str(t.morph) or "_"
-            misc = "_" if t.whitespace_ else "SpaceAfter=No"
-            lines.append("\t".join([str(i), t.text, t.lemma_, t.pos_, t.tag_, feats, str(head), t.dep_.lower() if t.dep_ == "ROOT" else t.dep_, "_", misc]))
+            # GiNZA の t.morph（Reading=…、Inflection=…）は UD の素性 (FEATS) ではないので、MISC に入れる
+            misc = [] if t.whitespace_ else ["SpaceAfter=No"]
+            misc += [m for m in str(t.morph).split("|") if m]
+            lines.append("\t".join([str(i), t.text, t.lemma_, t.pos_, t.tag_, "_", str(head), t.dep_.lower() if t.dep_ == "ROOT" else t.dep_, "_", "|".join(misc) or "_"]))
         lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -611,6 +615,7 @@ print(sentences[0].to_tree().token["form"], "が ROOT")
 ```
 
 - 10 列: ID, FORM, LEMMA, UPOS, XPOS, FEATS, HEAD, DEPREL, DEPS, MISC。列はタブ区切り、文は空行区切り。
+- FEATS 列は UD で決められた素性（`Case=Nom` など）のための列で、日本語の UD ツリーバンク (GSD) は `_` にしている。GiNZA の `token.morph` に入っている読みや活用（`Reading=…`、`Inflection=…`）は UD の素性ではないので、ここでは MISC 列に入れた。
 - GiNZA はコマンドラインでも `ginza -f conllu < input.txt` で CoNLL-U を出力できる。
 
 ## 依存構造解析の精度を UAS と LAS で評価する {dep_eval}
@@ -675,7 +680,9 @@ print({k: round(sum(v) / len(v), 3) for k, v in sorted(buckets.items())})
 ```
 
 - UAS (Unlabeled Attachment Score) は係り先が合っている語の割合、LAS (Labeled Attachment Score) は係り先とラベルの両方が合っている語の割合。
-- 句読点を含めるかどうかで値が変わる。CoNLL の公式評価は句読点も含めるので、比較するときは流儀を揃える。
+- 句読点を含めるかどうかで値が変わる。CoNLL 2017/2018 の UD Shared Task の公式評価は句読点も含める（CoNLL-X (2006) と CoNLL 2007 の公式スクリプトは、既定で句読点を除いていた）。比較するときは流儀を揃える。
+- CoNLL 2018 の `conll18_ud_eval.py` の LAS は、ラベルの下位分類（`nsubj:outer` の `:outer` など）を無視して比べる。ここではラベル全体を比べているので、出力の `('nsubj:outer', 'nsubj')` も誤りに数えている。公式に合わせるなら `g["deprel"].split(":")[0] == p.deprel.split(":")[0]` で比べる。
+- 「文単位の完全一致率」は、句読点を除いた全語の係り先が合っている文の割合で、ラベルは見ていない。
 - 生のテキストから解析した場合は、単語分割の誤りも含めて評価する必要がある。その場合は、文字位置で単語を対応付ける CoNLL 2018 Shared Task の公式スクリプト (`conll18_ud_eval.py`) を使う。
 - 日本語では `case`（助詞）や `aux`（助動詞）のように、ほぼ機械的に決まる関係が全体の精度を押し上げる。内容語の係り受け（`nsubj`、`obl`、`acl` など）を個別に見るのが大事。
 
@@ -721,9 +728,10 @@ for t in doc:
 !python -m spacy evaluate ja_ginza dev.spacy | grep -E "UAS|LAS"
 ```
 
-- 1500 文・600 ステップ（CPU で 1〜2 分）でも UAS は 80% 台後半になる。全データで十分に学習すれば 90% を超える。
+- 1500 文・600 ステップ（CPU で 1〜2 分）でも UAS は 80% 台後半になる。全データで長く学習すればさらに上がる（ここでは試していない）。
+- `spacy train` は dev.spacy のスコアで `model-best` を選ぶ。その同じ dev.spacy で GiNZA と比べているので、自前のモデルにやや有利な比較になっている。きちんと比べるなら、選択に使っていないテストデータ (ja_gsd-ud-test) で評価する。
 - GiNZA のほうが低く出るのは、GiNZA が別のツリーバンク (UD Japanese-BCCWJ) の基準で学習されていて、単語分割やラベルの付け方が GSD と少し違うため。パーザの優劣ではなく、「評価データと同じ基準で学習したか」の差が出ている。
-- `spacy init config` に `--optimize accuracy` と事前学習済みの Transformer を使う設定（`--pipeline transformer,parser`、`--gpu`）を渡し、`spacy train` を GPU (`--gpu-id 0`) で実行すると精度が大きく上がる。
+- `spacy init config` に `--optimize accuracy` と`--gpu` を渡すと、事前学習済みの Transformer を使う設定になる（`spacy-transformers` を入れておく。入っていないと tok2vec の設定のままになる。`--pipeline` に transformer と書く必要はない）。そのうえで`spacy train` を GPU (`--gpu-id 0`) で実行すると精度が大きく上がる。
 - 単語分割は spaCy の日本語トークナイザ (SudachiPy) が行う。ツリーバンクの分割と合わない語は学習・評価で対応が取れないので、分割基準の一致が重要。
 - 自分の分野のデータを数百文アノテーションして追加学習すると、分野適応の効果が大きい。その場合は既存モデルの重みから始める（`[initialize]` や `source` の設定）。
 
@@ -768,7 +776,7 @@ for p in sorted(grammar.productions(lhs=nltk.Nonterminal("NP")), key=lambda p: -
 ```
 
 ```python
-# 木の変形: チョムスキー標準形（二分木）への変換と、括弧表記への書き戻し
+# 木の変形: 二分化と、括弧表記への書き戻し（chomsky_normal_form は二分化だけを行い、単項規則は潰さないので、厳密なチョムスキー標準形にはならない）
 t = Tree.fromstring("(NP (DT the) (JJ big) (JJ red) (NN ball))")
 t.chomsky_normal_form()
 print(t)
@@ -776,6 +784,7 @@ print(" ".join(str(t).split()))      # 1 行の括弧表記に戻す
 ```
 
 - 括弧表記は `(ラベル 子1 子2 ...)` の入れ子。句構造のツリーバンク（Penn Treebank、国立国語研究所の NPCMJ、Stanza の構文解析結果など）はほぼこの形式で配布されている。
+- ここでの PCFG は、ツリーバンクの木をそのまま数えたものである。NLTK の treebank には `NP-SBJ`、`NP-TMP` のような機能タグ付きのラベルや、空要素 `-NONE-`（痕跡）が含まれるので、`NP` の規則の確率は `NP-SBJ` などを含まない値で、3 位に `NP -> -NONE-` が出る。ふつうは機能タグを落とし（`-SBJ` などを取る）、`-NONE-` の部分木を削除してから推定する。開始記号も `S` に固定しているが、根が `SINV` や `FRAG` の木もある。
 - CKY アルゴリズムなど多くの構文解析アルゴリズムは二分木を前提にするので、学習前に二分化し、評価前に元に戻す。
 - 句構造解析の評価は、ラベル付き括弧の適合率・再現率（PARSEVAL、`evalb`）で行う。
 
@@ -823,7 +832,7 @@ Tree.fromstring(str(tree)).pretty_print()
 ```
 
 - 英語のモデルは Penn Treebank 形式のラベル（NP、VP、PP、SBAR …）を出力する。日本語のモデルは ALT (Asian Language Treebank) で学習されており、ラベル体系が違う。
-- 「with the telescope」が動詞句と名詞句のどちらに付くかは、パーザが 1 つの解釈を選ぶ。仕組みを理解するための実装の章の「文脈自由文法を書いて構文解析する (NLTK)」のように、すべての解釈は列挙されない。
+- 「with the telescope」が動詞句と名詞句のどちらに付くかは、パーザが 1 つの解釈を選ぶ。付録「仕組みを理解するための実装」の「文脈自由文法を書いて構文解析する (NLTK)」のように、すべての解釈は列挙されない。
 - 依存構造と句構造は相互に変換できる情報を多く含むが、等価ではない。語と語の関係を見たいなら依存構造、句の範囲（スパン）が欲しいなら句構造が扱いやすい。
 
 ## Ckylark で日本語の句構造解析をする {ckylark}

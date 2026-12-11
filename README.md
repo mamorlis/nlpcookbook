@@ -383,7 +383,7 @@ Hugging Face Transformers と Datasets で、事前学習済みモデルを動�
 
 ### 16. 固有表現抽出
 
-人名・組織名・地名などの固有表現を見つける。学習済みモデルの利用、辞書やパターンによる抽出、個人情報のマスクや音声認識の結果、商品の属性抽出への応用、BIO タグの扱いと評価、CRF や BERT による学習。固有表現抽出や系列ラベリングの背景については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の第 3 章も参照。
+人名・組織名・地名などの固有表現を見つける（固有表現抽出。教科書の用語では固有表現認識、NER）。学習済みモデルの利用、辞書やパターンによる抽出、個人情報のマスクや音声認識の結果、商品の属性抽出への応用、BIO タグの扱いと評価、CRF や BERT による学習。固有表現抽出や系列ラベリングの背景については、姉妹編『[自然言語処理の教科書](https://github.com/mamorlis/nlpbook)』の第 3 章も参照。
 
 | # | やりたいこと | Colab |
 |---|---|---|
@@ -398,7 +398,7 @@ Hugging Face Transformers と Datasets で、事前学習済みモデルを動�
 | 16-09 | [固有表現抽出をエンティティ単位で評価する (seqeval)](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/seqeval.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/seqeval.ipynb) |
 | 16-10 | [CRF で固有表現抽出器を学習する](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/crf_tagger.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/crf_tagger.ipynb) |
 | 16-11 | [BERT をファインチューニングして日本語の固有表現抽出器を作る](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/bert_ner_finetune.ipynb) ⚡ | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/bert_ner_finetune.ipynb) |
-| 16-12 | [個人情報をマスクする（仮名化）](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/pii_mask.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/pii_mask.ipynb) |
+| 16-12 | [個人情報をマスクする](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/pii_mask.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/pii_mask.ipynb) |
 | 16-13 | [音声認識の結果から固有表現を抽出する](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/asr_ner.ipynb) | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/asr_ner.ipynb) |
 | 16-14 | [EC の商品名からブランド・色・サイズ・素材・容量を取り出す（辞書と正規表現、BERT、LLM）](https://github.com/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/product_attribute_extraction.ipynb) ⚡ | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mamorlis/nlpcookbook/blob/main/notebooks/16_ner/product_attribute_extraction.ipynb) |
 
