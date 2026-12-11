@@ -36,6 +36,7 @@ print(raw[start:start + 150])
 
 - zip の URL は、各作品の図書カード (`https://www.aozora.gr.jp/cards/人物ID/card作品ID.html`) の「ファイルのダウンロード」欄にある。
 - 全作品の一覧は「公開中 作家別作品一覧拡充版」の CSV として配布されている。
+- ヘッダの 1 行目を題名、2 行目を著者として取っている。副題や訳者がある作品では 2 行目が副題になるので、正確な書誌は作家別作品一覧の CSV から取る。
 - 新字新仮名の作品を選ぶと現代の解析器で扱いやすい。旧字旧仮名の作品は UniDic の近代文語用辞書などを検討する。
 
 ## Wikipedia の記事本文を API で取得する {wikipedia_api}
@@ -46,7 +47,8 @@ print(raw[start:start + 150])
 import requests
 
 API = "https://ja.wikipedia.org/w/api.php"
-HEADERS = {"User-Agent": "nlp-cookbook-example/0.1 (educational notebook)"}   # 利用者を識別できる User-Agent を付けるのがルール
+# Wikimedia の User-Agent ポリシーの形式「名前/版 (連絡先の URL かメールアドレス)」で付ける。連絡先は自分のものに書き換える
+HEADERS = {"User-Agent": "my-nlp-notebook/0.1 (https://example.org/your-page; you@example.org)"}
 
 def query_api(params):
     response = requests.get(API, params=params, headers=HEADERS, timeout=30)
@@ -104,13 +106,14 @@ print(text[:300])
 # タイトルや日付などのメタデータも一緒に、JSON で取り出す
 import json
 
-result = json.loads(trafilatura.extract(html, output_format="json", with_metadata=True))
+result = json.loads(trafilatura.extract(html, url=url, output_format="json", with_metadata=True))   # url を渡すと hostname も取れる
 print({k: result.get(k) for k in ["title", "author", "date", "hostname"]})
 ```
 
 - 本文らしさをテキスト密度やタグの構造から推定している。BeautifulSoup でサイトごとにセレクタを書くより、多様なサイトに強い。
 - JavaScript で描画されるページは `fetch_url` では取得できない。Playwright などで HTML を取得してから `extract` に渡す。
-- スクレイピングの前に、サイトの利用規約と robots.txt を確認する。アクセス間隔を空け、著作権（特に再配布）に注意する。
+- メタデータの日付などは、ページから推定した値である。見つからないと既定値が入ることもあるので、そのまま信じない。
+- スクレイピングの前に、サイトの利用規約と robots.txt を確認する。アクセス間隔を空け（ページのクロールなら 1 アクセスごとに十数秒程度が目安。API で直列に呼ぶ場合とは違う）、著作権（特に再配布）に注意する。
 
 ## PDF からテキストを抽出する (PyMuPDF) {pdf_extract}
 
@@ -122,10 +125,10 @@ print({k: result.get(k) for k in ["title", "author", "date", "hostname"]})
 
 ```python
 import urllib.request
-import fitz  # PyMuPDF
+import pymupdf
 
-urllib.request.urlretrieve("https://arxiv.org/pdf/1706.03762", "paper.pdf")   # Attention Is All You Need
-doc = fitz.open("paper.pdf")
+urllib.request.urlretrieve("https://arxiv.org/pdf/1706.03762v7", "paper.pdf")   # Attention Is All You Need（版を固定する）
+doc = pymupdf.open("paper.pdf")
 print(len(doc), "ページ", doc.metadata.get("title"))
 
 page = doc[0]
@@ -141,7 +144,7 @@ for x0, y0, x1, y1, text, *_ in blocks[:4]:
     print(f"({x0:5.0f}, {y0:5.0f})  {text[:70]!r}")
 
 def clean(text):
-    text = re.sub(r"-\n(\w)", r"\1", text)      # 行末のハイフネーションをつなぐ
+    text = re.sub(r"-\n(\w)", r"\1", text)      # 行末のハイフネーションをつなぐ（self-attention のような複合語のハイフンも消える）
     text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)   # 段落内の改行を空白に（日本語の場合は空文字に）
     return re.sub(r"[ \t]+", " ", text).strip()
 
@@ -150,6 +153,9 @@ print(len(full), "文字")
 print(full[1500:1900])
 ```
 
+- 行末のハイフンをつなぐ処理は、折り返された複合語（「self-\nattention」）のハイフンも消して「selfattention」にする。気になる場合は、つないだ語が本文中や辞書にあるかで判断する。
+- `doc.metadata` はPDF の作成ソフトが書いた値で、空のことも多い。この論文の PDF も `title` が空なので、上の出力ではページ数のあとに何も出ない。タイトルが要るなら 1 ページ目の本文から取る。
+- 古い資料にある `import fitz` は非推奨になった。`import pymupdf` を使う。
 - PDF は「文字と座標の集まり」で、段落や読み順の情報を持たない。2 段組み、表、数式、脚注は崩れやすい。
 - スキャンされた PDF（画像）からは抽出できない。OCR が必要（`page.get_textpage_ocr()` や、専用の OCR / 文書解析モデル）。画像の OCR は、画像と言語の章の「画像の中の日本語を読み取り (OCR)、文字誤り率で比べる」と「PDF のページを画像にして視覚言語モデルで読む（表とグラフ）」を参照。
 - 論文の構造（章、参考文献）まで欲しいなら GROBID、レイアウトを保った Markdown が欲しいなら `pymupdf4llm` や Docling などがある。
@@ -450,7 +456,7 @@ checks = {
 df["reason"] = ""
 for name, mask in checks.items():
     df.loc[mask & (df["reason"] == ""), "reason"] = name
-print(df["reason"].replace("", "(残す)").value_counts())
+print(df["reason"].replace("", "（残す）").value_counts())
 df[df["reason"] == ""]["text"].tolist()
 ```
 
@@ -745,7 +751,7 @@ print("書き手の重なり (train と test):", len(set(train["author"]) & set(
 
 ```python
 # 2. グループ分割: 同じ書き手のデータが学習と評価にまたがらないようにする
-gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=0)
+gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=0)   # 0.2 は文ではなく書き手の割合（50 人中 10 人）
 train_idx, test_idx = next(gss.split(df, groups=df["author"]))
 print("書き手の重なり:", len(set(df["author"].iloc[train_idx]) & set(df["author"].iloc[test_idx])), "人")
 
@@ -757,11 +763,14 @@ for fold, (tr, te) in enumerate(cv.split(df, df["label"], groups=df["author"])):
 
 ```python
 # 分割結果は ID で保存して固定する（毎回ランダムに分け直さない）
+df["id"] = [f"s{i:05d}" for i in range(len(df))]
 df["split"] = "train"
 df.loc[df.index[test_idx], "split"] = "test"
-df[["text", "split"]].head(3)
+df[["id", "split"]].to_csv("split.csv", index=False)
+df[["id", "text", "split"]].head(3)
 ```
 
+- グループ分割でも dev が要るなら、train をもう一度グループ分割する。
 - 同じ文書から切り出した文、同じ人が書いた文、同じ原文の翻訳や言い換えは、必ず同じ側に入れる。両側にまたがると評価が不当に高くなる。
 - 時系列のあるデータ（ニュース、SNS）は、ランダムではなく時間で分割する（過去で学習、未来で評価）。
 - test は最後に 1 回だけ使う。ハイパーパラメータの調整やモデル選択は dev で行う。

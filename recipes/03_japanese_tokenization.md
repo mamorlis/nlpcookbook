@@ -25,7 +25,7 @@ print(tagger.parse("すもももももももものうち"))
 ```
 
 - `unidic-lite` は軽量版の UniDic。最新のフル版は `pip install unidic && python -m unidic download`（約 1GB）。
-- UniDic は短単位なので「で / あっ / た」のように助動詞の連なりなどが細かく切れる（複合名詞の「国立国会図書館」なども 4 語に分かれる）。長めの単位が欲しければ Sudachi の C モードや IPA 辞書を使う。
+- UniDic は短単位なので「で / あっ / た」のように助動詞の連なりなどが細かく切れる（複合名詞の「国立国会図書館」なども 4 語に分かれる）。長めの単位が欲しければ Sudachi の C モード（「選挙管理委員会」が 1 語になる。ただし「国立国会図書館」は C モードでも「国立 / 国会 / 図書館」）や IPA 辞書を使う。
 - `lemma` は語彙素（「だ」「有る」「トンネル-tunnel」のように代表表記になる）。活用を戻しただけの形が欲しければ `orthBase` を使う。
 
 ## 分かち書きする {wakati}
@@ -144,12 +144,17 @@ for w in tagger("食べられなかったので、早く帰りましょうと言
 ```
 
 ```python
-# 応用: 文末が「です・ます」体かどうかの判定
+# 応用: 文末が「です・ます」体かどうかの判定（文中の「ですが」などに反応しないよう、文末の助動詞の連なりだけを見る）
 def is_polite(sentence):
-    lemmas = [w.feature.lemma for w in tagger(sentence) if w.feature.pos1 == "助動詞"]
-    return any(l in ("です", "ます") for l in lemmas)
+    words = [w for w in tagger(sentence) if w.feature.pos1 not in ("補助記号", "空白")]
+    tail = []
+    for w in reversed(words):
+        if w.feature.pos1 != "助動詞" and not (w.feature.pos1 == "助詞" and w.feature.pos2 == "終助詞"):
+            break
+        tail.append(w.feature.lemma)
+    return any(l in ("です", "ます") for l in tail)
 
-for s in ["明日は雨が降るでしょう。", "明日は雨が降るだろう。", "ご飯を食べました。", "ご飯を食べた。"]:
+for s in ["明日は雨が降るでしょう。", "明日は雨が降るだろう。", "ご飯を食べました。", "ご飯を食べた。", "雨ですが、行く。", "行きますよ。"]:
     print(is_polite(s), s)
 ```
 
@@ -164,7 +169,7 @@ for s in ["明日は雨が降るでしょう。", "明日は雨が降るだろ�
 ```python
 from sudachipy import Dictionary, SplitMode
 
-tokenizer = Dictionary().create()
+tokenizer = Dictionary().tokenizer()
 text = "東京都の 小池知事が会見した。"
 for m in tokenizer.tokenize(text, SplitMode.C):
     print(m.begin(), m.end(), repr(m.surface()), repr(text[m.begin():m.end()]))
@@ -301,7 +306,7 @@ from collections import Counter
 from fugashi import Tagger
 
 tagger = Tagger()
-STOP = {"こと", "もの", "ところ"}   # unidic-lite では普通名詞-一般になる形式名詞
+STOP = {"こと", "もの", "ところ"}   # 形式名詞（unidic-lite では普通名詞の一般・サ変可能・副詞可能に分かれる）
 
 def is_part(w):
     """複合名詞を作る語か（名詞・接頭辞・接尾辞。数詞、「的」、副詞的・助数詞的な名詞は除く）"""
@@ -420,6 +425,7 @@ def tokenize(text):
 print(tokenize("これは私が昨日行った実験の結果であると思います。"))
 ```
 
+- 例の「私が昨日行った実験」は「おこなった」の意味だが、「行く」と解析されている。そのため `MY_STOP` に足した「行う」が効いていない。表記の曖昧性で原形を誤ることがあるので、ストップワードは解析結果を見ながら決める。
 - 品詞フィルタ（助詞・助動詞・記号を落とす）とストップワードリストの併用が基本。
 - コーパスから自動で作る方法もある: 文書頻度が極端に高い語を落とす (`TfidfVectorizer(max_df=0.8)`)。
 
@@ -481,6 +487,7 @@ for w in sorted(words, key=reading):
     print(reading(w), w, sep="\t")
 ```
 
+- ここでのソートは、読みのひらがなの文字コード順で、索引の正式な規則（JIS X 4061 など）とは違う。たとえば長音記号「ー」はすべてのひらがなより後ろに並ぶので、「げーむ」が「げんご」の後になる。長音は直前の母音に置き換える、清音・濁音は最初の比較では区別しない、などの処理をキーに加えると索引の順に近づく。
 - 固有名詞や専門用語は読みを誤ることがあるので、最終的には人手の確認が必要。
 
 ## DataFrame の大量テキストをまとめて分かち書きする {tokenize_pandas}
@@ -750,7 +757,7 @@ print(f"単体テスト: {len(cases)}/{len(cases)} 件合格")
 ```python
 from sudachipy import Dictionary, SplitMode
 
-tokenizer = Dictionary().create()
+tokenizer = Dictionary().tokenizer()
 text = "国立国会図書館で選挙管理委員会の資料を読んだ"
 for mode in [SplitMode.A, SplitMode.B, SplitMode.C]:
     print(mode, [m.surface() for m in tokenizer.tokenize(text, mode)])
@@ -775,7 +782,7 @@ for m in tokenizer.tokenize("国立国会図書館で資料を読んだ", SplitM
 ```python
 from sudachipy import Dictionary, SplitMode
 
-tokenizer = Dictionary().create()
+tokenizer = Dictionary().tokenizer()
 
 def normalize(text):
     return [m.normalized_form() for m in tokenizer.tokenize(text, SplitMode.C)]
@@ -798,7 +805,7 @@ for s in ["附属病院でシュミレーションを行なう", "付属病院�
 ```python
 from sudachipy import Dictionary, SplitMode
 
-sys_tokenizer = Dictionary().create()
+sys_tokenizer = Dictionary().tokenizer()
 test_sentences = [
     "自然言語処理では検索拡張生成やラベルバイアス問題が話題になる。",
     "形態素解析にスダチパイやフガシを使う。",
@@ -835,7 +842,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     csv_path, dic_path, cfg_path = work / "user.csv", work / "user.dic", work / "sudachi.json"
     rows = [
-        # 左連接ID, 右連接ID は名詞の標準的な値 (4785)、コストは既存語より優先されるよう小さめの値 (4000) にする
+        # 左連接ID, 右連接ID は 4785（品詞ごとに決まった値で、辞書の版によって変わりうる）、コストは既存語より優先されるよう小さめの値 (4000) にする
         ",".join([surf, "4785", "4785", "4000", surf, pos1, pos2, "一般", "*", "*", "*", rd, norm, "*", "A", "*", "*", "*"])
         for surf, pos1, pos2, rd, norm in user_entries
     ]
@@ -854,7 +861,7 @@ with tempfile.TemporaryDirectory() as tmp:
         base_cfg["characterDefinitionFile"] = str(Path(sudachipy.__file__).parent / "resources" / base_cfg["characterDefinitionFile"])
     cfg_path.write_text(json.dumps(base_cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    user_tokenizer = Dictionary(config_path=str(cfg_path)).create()
+    user_tokenizer = Dictionary(config_path=str(cfg_path)).tokenizer()
     print("=== ユーザー辞書適用後 ===")
     show_tokens(user_tokenizer, test_sentences)
 
@@ -874,7 +881,7 @@ with tempfile.TemporaryDirectory() as tmp:
 ```
 
 - Sudachi のユーザー辞書は 18 列の CSV で表層形・連接コスト ID・生起コスト・品詞・読み・正規化形・分割タイプ（`A`/`B`/`C` のどの単位で登録するか）などを指定し、`sudachipy ubuild` でバイナリの `user.dic` に変換してから設定 JSON の `userDict` に登録する。
-- 名詞として追加する場合は左・右連接 ID に標準的な名詞の ID (`4785`) を流用でき、生起コストを小さめ（`4000` など）にするとシステム辞書の細かな分割（「ラベル / バイアス / 問題」「検索 / 拡張 / 生成」）より 1 語としての分割が選ばれやすくなる。
+- 左・右連接 ID は品詞（と語種）ごとに決まっており、`4785` が普通名詞の ID だとは限らない（UniDic の番号の振り方なら固有名詞-一般に当たる。SudachiDict でどうなっているかは確かめていない）。正確に登録するなら、同じ品詞の既存語の ID を辞書のソース (lex.csv) から借りる。ここでは動作は確かめてあり、生起コストを小さめ（`4000` など）にするとシステム辞書の細かな分割（「ラベル / バイアス / 問題」「検索 / 拡張 / 生成」）より 1 語としての分割が選ばれやすくなる。
 - 表記ゆれ（「スダチパイ」→ `SudachiPy`、「フガシ」→ `fugashi`）を正規化形欄に書いておくと、`m.normalized_form()` で表記を統一できる。辞書に語を足したときは、想定外の文で誤分割が起きないかも含めて単体テストで継続的に検証する。
 - 設定不要で手早く簡易 CSV を試したい場合は、この章の「Janome にユーザー辞書を追加する」も使える。
 
@@ -909,7 +916,7 @@ analyzer = Analyzer(
 print(list(analyzer.analyze("Ｊａｎｏｍｅは遅いけれど手軽に使えて嬉しい https://example.com")))
 ```
 
-- 辞書は IPA 辞書。速度は MeCab の 10 分の 1 程度なので、大規模データには向かない。
+- 辞書は IPA 辞書。速度は MeCab (fugashi) の数十分の 1 程度なので、大規模データには向かない。
 
 ## Janome にユーザー辞書を追加する {janome_userdic}
 
@@ -956,7 +963,7 @@ from janome.tokenizer import Tokenizer
 
 unidic = Tagger()
 ipa = GenericTagger(ipadic.MECAB_ARGS)
-sudachi = Dictionary().create()
+sudachi = Dictionary().tokenizer()
 janome = Tokenizer()
 
 tokenizers = {
@@ -1749,7 +1756,8 @@ for name, f in splitters.items():
 - 単純な正規表現は、括弧内の句点で切ってしまい、絵文字や顔文字で終わる文は切れない。小数点や URL の中のピリオドは、全角の句点だけを区切りにすれば避けられる。
 - ja-sentence-segmenter は、分割と連結の規則を自分で組み替えられる。行の途中で折り返された文章（メールや PDF 由来のテキスト）をつなぎ直す処理も書ける。
 - ja-sentence-segmenter と pySBD は、「本当ですか！？」を「本当ですか！」と「？」の 2 文に分けてしまう。pySBD は、折り返された「見て」と「ください。」もつながない。
-- GiNZA は句点のない文末（絵文字、顔文字の後ろ）も区切れるが、解析を伴うので 2 桁以上遅い。「はい（たぶん。）そうです。」は、閉じかっこの後ろで切って 2 文にした。
+- GiNZA は句点のない文末（絵文字、顔文字の後ろ）も区切れるが、解析を伴うので、正規表現や ja-sentence-segmenter より 2 桁以上、pySBD より数十倍遅い。「はい（たぶん。）そうです。」は、閉じかっこの後ろで切って 2 文にした。
+- ja-sentence-segmenter は正規化をかけて返すので、「！」が「!」に、「（」が「(」に変わる。元の文字列の位置と対応づけたいときは注意する。pySBD は 2021 年の 0.3.4 から更新がない。
 - SNS や口コミのような崩れた文章向けには、学習ベースの bunkai がある（執筆時点では依存ライブラリ emoji の新しい版と互換性がなく、そのままでは動かなかった）。
 - 文分割の誤りは後段のすべての処理に響く。自分のデータの数十文で、どこで切れているかを必ず目で確かめる。
 
@@ -1786,7 +1794,7 @@ def strip_punct(text):
             chars.append(c); labels.append(0)
     return "".join(chars), labels
 
-# 日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、CC BY-SA 3.0 / GFDL）をストリーミングで読む
+# 日本語 Wikipedia（wikimedia/wikipedia の 20231101.ja、データセットカードの表記は CC BY-SA 3.0 / GFDL。2023 年 6 月以降の記事本文は CC BY-SA 4.0）をストリーミングで読む
 # 記事の本文の段落をつなぎ、句読点を消してから WIN 文字ずつに切る（切れ目は文の境界とは限らない）
 wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)
 train, test, test_doc = [], [], []      # test_doc: 評価用の各件がどの記事から来たか
@@ -1981,4 +1989,4 @@ for k in (1, 2):
 - 句点を復元すれば、この章の「日本語の文を句点で分割する（括弧内は分割しない）」や「日本語の文分割をライブラリで行って比べる」の方法で文に分けられる。句点の誤りはそのまま文分割の誤りになる。長い文章は 200 文字ずつ重なりなしに切っているので、切れ目の前後の文字は文脈が足りない。重なりを持たせて切り、中央部分の予測だけを使うとよい。
 - LLM（sarashina2.2-3b-instruct、1-shot）は、同じ 100 件で読点 F1 0.664、句点 F1 0.808 と BERT（0.788、0.959）より低く、F1 の差のブートストラップ 95% 信頼区間（100 件のもとの 27 記事を単位に復元抽出。読点 [0.090, 0.162]、句点 [0.109, 0.192]）も 0 を含まなかった。句読点以外の文字を変えなかった出力は 100 件中 1 件だけで、文の途中で切れた断片の続きを書き足したり、記号を足したりした。そのため出力を difflib で元の文字列に対応づけてから評価している。より大きな LLM や API のモデルでの結果は確かめていない。
 - GPU メモリの最大使用量は、BERT の学習と 3B の LLM の推論を合わせて 9.0 GB で、T4 (16GB) に収まる。
-- データとモデルの出典とライセンス: 日本語 Wikipedia（wikimedia/wikipedia、CC BY-SA 3.0 / GFDL）、tohoku-nlp/bert-base-japanese-char-v3（東北大学、Apache 2.0）、sbintuitions/sarashina2.2-3b-instruct-v0.1（SB Intuitions、MIT）。sarashina のトークナイザーを直すコードについては、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。
+- データとモデルの出典とライセンス: 日本語 Wikipedia（wikimedia/wikipedia。データセットカードの表記は CC BY-SA 3.0 / GFDL で、2023 年 6 月以降の記事本文は CC BY-SA 4.0）、tohoku-nlp/bert-base-japanese-char-v3（東北大学、Apache 2.0）、sbintuitions/sarashina2.2-3b-instruct-v0.1（SB Intuitions、MIT）。sarashina のトークナイザーを直すコードについては、大規模言語モデルの章の「オープンな LLM とチャットする（チャットテンプレート）」の注意書きを参照。
