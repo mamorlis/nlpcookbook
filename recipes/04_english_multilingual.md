@@ -293,7 +293,7 @@ print(clean(raw))
 print(clean(raw, lower=False, remove_punct=False))
 ```
 
-- `string.punctuation` は ASCII の記号だけなので、`—` や `“ ”` が残る。ここでは文字・数字・空白以外をすべて空白にしている。
+- `[^\w\s]` は文字・数字・空白以外をすべて空白にするので、ASCII にない記号（`—` や `“ ”`）も消える（ASCII の記号だけを並べた `string.punctuation` では残る）。ただし Python の `\w` は結合記号を含まないので、ヒンディー語などでは母音記号も消えて語が壊れる（`clean("नमस्ते")` は `"नमस त"` になる）。英語以外に使うなら、`unicodedata.category(c).startswith("P")` の句読点だけを落とす。
 - 記号を「削除」ではなく「空白に置換」するのがコツ（`e-mail` が `email` ではなく `e mail` になるが、`word,word` がくっつく事故を防げる）。
 - 事前学習済みモデルを使う場合は、こうした前処理はせずに生のテキストを渡す。
 
@@ -405,7 +405,7 @@ for r in detector.detect_multiple_languages_of(mixed):
     print(r.language.name, "|", mixed[r.start_index:r.end_index])
 ```
 
-- 全言語を対象にするなら `LanguageDetectorBuilder.from_all_languages()`。現行の 2.x は Rust 実装で、全言語でもメモリは数百 MB 程度（パッケージは約 170MB）。
+- 全言語を対象にするなら `LanguageDetectorBuilder.from_all_languages()`。現行の 2.x は Rust 実装で、全言語でもメモリは数百 MB 程度（wheel は約 170MB、展開後は約 290MB）。
 - `detect_multiple_languages_of` は実験的な機能とされている。
 
 ## 中国語を単語分割する (jieba) {jieba}
