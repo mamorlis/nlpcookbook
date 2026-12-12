@@ -236,7 +236,9 @@ pipe = make_pipeline(TfidfVectorizer(stop_words="english", sublinear_tf=True), L
 proba = cross_val_predict(pipe, data.data, data.target, cv=5, method="predict_proba", n_jobs=-1)
 df = pd.DataFrame({"text": [" ".join(t.split())[:110] for t in data.data], "gold": data.target, "pred": proba.argmax(axis=1),
                    "p_gold": proba[np.arange(len(proba)), data.target], "p_pred": proba.max(axis=1)})
-df["gold"], df["pred"] = df["gold"].map(lambda i: cats[i]), df["pred"].map(lambda i: cats[i])
+# target の番号は、アルファベット順に並んだ data.target_names の位置（cats の順ではない）
+names = data.target_names
+df["gold"], df["pred"] = df["gold"].map(lambda i: names[i]), df["pred"].map(lambda i: names[i])
 print("正解率:", round((df.gold == df.pred).mean(), 3))
 ```
 
@@ -247,11 +249,11 @@ errors.head(8)
 ```
 
 ```python
-print("空に近い文書の割合 (誤り / 全体):", round((errors.text.str.len() < 20).mean(), 2), "/", round((df.text.str.len() < 20).mean(), 2))
+print("空に近い文書の割合（誤り / 全体）:", round((errors.text.str.len() < 20).mean(), 2), "/", round((df.text.str.len() < 20).mean(), 2))
 pd.crosstab(errors.gold, errors.pred)
 ```
 
-- 上位には「テスト投稿」「別カテゴリと紛らわしい投稿」「ラベルのほうが怪しい」事例が並び、誤り全体を見ると空に近い文書が約 2 割を占める。モデルの改善より先にデータの掃除が必要だと分かることが多い。
+- 上位には、本文のないテスト投稿（「It's only test message.」）や、別カテゴリと紛らわしい投稿（sci.space の星図ソフトの話題を comp.graphics と予測、ホッケーの投稿を野球と予測）が並ぶ。誤りの表でも、最も多いのは rec.sport.hockey を rec.sport.baseball とした 49 件だった。誤り全体を見ると空に近い文書が約 2 割を占め、モデルの改善より先にデータの掃除が必要だと分かることが多い。
 - 確信度の順に上位だけを見るのは、ラベルの誤りやほぼ空の文書を見つけるのが目的のときの見方で、上位はそうした事例に偏る。モデルの誤りの傾向を知りたいときは、教科書 2-2-3 のとおり、`errors.sample(30, random_state=0)` のように誤り全体から無作為に抜き出し、原因ごとにグループ分けして数える。
 - この「交差検証の予測確率でラベル誤りを探す」考え方を体系化したのが Confident Learning (`cleanlab`)。この章の「学習データの中の付け間違えたラベルを見つける (Confident Learning)」を参照。
 
