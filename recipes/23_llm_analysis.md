@@ -2342,7 +2342,7 @@ for k, f in detectors.items():
     half, full = attack(texts_by[k])
     if k == "KGW γ=0.25 δ=2":
         print("元の文章:", texts_by[k][2][:100], "\n全部言い換え:", full[2][:100], "\n")
-    for label, texts in [("言い換えなし", texts_by[k]), ("半分の文を言い換え", half), ("全部の文を言い換え", full), ("（参考） 透かしなし", plain)]:
+    for label, texts in [("言い換えなし", texts_by[k]), ("半分の文を言い換え", half), ("全部の文を言い換え", full), ("（参考）透かしなし", plain)]:
         z = f(encode(texts))
         rows.append({"透かし": k, "文章": label, "z の平均": z.mean(), "z>4 の割合": np.mean(z > 4)})
 print(pd.DataFrame(rows).round(2).to_string(index=False))
