@@ -194,7 +194,7 @@ for ax, (name, f) in zip(axes, methods.items()):
     for label in df["label"].unique():
         m = (df["label"] == label).to_numpy()
         ax.scatter(Z[m, 0], Z[m, 1], s=8, label=label)
-    ax.set_title(f"{name} ({time.perf_counter() - t:.1f} 秒)"); ax.set_xticks([]); ax.set_yticks([])
+    ax.set_title(f"{name}（{time.perf_counter() - t:.1f} 秒）"); ax.set_xticks([]); ax.set_yticks([])
 axes[0].legend(markerscale=2, fontsize=9)
 plt.tight_layout(); plt.show()
 ```
@@ -308,7 +308,7 @@ jsts_spearman = lambda model: test_eval(model)["jsts-test_spearman_cosine"]   # 
 
 bert = new_model()
 print(bert)
-print(f"学習前の BERT (平均プーリング): JSTS 検証の Spearman = {dev_eval(bert)['jsts-dev_spearman_cosine']:.4f}"
+print(f"学習前の BERT（平均プーリング）: JSTS 検証の Spearman = {dev_eval(bert)['jsts-dev_spearman_cosine']:.4f}"
       f"  テストの Spearman = {jsts_spearman(bert):.4f}")
 ```
 
@@ -345,7 +345,7 @@ def train(train_ds, batch_size=64, scale=20.0, lr=3e-5, seed=0, eval_steps=50):
     dev = {h["step"]: h["eval_jsts-dev_spearman_cosine"] for h in logs if "eval_jsts-dev_spearman_cosine" in h}
     print("ステップ: 損失 / 検証の Spearman  " + "  ".join(f"{s}: {loss[s]:.2g} / {v:.4f}" if s in loss else f"{s}: - / {v:.4f}" for s, v in dev.items()))
     best = trainer.state.best_model_checkpoint.split("-")[-1]
-    print(f"選んだチェックポイント: {best} ステップ目 (検証セットの Spearman {trainer.state.best_metric:.4f})")
+    print(f"選んだチェックポイント: {best} ステップ目（検証セットの Spearman {trainer.state.best_metric:.4f}）")
     # チェックポイントは 1 つ約 0.44GB で、ckpt-* に最良と最新の 2 つまで残る。最良のモデルはもう読み込んであるので消す
     shutil.rmtree(args.output_dir)
     return model
@@ -359,7 +359,7 @@ for seed in range(3):
     simcse = train(unsup_ds, seed=seed)
     scores.append(jsts_spearman(simcse))
     print(f"教師なし SimCSE (seed={seed}): JSTS テストの Spearman = {scores[-1]:.4f}")
-print(f"平均 {np.mean(scores):.4f} (最小 {min(scores):.4f}、最大 {max(scores):.4f})")
+print(f"平均 {np.mean(scores):.4f}（最小 {min(scores):.4f}、最大 {max(scores):.4f}）")
 ```
 
 ```python
@@ -384,8 +384,8 @@ for label, m in [("学習前", bert), ("学習後", simcse)]:
     # 人手の類似度が低い組（0〜1）と高い組（4〜5）のコサイン類似度の分布
     c = jsts_cos(m)
     lo, hi = c[gold <= 1], c[gold >= 4]
-    print(f"{label}: ランダムな組の平均 {rand:.3f}  JSTS の 0〜1 の組 {np.mean(lo):.3f} (90 パーセンタイル {np.percentile(lo, 90):.3f})"
-          f"  4〜5 の組 {np.mean(hi):.3f} (10 パーセンタイル {np.percentile(hi, 10):.3f})")
+    print(f"{label}: ランダムな組の平均 {rand:.3f}  JSTS の 0〜1 の組 {np.mean(lo):.3f}（90 パーセンタイル {np.percentile(lo, 90):.3f}）"
+          f"  4〜5 の組 {np.mean(hi):.3f}（10 パーセンタイル {np.percentile(hi, 10):.3f}）")
 ```
 
 ```python
