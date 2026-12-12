@@ -92,6 +92,7 @@ print(len(chat.get_history()), "件の発話が履歴にある")
 - Gemini API には無料枠があり、Flash 系のモデルは料金なしで使える（2026 年時点）。ただし、1 分あたり・1 日あたりのリクエスト数に上限があり、モデルによっては 1 日に数十リクエスト程度と厳しい。上限は AI Studio の画面でプロジェクトごとに確認できる。軽い処理には Flash-Lite 系のモデルも使える。
 - 2.5 系のモデル（`gemini-2.5-flash` など）は、過去に使ったことのある利用者に限って提供されている。新しく作ったキーでは、モデルの一覧に出ていても呼び出すとエラー (404) になる。
 - Gemini 3 系では、`temperature`、`top_p`、`top_k` は既定のままにすることが勧められているので、ここでは指定していない。出力を安定させたいときは、`system_instruction` で形式や方針を明示する。
+- google-genai の README では、新しいコードには Interactions API (`client.interactions.create`) を勧めるようになったが、ここで使う `generate_content` も引き続きサポートされている。
 - google-genai 3 系は、既定の API のバージョンが v1 になった。v1 で使えない機能に当たったら、`genai.Client(api_key=..., http_options=types.HttpOptions(api_version="v1beta"))` で以前の v1beta に戻せる。
 - 無料枠で送った入力と出力は、Google のモデルの改善に使われることがある。個人情報や機密の文書は送らない（有料枠に切り替えると使われなくなる）。
 - 最近の Gemini は答える前に考える（思考）ため、思考のトークンも消費する。単純な処理なら `thinking_config=types.ThinkingConfig(thinking_level="minimal")` で思考を最小にすると速くなる（完全に止まるとは限らない。Gemini 3 系では、以前の `thinking_budget` は推奨されておらず、`thinking_level` と同時には指定できない）。
@@ -165,7 +166,7 @@ response = client.models.generate_content(
 result: Extraction | None = response.parsed   # スキーマに沿って検証済みの Pydantic オブジェクト
 if result is not None:
     for e in result.entities:
-        print(e.label, e.text, "(原文にある)" if e.text in text else "(原文にない!)")
+        print(e.label, e.text, "（原文にある）" if e.text in text else "（原文にない!）")
     print(result.summary)
 else:
     print("パース失敗:", response.text)
@@ -212,7 +213,7 @@ samples = {
 }
 for lang, s in samples.items():
     n = client.models.count_tokens(model=MODEL, contents=s).total_tokens
-    print(f"{lang}: {len(s)} 文字 → {n} トークン ({len(s) / n:.2f} 文字/トークン)")
+    print(f"{lang}: {len(s)} 文字 → {n} トークン（{len(s) / n:.2f} 文字/トークン）")
 ```
 
 ```python
@@ -272,8 +273,7 @@ elif job.state.name != "JOB_STATE_SUCCEEDED":
 ```
 
 ```python
-if job.state.name != "JOB_STATE_SUCCEEDED":
-    raise RuntimeError(f"バッチが失敗しました: {job.state.name} ({job.error})")
+# 失敗の状態は上のセルで止めている。部分成功のときは、失敗したリクエストに r.error が入る
 by_key = {r.metadata["key"]: r for r in (job.dest.inlined_responses or []) if r.metadata}
 for i, review in enumerate(reviews):
     r = by_key.get(str(i))
@@ -441,7 +441,7 @@ avg_out = 40                                   # 出力トークン数は、少�
 PRICE_IN, PRICE_OUT = 4.00, 20.00              # 100 万トークンあたりのドル。最新の料金表で確認すること
 
 cost = len(dataset) * (avg_in * PRICE_IN + avg_out * PRICE_OUT) / 1e6
-print(f"{len(dataset)} 件 × 入力 {avg_in:.0f} + 出力 {avg_out} トークン ≒ ${cost:.2f} (Batches API なら ${cost / 2:.2f})")
+print(f"{len(dataset)} 件 × 入力 {avg_in:.0f} + 出力 {avg_out} トークン ≒ ${cost:.2f}（Batches API なら ${cost / 2:.2f}）")
 ```
 
 - トークン数はモデルによって違う。必ず実際に使うモデルの ID で数える。他社のトークナイザ（tiktoken など）での推定は当てにならない。
