@@ -42,7 +42,7 @@ print(sp.encode(s))
 print(sp.decode(sp.encode(s)))
 ```
 
-- `▁` (U+2581) は空白（単語境界）を表す。NFKC 正規化後かつ語彙内の文字であれば、デコードすると単語境界の空白も含めて元の文に戻る。ただし既定の `remove_extra_whitespaces=True` では、先頭・末尾の空白と連続する空白が 1 つに詰められる。完全な可逆性が必要なら `normalization_rule_name="identity"`、`byte_fallback=True` に加えて `remove_extra_whitespaces=False` も指定する。
+- `▁` (U+2581) は空白（単語境界）を表す。NFKC 正規化後かつ語彙内の文字であれば、デコードすると単語境界の空白も含めて元の文に戻る。ただし既定の `remove_extra_whitespaces=True` では、先頭・末尾の空白は削除され、連続する空白は 1 つに詰められる。完全な可逆性が必要なら `normalization_rule_name="identity"`、`byte_fallback=True` に加えて `remove_extra_whitespaces=False` も指定する。
 - 語彙サイズは、翻訳なら 8k〜32k、小さなコーパスなら 4k〜8k が目安。
 
 ## サブワード正則化: 分割をサンプリングしてデータ拡張する {subword_regularization}
@@ -134,7 +134,7 @@ fast.save_pretrained("my_tokenizer")
 print(AutoTokenizer.from_pretrained("my_tokenizer")("Hello Emma!"))
 ```
 
-- 出力の decode 結果が小文字で、先頭に空白が付いているのは、正規化の `Lowercase()` と `add_prefix_space=True` のため。ByteLevel でもこれらを入れると原文には戻らない。GPT-2 のように大文字と小文字を区別して原文に戻したいなら、`Lowercase()` を外す。
+- 出力の decode 結果が小文字で、先頭に空白が付いているのは、正規化の `Lowercase()` と `add_prefix_space=True` のため。ByteLevel でもこれらを入れると原文には戻らない。GPT-2 のように大文字と小文字を区別して原文に戻したいなら、`Lowercase()` を外し、`add_prefix_space=False` にする。
 - `initial_alphabet` を指定しないと、語彙の初期値はコーパスに出てきたバイトだけになり、Byte-level BPE なのに `é` や日本語、絵文字が [UNK] になる。指定しておけば、Byte-level では `unk_token` は事実上使われない。
 - WordPiece にするなら `models.WordPiece` + `trainers.WordPieceTrainer` + `pre_tokenizers.Whitespace()` + `decoders.WordPiece()` に差し替える。
 - 既存モデルと同じ方式で作り直すだけなら `old_tokenizer.train_new_from_iterator(lines, vocab_size)` が最短。
@@ -192,7 +192,7 @@ def decode_ja(ids):
 print(decode_ja(ids))
 ```
 
-- 単純に `.replace(" ", "")` すると英単語間の空白も消え、`decode_ja` でも MeCab の前処理段階で空白が落ちているため英単語間の空白は戻らない。ID 列から可逆に原文へ戻したい場合は SentencePiece や ByteLevel BPE を使い、元テキストが手元にありスパンを切り出したい場合は Fast トークナイザの `offset_mapping`（この章の「トークンと元テキストの文字位置を対応付ける (offset mapping)」）を使う。
+- 単純に `.replace(" ", "")` すると英単語間の空白も消え、`decode_ja` でも MeCab の前処理段階で空白が落ちているため英単語間の空白は戻らない。ID 列から可逆に原文へ戻したい場合は SentencePiece や ByteLevel BPE を使い、元テキストが手元にありスパンを切り出したい場合は Fast トークナイザの `offset_mapping`（この章の「トークンと元テキストの文字位置を対応付ける (offset mapping)」）を使う。ただし東北大 BERT には Fast 版がないので、XLM-R など Fast トークナイザのあるモデルに限られる。
 
 ## パディングと切り詰めをしてバッチのテンソルを作る {padding_truncation}
 
@@ -211,7 +211,7 @@ print(batch["attention_mask"])  # 1 = 本物のトークン、0 = パディン�
 
 ```python
 for name, kwargs in {
-    "padding=True (バッチ内最長に合わせる)": dict(padding=True),
+    "padding=True（バッチ内最長に合わせる）": dict(padding=True),
     "padding='max_length'": dict(padding="max_length", max_length=20),
     "truncation のみ": dict(truncation=True, max_length=8),
 }.items():
@@ -267,7 +267,7 @@ start_tok, end_tok = enc.char_to_token(start_char), enc.char_to_token(end_char -
 print(start_tok, end_tok, enc.tokens()[start_tok:end_tok + 1])
 ```
 
-- `return_offsets_mapping` は高速（Rust 実装）トークナイザでのみ使える。`tokenizer.is_fast` で確認できる。
+- `return_offsets_mapping` は高速（Rust 実装）トークナイザでのみ使える。遅いトークナイザでは、指定してもエラーにならずに無視され、`offset_mapping` が返らない。`tokenizer.is_fast` で確認できる。
 - 特殊トークンのオフセットは `(0, 0)` になる。
 - SentencePiece 系（XLM-R など）では、単独の `▁` トークンが後ろの文字と同じ範囲を指すことがある（出力の `▁` と `山` がどちらも `(0, 1)`）。オフセットから文字スパンやトークンごとのラベルを作るときは、同じ文字を 2 回数えないように注意する。
 
@@ -329,7 +329,7 @@ print(model.get_input_embeddings().weight.shape)
 ```
 
 - 追加したトークンの埋め込みは、既存の埋め込みの平均・共分散をもつ正規分布から初期化される（transformers 4.46 以降の既定 `mean_resizing=True`。`False` なら従来の正規乱数）。どちらにしても意味は持たないので、ファインチューニングで学習させる必要がある。
-- `extra_special_tokens` は transformers v5 での名前で、v4 までは `additional_special_tokens`。v5 でも旧名は受け付けられ、内部で新しい名前に変換される。
+- `extra_special_tokens` は transformers v5 での名前で、v4 までは `additional_special_tokens`。v5 でも旧名は受け付けられ、内部で新しい名前に変換される。v4 ではこのコードは `Key extra_special_tokens is not a special token` で落ちるので、旧名に替える。
 - `tokenizer.vocab_size` は追加前のサイズのまま。追加後のサイズは `len(tokenizer)`。
 
 ## 未知語 ([UNK]) がどれくらい出るか調べる {unk_rate}
