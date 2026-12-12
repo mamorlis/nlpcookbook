@@ -102,6 +102,7 @@ except userdata.NotebookAccessError:
 
 - シークレットは Google アカウントに紐づいて保存され、ノートブックのファイルには含まれない。共有相手には見えない。
 - キーを `print` した出力はノートブックに保存される。出力に残っていないか、共有や GitHub への保存の前に確認する。
+- 2 つ目のセルは HF_TOKEN も登録してある前提で、未登録だと `SecretNotFoundError` で止まる（エラー処理は 3 つ目のセルを参照）。なお huggingface_hub は、環境変数がなければ Colab のシークレットの HF_TOKEN を自分で読むので、環境変数に入れなくても動く。
 - うっかり公開してしまったキーは、すぐに発行元で無効化して作り直す。
 
 ## GPU が使えるか確認し、メモリを解放する {colab_gpu gpu norun}
@@ -436,7 +437,7 @@ print("クエリ:", box.value, "/ top_k:", slider.value)
 ```
 
 - `#@param` は Colab 専用のコメント記法。他の環境ではただのコメントとして無視され、右辺の値がそのまま使われるので、コードとしては普通に動く。
-- フォームの値を変えると、セルのコード（右辺の値）が書き換わる。セルを再実行して初めて反映される。`#@title` の行に `{ run: "auto" }` を付けておくと、値を変えたときにセルが自動で再実行される。
+- フォームの値を変えると、セルのコード（右辺の値）が書き換わる。セルを再実行して初めて反映される。`#@title` の行に `run: "auto"` を付けておくと（`#@title 設定 { run: "auto", display-mode: "form" }` のように 1 組の波かっこにまとめる）、値を変えたときにセルが自動で再実行される。
 - `#@title` を付けて `display-mode: "form"` にすると、コードを隠してフォームだけを見せられる。
 - ipywidgets の部品（テキスト欄・スライダー・`Output` の中の表示）は、セルを実行したときだけ現れる。保存されたノートブックを GitHub などで開いても表示されない。上の例では、最後の `print` の行だけが普通の出力として残る。
 
@@ -516,14 +517,17 @@ print(df)
 # 途中で落ちても結果を失わないよう、1 件処理するごとに追記する（API 呼び出しや長時間の推論で重要）
 import os
 
-done = set()
+done, good = set(), []
 if os.path.exists("results.jsonl"):
     with open("results.jsonl", encoding="utf-8") as f:
         for l in f:
             try:
                 done.add(json.loads(l)["id"])
+                good.append(l.rstrip("\n") + "\n")
             except json.JSONDecodeError:                        # 書き込みの途中で落ちると、最後の行が途中で切れていることがある
                 continue
+    with open("results.jsonl", "w", encoding="utf-8") as f:     # 読めた行だけで書き直す（切れた行に次の追記がつながらないように）
+        f.writelines(good)
 with open("results.jsonl", "a", encoding="utf-8") as f:
     for r in records:
         if r["id"] in done:
@@ -567,7 +571,7 @@ print(pd.read_csv("tricky.csv", dtype=str, keep_default_na=False).to_dict("list"
 ```
 
 - Windows の Excel が出力した CSV は Shift_JIS (`encoding="cp932"`) のことが多い。
-- `dtype=str, keep_default_na=False` を付けると、「001」が 1 になったり、「NA」「null」「None」という文字列が欠損値に化けたりするのを防げる。
+- `dtype=str, keep_default_na=False` を付けると、「001」が数値（1 や 1.0）になったり、「NA」「null」「None」という文字列が欠損値に化けたりするのを防げる。
 - 対訳データなどで 1 行 1 文のプレーンテキストを使う場合も、文中の改行は必ず除いておく（行数がずれると対応が全部壊れる）。
 
 ## 巨大なテキストファイルをメモリに載せずに処理する {large_file_stream}
@@ -659,4 +663,4 @@ plt.show()
 ```
 
 - 以前の定番 `japanize-matplotlib` は Python 3.12 以降で動かない（distutils 廃止のため）。`matplotlib-fontja` はその後継。
-- 別のフォントを使いたいときは `!apt-get -y install fonts-noto-cjk` して `plt.rcParams["font.family"] = "Noto Sans CJK JP"`。あとから入れたフォントは matplotlib のフォント一覧に入っていないので、先に `matplotlib.font_manager.fontManager.addfont("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")` で登録する。
+- 別のフォントを使いたいときは `!apt-get -y install fonts-noto-cjk` して `plt.rcParams["font.family"] = "Noto Sans CJK JP"`。あとから入れたフォントは matplotlib のフォント一覧に入っていないので、先に `import matplotlib.font_manager as fm` のあと `fm.fontManager.addfont("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")` で登録する。
