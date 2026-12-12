@@ -190,8 +190,8 @@ for seeds in [["日本", "フランス", "中国"], ["ピアノ", "ギター", "
 - ブートストラッピングは「シードとよく一緒に出る文脈（パターン）を見つけ、そのパターンに当てはまる別の語を集める」ことを繰り返す。正解のラベルを数個しか必要としない。
 - ここでの計算は Espresso というアルゴリズムを簡略化したもの。パターンの信頼度と語の信頼度を、PMI を重みにして交互に計算する。
 - 「X を弾く」（楽器）、「X の小説」（作家）のように、カテゴリに特有のパターンが自動的に選ばれる。パターンを見ると、何を手がかりにしたかが分かる。
-- 1 回の反復でも、楽器や作家では良い候補が得られる。ただし「音楽」「多く」のような、カテゴリの外の語も混ざる。
-- スポーツの出力に「駐車」「飛行」「国立競技」のような語が入るのは、名詞句のまとめ方のせいである。UniDic では「サッカー場」の「場」が接尾辞になり、ここでは連続する名詞しかまとめていないので、「X 場」の X だけが語として取り出される。`pos1 in ("名詞", "接尾辞")` でまとめれば「駐車場」「飛行場」として扱える（次項も同じまとめ方をしている）。
+- 1 回の反復でも、作家では良い候補が得られる。楽器では「X 、 水泳」のような習い事の並列のパターンを通って、「数学」「野球」「ミカン」などカテゴリの外の語も半分近く混ざる（国の出力の「多く」も同じ）。
+- スポーツの出力に「駐車」「飛行」「国立競技」のような語が入るのは、名詞句のまとめ方のせいである。UniDic では「サッカー場」の「場」が接尾辞になり、ここでは連続する名詞しかまとめていないので、「X 場」の X だけが語として取り出される。`pos1 in ("名詞", "接尾辞")` でまとめれば「駐車場」「飛行場」として扱える（次項も連続する名詞だけをまとめているので、同じ断片が出る）。
 - 反復を増やせば候補は増えるが、次項のように別の問題（意味ドリフト）が起きる。
 
 ## ブートストラッピングの意味ドリフトを観察して抑える {semantic_drift}
@@ -263,7 +263,7 @@ for name, seeds in SEEDS.items():
         if it in (1, 2, 5, 30):
             print(f"{name} 反復 {it:2}: {top(v)}")
     final[name] = v
-print("30 回後の順位の一致 (上位 100 語の重なり):", len(set(np.argsort(-final["国"])[:100]) & set(np.argsort(-final["楽器"])[:100])))
+print("30 回後の順位の一致（上位 100 語の重なり）:", len(set(np.argsort(-final["国"])[:100]) & set(np.argsort(-final["楽器"])[:100])))
 ```
 
 ```python
@@ -445,7 +445,7 @@ def wsd(sentence, word, pos=None):
 
 for sent, word in zip(sentences, targets):
     (name, score, definition), second = wsd(sent, word)
-    print(f"{name:22} {score}  {definition[:60]}\n    ← {sent}   (次点: {second[0]} {second[1]})")
+    print(f"{name:22} {score}  {definition[:60]}\n    ← {sent}  （次点: {second[0]} {second[1]}）")
 
 # 品詞が分かっているなら指定する（1 文目の bank は名詞）
 print(wsd(sentences[0], "bank", pos="n"))
@@ -662,8 +662,8 @@ few_shot = {}
 for n in names:
     idx = [i for i, e in enumerate(examples) if e[0] == n and e[1] == "few"]
     few_shot[n] = LogisticRegression(C=10, max_iter=1000).fit(X[idx], [examples[i][2] for i in idx])
-results = {"常に慣用 (ベースライン)": evaluate(lambda i: 1),
-           "BERT + 少数の例 (表現ごと)": evaluate(lambda i: few_shot[examples[i][0]].predict(X[i:i + 1])[0])}
+results = {"常に慣用（ベースライン）": evaluate(lambda i: 1),
+           "BERT + 少数の例（表現ごと）": evaluate(lambda i: few_shot[examples[i][0]].predict(X[i:i + 1])[0])}
 for k, v in results.items():
     print(f"{k:24}", " ".join(f"{n} {a:.0%}" for n, a in v.items()))
 ```
@@ -715,7 +715,7 @@ for n in [n for n in names if n in corpus]:
 train = [r for n, rows in corpus.items() if n not in names for r in (
     [x for x in rows if x[1] == 1][:60] + [x for x in rows if x[1] == 0][:60])]
 clf_all = LogisticRegression(C=1, max_iter=2000).fit(span_vectors([r[2:] for r in train]), [r[1] for r in train])
-print(len(train), "例 (", len(corpus) - sum(n in corpus for n in names), "個の慣用句) で学習")
+print(f"{len(train)} 例（{len(corpus) - sum(n in corpus for n in names)} 個の慣用句）で学習")
 for n in [n for n in names if n in corpus]:
     held = [r for r in corpus[n] if r[1] == 1][:100] + [r for r in corpus[n] if r[1] == 0][:100]
     print(f"{n}: OpenMWE の 200 例で {clf_all.score(span_vectors([r[2:] for r in held]), [r[1] for r in held]):.0%}")
@@ -752,8 +752,8 @@ def llm_predict(i, shots=()):
     logits = llm(**enc).logits[0, -1]
     return int(logits[A] > logits[B])
 
-results["LLM (例なし)"] = evaluate(lambda i: llm_predict(i))
-results["LLM (少数の例 8 個)"] = evaluate(lambda i: llm_predict(i, DATA[examples[i][0]]["few"]))
+results["LLM（例なし）"] = evaluate(lambda i: llm_predict(i))
+results["LLM（少数の例 8 個）"] = evaluate(lambda i: llm_predict(i, DATA[examples[i][0]]["few"]))
 print("例なしの LLM の誤り:", [(examples[i][3], examples[i][2]) for i in range(len(examples))
                            if examples[i][1] == "test" and llm_predict(i) != examples[i][2]])
 import pandas as pd
@@ -765,7 +765,7 @@ import pandas as pd
 - 「顔を出す」は、OpenMWE の例を 1 クラス 64 例に増やしても 83% にとどまった。OpenMWE では「集まりに顔を出す」（訪れる）だけでなく「悪癖が顔を出す」「土から顔を出す（作物）」のような比喩も慣用とされ、一方で「キノコが顔を出していた」は字義とされている。慣用と字義の境界がはっきりしない表現ほど難しい。
 - 評価する表現を含まない 63 個の慣用句（7,560 例）で学習した「慣用か字義か」の分類器も、手作りの評価用で 95%、学習していない慣用句の OpenMWE の用例で 82〜96% だった。慣用的な用法に共通する文脈の特徴があるので、例のない表現にもある程度使える。誤った 2 文は「介護の仕事では、お年寄りの足を洗う」（文中の「仕事」に引かれたらしい）と「日本の歴史について」で、機能表現は学習データに入っていないことも効いている。
 - 小さな LLM (Qwen3-4B-Instruct-2507) に 2 つの意味から選ばせると、例なしで 92%、8 例を見せて 95% だった。例なしでは「夜の仕事から足を洗いたい」を字義と、「有名な先生について習った」（付き従う）を機能表現と、「手を焼いた跡」を慣用と誤った。学習データを用意しなくてよい代わりに、表現ごとに 2 つの意味の説明を書く必要がある。
-- 検証の環境では、モデルを読み込み済みの状態で全体が約 1 分。Colab では BERT（約 0.4GB）と LLM（約 8GB） のダウンロードに数分かかる。LLM の比較のセルだけ GPU を多く使う（float16 で T4 に収まる）。
+- 検証の環境では、モデルを読み込み済みの状態で全体が約 1 分。Colab では BERT（約 0.4GB）と LLM（約 8GB）のダウンロードに数分かかる。LLM の比較のセルだけ GPU を多く使う（float16 で T4 に収まる）。
 - 語の意味を文脈から決める点で、前の「多義語の語義を文脈から判定する（語義曖昧性解消）」「文脈化ベクトルをクラスタリングして語義を自動で分ける（語義推定）」と同じ問題である。慣用句の辞書そのものを作るには、コーパス統計の章の「よく使われる言い回し（コロケーション）を抽出する」のように、よく一緒に現れる語の組を集めて候補にする方法がある（ただしコロケーションには「雨が降る」のように字義どおりのものも多い）。
 - 日本語の慣用句コーパス OpenMWE (Hashimoto and Kawahara, 2008) は、慣用句 146 個の約 10 万例に慣用・字義のラベルを付けたもの。文字コードは EUC-JP。利用条件は BSD 3 条項に似た再配布可のライセンスで、Web の文を集めたものなので削除の依頼があれば利用者にも削除を求めるとされている。tohoku-nlp/bert-base-japanese-v3 と Qwen3-4B-Instruct-2507 は Apache 2.0、fugashi は MIT、unidic-lite はパッケージが MIT で、同梱の UniDic は GPL、LGPL、BSD から選べる。
 
@@ -839,7 +839,7 @@ for w in ["ラジオ", "映画", "放送", "電話", "汽車", "馬車", "書生
 - 意味の変化を調べる前に、まず頻度の変化を見る。新しい事物の登場（ラジオ、映画）や、すたれた事物（馬車、書生）の減少は頻度に表れる。ただし、汽車や細君のように、ほとんど変わらない語もある。
 - 時代の情報として、ここでは作者の生年を使った。作品の発表年が分かるコーパス（新聞、雑誌、国会会議録）なら、より正確に分けられる。
 - 時代による違いと、ジャンルや作者の違いは混ざる。特定の作品にしか出ない語（登場人物の名前など）が上位に来やすいので、各作品から使う量をそろえ、1 作品あたりの回数に上限を設け、固有名詞を除いている。
-- 新字新仮名の作品に絞っても、送り仮名や漢字・片仮名の選び方は作者ごとに残る。減った語の「楽み」「深切」「起原」「差支」、増えた語の「バカ」「ムリ」「フシギ」「全て」は、語の増減ではなく表記の違いである。これを避けるには、表層形ではなく UniDic の語彙素 (`w.feature.lemma`) で数える。
+- 新字新仮名の作品に絞っても、送り仮名や漢字・片仮名の選び方は作者ごとに残る。減った語の「楽み」「深切」「起原」「差支」、増えた語の「バカ」「ムリ」「フシギ」「全て」は、語の増減ではなく表記の違いである。これを避けるには、表層形ではなく UniDic の語彙素 (`w.feature.lemma`) で数える。外来語の語彙素は「ラジオ-radio」のように英語の綴りが付くので、`w.feature.lemma.split("-")[0]` のように切って使う。
 - ここでの「100 万語あたり」の分母は延べ語数ではなく、数えた普通名詞の回数（1 作品あたりの上限つき）の合計である。全トークンに対する割合とは値が違う。
 - 形態素解析の単位にも注意する。UniDic では「自動車」が「自動 / 車」に分かれるので、そのままでは数えられない。
 - 日本語の本格的な通時コーパスには、国立国語研究所の日本語歴史コーパス (CHJ) や昭和・平成書き言葉コーパスがある（利用には申請が必要）。
@@ -1098,7 +1098,7 @@ for t in ["原子", "同志", "活動", "放送"]:
     print(f"{t}\n   旧い時代に特徴的: {' '.join(lost)}\n   新しい時代に特徴的: {' '.join(gained)}")
 ```
 
-- 出力の「類似度」は、旧い時代と新しい時代の PPMI ベクトルのコサイン類似度である。
+- 出力の「類似度」は、旧い時代と新しい時代の PPMI ベクトルのコサイン類似度である。「同志社」も「同志 / 社」に分かれて数えられるので、「同志」の旧い時代の共起語の 1 位に「社」が出ていて、類似度もその影響を受けている。
 - PPMI のベクトルは、各次元が「どの語と共起するか」をそのまま表す。時代が違っても次元の意味が同じなので、位置合わせなしで比べられ、どの共起語が変化に効いたかも読める。
 - word2vec のような密なベクトルより、変化の中身を説明しやすい。「原子」と「爆弾」の共起が増えた、のように具体的な根拠を示せる。
 - 頻度の低い語どうしの PMI は不安定に大きくなる。共起回数の下限を設ける、平滑化する、といった対処が要る。
@@ -1181,7 +1181,7 @@ for w in ["原子", "同志"]:
     for p in range(len(PERIODS)):
         if f"{w}_{p}" in wv:
             near = [x for x, _ in wv.most_similar(f"{w}_{p}", topn=12) if "_" not in x][:7]
-            print(f"{w} ({labels[p]} 年生まれの作者): {' '.join(near)}")
+            print(f"{w}（{labels[p]} 年生まれの作者）: {' '.join(near)}")
 ```
 
 - 対象語だけを時代別の別の単語として扱い、1 つのモデルで学習する。全時代が同じベクトル空間に入るので、位置合わせによる誤差が生じない。
@@ -1215,7 +1215,7 @@ def era(meta):
         return None
     return "旧" if 1850 <= int(year) < 1880 else "新" if 1895 <= int(year) < 1930 else None
 
-# 対象語を含む文 (用例) を、時代ごとに最大 150 件ずつ集める
+# 対象語を含む文（用例） を、時代ごとに最大 150 件ずつ集める
 usages = {(t, e): [] for t in TARGETS for e in ["旧", "新"]}
 order = list(range(len(ds))); random.shuffle(order)
 for i in order:
@@ -1239,7 +1239,7 @@ model = AutoModel.from_pretrained(name).eval()
 
 @torch.no_grad()
 def usage_vectors(word, sentences, batch_size=32):
-    """文の中の対象語の位置にあたるトークンのベクトル (最終層) と、ベクトルを取れた文を返す"""
+    """文の中の対象語の位置にあたるトークンのベクトル（最終層） と、ベクトルを取れた文を返す"""
     word_ids = tokenizer(word, add_special_tokens=False)["input_ids"]
     vectors, kept = [], []
     for i in range(0, len(sentences), batch_size):
@@ -1263,7 +1263,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_distances
 
 def prt(a, b):
-    """時代ごとの平均ベクトル (プロトタイプ) どうしの距離"""
+    """時代ごとの平均ベクトル（プロトタイプ） どうしの距離"""
     return float(cosine_distances(a.mean(0, keepdims=True), b.mean(0, keepdims=True))[0, 0])
 
 def apd(a, b):
@@ -1271,7 +1271,7 @@ def apd(a, b):
     return float(cosine_distances(a, b).mean())
 
 def jsd(a, b, k=4):
-    """全用例をクラスタリングして、各クラスタ (≒ 用法) の割合の分布を時代間で比べる (Jensen-Shannon ダイバージェンス)"""
+    """全用例をクラスタリングして、各クラスタ（≒ 用法） の割合の分布を時代間で比べる（Jensen-Shannon ダイバージェンス）"""
     labels = KMeans(k, n_init=10, random_state=0).fit_predict(np.vstack([a, b]))
     p = np.bincount(labels[:len(a)], minlength=k) / len(a); q = np.bincount(labels[len(a):], minlength=k) / len(b)
     m = (p + q) / 2
@@ -1303,7 +1303,7 @@ show_clusters("原子")
 - 「同志」は、単語ベクトルでは大きく変化して見えたが、ここではほとんど差が出ない。用例を読むと、どちらの時代も「若いもの同志」のような「同士」の意味の用例が多く、政治的な用法は一部にすぎない。少数の新しい用法は、平均や距離の指標には表れにくい。
 - 用例は文字列の一致 (`t in s`) で集めているので、「同志社大学」「原子力」のように対象語を含む別の語も混ざる（UniDic でも「同志社」は「同志 / 社」に分かれるので、トークンの照合でも除けない）。出力のクラスタ 3 はほぼ「同志社大学」である。きちんと調べるなら、形態素解析をして、直後が「社」「力」などでない用例だけを使う。
 - 学習済みの BERT は現代語のテキストで学習されている。古い時代の文章や表記には弱く、文体の違いが「意味の変化」として表れてしまうことがある。
-- 用例の数が少ないと、どの指標も不安定になる。時代ごとに 100 件以上を目安にし、1 つの作品に偏らないように集める。ここでは「原子」の旧い時代の用例が 41 件しかなく、JSD が最大になっているのは件数の少なさのせいかもしれない。
+- 用例の数が少ないと、どの指標も不安定になる。時代ごとに 100 件以上を目安にし、1 つの作品に偏らないように集める。ここでは「原子」の旧い時代の用例が 41 件しかなく、値はぶれやすい。ただし用法が変わらなくても件数の少なさだけで出る JSD は 0.07 程度までで（多項分布で模擬した 99 パーセンタイル）、クラスタを見ても「原子爆弾」「原子物理学」の用法が増えているので、最大の 0.321 は用法の変化を反映している。
 - クラスタは語義と一致するとは限らない。文体や構文の違いで分かれることも多いので、必ず用例を読んで確かめる。
 
 ## 意味変化の検出手法を評価データで比べる (SemEval-2020 Task 1) {semantic_change_eval}
@@ -1323,7 +1323,7 @@ from scipy.stats import spearmanr
 
 base = "semeval2020_ulscd_eng/"
 gold = dict(line.split("\t") for line in open(base + "truth/graded.txt").read().strip().split("\n"))
-gold = {w: float(v) for w, v in gold.items()}                 # 対象語 37 語と、人手の注釈から求めた変化の度合い (0〜1)
+gold = {w: float(v) for w, v in gold.items()}                 # 対象語 37 語と、人手の注釈から求めた変化の度合い（0〜1）
 corpora = {}
 for name, path in [("1810-1860", "corpus1/lemma/ccoha1.txt.gz"), ("1960-2010", "corpus2/lemma/ccoha2.txt.gz")]:
     with gzip.open(base + path, "rt", encoding="utf-8") as f:
@@ -1360,7 +1360,7 @@ frequency = {w: abs(np.log(count[1][w] / count[0][w])) for w in gold}
 
 ```python
 words = sorted(gold)
-for name, scores in [("頻度の変化 (ベースライン)", frequency), ("近傍語の入れ替わり", neighbor), ("位置合わせ + コサイン距離", procrustes)]:
+for name, scores in [("頻度の変化（ベースライン）", frequency), ("近傍語の入れ替わり", neighbor), ("位置合わせ + コサイン距離", procrustes)]:
     r = spearmanr([gold[w] for w in words], [scores[w] for w in words])
     print(f"{name}: Spearman = {r.statistic:.3f} (p = {r.pvalue:.3f})")
 
@@ -1371,7 +1371,7 @@ for w in ["plane_nn", "tip_vb", "chairman_nn"]:
 ```
 
 - SemEval-2020 Task 1 は、2 つの時代のコーパスと、対象語ごとの変化の度合い（人手の注釈から計算）を提供する。手法の出したスコアとの順位相関 (Spearman) で評価する。英語のほか、ドイツ語、ラテン語、スウェーデン語がある。
-- 対象語が 37 語しかないので、相関係数の信頼区間は広い。0.1 程度の差は、乱数シードを変えるだけで入れ替わる。複数のシードと複数の言語で確かめる。
-- 「頻度が変わった語は意味も変わった」という単純なベースラインと必ず比べる。これを大きく超えられない手法は、意味ではなく頻度を見ているだけかもしれない。
+- 対象語が 37 語しかないので、相関係数の信頼区間は広い。この出力でも、どの手法の相関も 5% 水準では有意でない（位置合わせ 0.301、p = 0.071）。0.1 程度の差は、乱数シードを変えるだけで入れ替わる。複数のシードと複数の言語で確かめる。
+- 「頻度が変わった語は意味も変わった」という単純なベースラインと必ず比べる。これを大きく超えられない手法は、意味ではなく頻度を見ているだけかもしれない（この出力では頻度の変化は負の相関 -0.279 だった）。
 - このタスクでは、単語ベクトルを位置合わせする古典的な方法が、文脈化ベクトルを使う方法と同等以上の成績を出したことが知られている。新しい手法が常に良いとは限らない。
 - 日本語には、日本語歴史コーパス (CHJ) と現代日本語書き言葉均衡コーパス (BCCWJ) を使った評価データ JaSemChange がある（Ling ら「Construction and Analysis of Evaluation Dataset for Japanese Lexical Semantic Change Detection」自然言語処理 31(4), 2024。GitHub の tmu-nlp/JapaneseLSCDataset）。用例は検索用の ID で配布されているので、本文を得るにはコーパスの利用申請が必要。
