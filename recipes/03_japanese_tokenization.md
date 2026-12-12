@@ -25,7 +25,7 @@ print(tagger.parse("すもももももももものうち"))
 ```
 
 - `unidic-lite` は軽量版の UniDic。最新のフル版は `pip install unidic && python -m unidic download`（約 1GB）。
-- UniDic は短単位なので「で / あっ / た」のように助動詞の連なりなどが細かく切れる（複合名詞の「国立国会図書館」なども 4 語に分かれる）。長めの単位が欲しければ Sudachi の C モード（「選挙管理委員会」が 1 語になる。ただし「国立国会図書館」は C モードでも「国立 / 国会 / 図書館」）や IPA 辞書を使う。
+- UniDic は短単位なので「で / あっ / た」のように付属語（助動詞と補助動詞）の連なりなどが細かく切れる（複合名詞の「国立国会図書館」なども 4 語に分かれる）。長めの単位が欲しければ Sudachi の C モード（「選挙管理委員会」が 1 語になる。ただし「国立国会図書館」は C モードでも「国立 / 国会 / 図書館」）や IPA 辞書を使う。
 - `lemma` は語彙素（「だ」「有る」「トンネル-tunnel」のように代表表記になる）。活用を戻しただけの形が欲しければ `orthBase` を使う。
 
 ## 分かち書きする {wakati}
@@ -72,7 +72,7 @@ def content_words(text):
     words, prev = [], None
     for w in tagger(text):
         f = w.feature
-        aux = f.pos2 == "非自立可能" and prev is not None and prev.feature.pos2 == "接続助詞"  # 「見ている」「散っていく」の補助用言
+        aux = f.pos2 == "非自立可能" and prev is not None and prev.feature.lemma == "て"  # 「見ている」「散っていく」の補助用言（「読んで」の「で」も lemma は「て」）
         prev = w
         if f.pos1 not in KEEP or f.pos2 == "数詞" or f.lemma in STOP_LEMMA or aux:
             continue
@@ -84,8 +84,7 @@ print(content_words("大切なことを話す。天気が良いので映画を�
 ```
 
 - UniDic の `非自立可能` は「補助用言にもなりうる」という語彙の属性で、文中での使われ方は表さない。`pos2 == "非自立可能"` で一律に落とすと、「天気が良い」の「良い」や「映画を見る」の「見る」のような本動詞・本形容詞まで消える。一方「こと」「もの」は普通名詞なので、この条件では落ちない。
-- そこで、機能語的な語は語彙素 (`lemma`) のストップリストで落とし、「見ている」「散っていく」のように「て」に続く非自立可能の用言だけを補助用言として落としている。
-
+- そこで、機能語的な語は語彙素 (`lemma`) のストップリストで落とし、「見ている」「散っていく」のように「て」に続く非自立可能の用言だけを補助用言として落としている。「降れば行く」「暑いけど良い」のように、ほかの接続助詞に続く用言は残す。「飲んでもいい」のように「て」と補助用言の間に「も」などが入る形は扱っていない（「良い」が残る）。
 - IPA 辞書の場合は `pos2`（品詞細分類 1、`GenericTagger` では `f[1]`）が「非自立」「接尾」「代名詞」「数」のものを除く。
 
 ## 漢字の読みを取得してふりがな（ルビ）を付ける {furigana}
@@ -768,7 +767,7 @@ for m in tokenizer.tokenize("国立国会図書館で資料を読んだ", SplitM
     print(m.surface(), m.part_of_speech()[:2], m.dictionary_form(), m.reading_form(), sep="\t")
 ```
 
-- A は UniDic 短単位相当、C は固有表現相当。検索なら A と C の両方を索引に入れると再現率と適合率を両立しやすい。
+- A は UniDic 短単位相当、C は辞書にある長い複合語や固有表現を 1 語にする（辞書にない「国立国会図書館」は C でも分かれる）。検索なら A と C の両方を索引に入れると再現率と適合率を両立しやすい。
 - 語彙を増やすには `sudachidict_full` を入れて `Dictionary(dict="full")`。
 
 ## Sudachi の正規化形で表記ゆれを吸収する {sudachi_normalize}

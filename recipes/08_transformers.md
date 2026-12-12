@@ -69,7 +69,7 @@ import torch
 from transformers import AutoModelForSequenceClassification, PreTrainedTokenizerFast
 
 name = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"   # 多言語 NLI モデル
-# transformers 5 系の DebertaV2Tokenizer は全角の記号や英数字を [UNK] にしてしまう (issue #49622) ので、tokenizer.json から直接読む
+# transformers 5.24 までの DebertaV2Tokenizer は全角の記号や英数字を [UNK] にしてしまう (issue #49622) ので、tokenizer.json から直接読む
 tokenizer = PreTrainedTokenizerFast.from_pretrained(name)
 model = AutoModelForSequenceClassification.from_pretrained(name).eval()
 print(model.config.id2label)
@@ -95,9 +95,9 @@ for claim in ["売上高は増加した。", "営業利益は増加した。", "
 ```
 
 - NLI は「ゼロショット分類」「事実整合性の評価」「言い換えの検証」などの部品として広く使われる。
-- 語彙の重なりが大きいと含意と判定しやすい、といった表面的なヒューリスティックへの依存 (McCoy et al., 2019 の HANS) や、仮説文だけに含まれる手がかり（アノテーションのアーティファクト、Gururangan et al., 2018）への依存が知られている。過信は禁物。
+- 語彙の重なりが大きいと含意と判定しやすい、といった表面的なヒューリスティックへの依存 （McCoy et al., 2019 の HANS） や、仮説文だけに含まれる手がかり（アノテーションのアーティファクト、Gururangan et al., 2018）への依存が知られている。過信は禁物。
 - 日本語のデータセットには JNLI (JGLUE)、JSICK、JaNLI などがある。
-- mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.23 で確認、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。2026 年 12 月の 5.27.0 では `AutoTokenizer` でも正しく分割されることを確かめた（上流で修正済み）ので、5.27 以降ならこの回避策は不要。
+- mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.24 で起き、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。5.25.0 以降では `AutoTokenizer` でも正しく分割されることを確かめた（上流で修正済み）ので、5.25 以降ならこの回避策は不要。
 - JNLI で文ペアの分類器を学習し、仮説文だけで学習したモデルと比べてデータの偏りを確かめる例は、意味解析の章の「文ペアを分類する BERT を学習し、仮説文だけでどこまで当たるかを調べる（含意関係認識、JNLI）」を参照。
 
 ## 次に来るトークンの確率分布を見る {next_token_probs}
@@ -132,7 +132,7 @@ def next_tokens(prefix, k=6):
     probs = torch.softmax(logits, dim=-1)
     top = torch.topk(probs, k)
     entropy = -(probs * torch.log2(probs + 1e-12)).sum().item()
-    print(f"{prefix} … (エントロピー {entropy:.2f} bit)")
+    print(f"{prefix} …（エントロピー {entropy:.2f} bit）")
     print("   ", "  ".join(f"{tokenizer.decode(i)!r}:{p:.2f}" for p, i in zip(top.values.tolist(), top.indices.tolist())))
 
 for prefix in ["日本の首都は", "むかしむかし、あるところに", "今日の天気は", "1+1="]:
@@ -271,13 +271,13 @@ print(pd.DataFrame(rows).to_string(index=False))
 import torch
 from transformers import AutoConfig, AutoModel, AutoModelForCausalLM
 
-# 生成モデルは、生成に使う AutoModelForCausalLM で読み、出力層 (LM ヘッド) まで含めて数える
+# 生成モデルは、生成に使う AutoModelForCausalLM で読み、出力層（LM ヘッド）まで含めて数える
 for name, cls in [("intfloat/multilingual-e5-small", AutoModel), ("google-bert/bert-base-uncased", AutoModel),
                   ("sbintuitions/sarashina2.2-0.5b-instruct-v0.1", AutoModelForCausalLM)]:
     model = cls.from_pretrained(name, dtype=torch.float32)
     n = sum(p.numel() for p in model.parameters())
     emb = model.get_input_embeddings().weight.numel()
-    print(f"{name:46} {n / 1e6:7.1f}M パラメータ (うち埋め込み {emb / n:.0%})  float32 で {model.get_memory_footprint() / 1e9:.2f} GB")
+    print(f"{name:46} {n / 1e6:7.1f}M パラメータ（うち埋め込み {emb / n:.0%}）  float32 で {model.get_memory_footprint() / 1e9:.2f} GB")
 ```
 
 ```python
@@ -464,8 +464,8 @@ random.seed(0); np.random.seed(0); torch.manual_seed(0)
 # 青空文庫の作品のテキストを整形したもの（globis-university/aozorabunko-clean、データセットは CC BY 4.0。
 # ここで使う作品は「作品著作権フラグ」が「なし」の、著作権の切れたもの）
 ds = load_dataset("globis-university/aozorabunko-clean", split="train")
-# 1 行は「1 作品 × 1 人物」で、人物には翻訳者・校訂者なども含まれる。著者の行だけを残し、作品ごとに 1 つにまとめる
-# （そうしないと、共著や翻訳の作品の同じ本文が学習用と評価用の両方に入る）
+# このデータは作品ごとに 1 行（重複除去済み）で、ほぼすべてが著者の行（翻訳者の行が 4 つ）。
+# 著者の行だけを残し、念のため作品 ID でまとめる
 def works_by_author(kana):
     works = {}
     for ex in ds:
@@ -478,13 +478,13 @@ kyu_works = works_by_author("新字旧仮名")
 kyu = [ex for ex, _ in kyu_works]
 shin = [ex for ex, _ in works_by_author("新字新仮名")]
 
-# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける。共著の作品は、著者の誰かが評価用なら評価用に置く
+# 作者単位で、追加学習に使う作者（8 割）と評価だけに使う作者（2 割）に分ける
 authors = sorted({a for _, au in kyu_works for a in au})
 random.Random(0).shuffle(authors)
 test_authors = set(authors[:len(authors) // 5])
 kyu_train = [ex for ex, au in kyu_works if not au & test_authors]
 kyu_test = [ex for ex, au in kyu_works if au & test_authors]
-print(f"旧仮名の作品: 学習用 {len(kyu_train)} 作品 / 評価用 {len(kyu_test)} 作品 (作者 {len(test_authors)} 人)")
+print(f"旧仮名の作品: 学習用 {len(kyu_train)} 作品 / 評価用 {len(kyu_test)} 作品（作者 {len(test_authors)} 人）")
 
 def paragraphs(works, min_len=20):
     return [p.strip() for ex in works for p in ex["text"].split("\n") if len(p.strip()) >= min_len]
@@ -521,7 +521,7 @@ def sample_paras(works, k=3000):
     p = paragraphs(works); random.Random(0).shuffle(p); return p[:k]
 wiki = load_dataset("wikimedia/wikipedia", "20231101.ja", split="train", streaming=True)   # CC BY-SA 3.0 / GFDL
 wiki_paras = [p for a in wiki.take(300) for p in a["text"].split("\n") if len(p) >= 20]
-eval_chunks = {"旧仮名 (評価用の作者)": chunks(sample_paras(kyu_test), 1000),
+eval_chunks = {"旧仮名（評価用の作者）": chunks(sample_paras(kyu_test), 1000),
                "新仮名の文学作品": chunks(sample_paras(shin), 1000),
                "Wikipedia": chunks(wiki_paras, 1000)}
 print("学習:", len(train_chunks), "列", {k: len(v) for k, v in eval_chunks.items()})
@@ -679,7 +679,7 @@ idx = {w: np.where(works == w)[0] for w in uniq}
 diff = correct["追加学習した BERT"].mean(0) - correct["元の BERT"].mean(0)   # 段落ごとに、3 シードの平均の差
 rng = np.random.default_rng(0)
 boot = [np.mean(np.concatenate([diff[idx[w]] for w in rng.choice(uniq, len(uniq))])) for _ in range(2000)]
-print(f"正解率の差 {diff.mean():+.3f}  95% 信頼区間 [{np.percentile(boot, 2.5):+.3f}, {np.percentile(boot, 97.5):+.3f}]  (作品 {len(uniq)} 件)")
+print(f"正解率の差 {diff.mean():+.3f}  95% 信頼区間 [{np.percentile(boot, 2.5):+.3f}, {np.percentile(boot, 97.5):+.3f}]  （作品 {len(uniq)} 件）")
 ```
 
 - 事前学習済みのモデルを、ラベルのない分野のテキストでマスク言語モデルとして学習し直してから微調整する方法は、ドメイン適応事前学習 (domain-adaptive pretraining) と呼ばれる (Gururangan et al., 2020)。医療・法律・社内文書などでも、テキストを差し替えれば同じ手順で使える。
@@ -721,7 +721,7 @@ train_texts, val_texts = texts[:-500], texts[-500:]   # 最後の 500 記事は�
 json.dump({"dataset": "wikimedia/wikipedia", "config": "20231101.ja", "revision": WIKI_REV, "max_chars": 2000,
            "train_ids": [a["id"] for a in arts[:-500]], "val_ids": [a["id"] for a in arts[-500:]]},
           open("corpus_manifest.json", "w"))
-print(len(train_texts), "記事 (学習) /", len(val_texts), "記事 (検証)", f"学習データ {sum(map(len, train_texts)) / 1e6:.1f}M 文字")
+print(len(train_texts), "記事（学習） /", len(val_texts), "記事（検証）", f"学習データ {sum(map(len, train_texts)) / 1e6:.1f}M 文字")
 
 # 分野の違う評価用テキスト: 青空文庫の新字新仮名の作品（globis-university/aozorabunko-clean、CC BY 4.0。
 # 収録作品は著作権の切れたもの）。学習には一切使わない
@@ -730,7 +730,7 @@ aozora = load_dataset("globis-university/aozorabunko-clean", split="train", stre
 works = [w for w in aozora.shuffle(seed=0, buffer_size=2000).take(1000) if w["meta"]["文字遣い種別"] == "新字新仮名"]
 ood_texts = ["\n".join(p.strip() for p in w["text"].split("\n") if len(p.strip()) >= 20)[:2000] for w in works]
 ood_texts = [t for t in ood_texts if len(t) >= 300][:300]
-print(len(ood_texts), "作品 (青空文庫、評価用)")
+print(len(ood_texts), "作品（青空文庫、評価用）")
 ```
 
 ```python
@@ -777,7 +777,7 @@ train_ds, _ = to_blocks(train_texts)                 # Colab で 1 分ほど（2
 eval_ds, tok_per_char = {}, {}
 eval_ds["wiki"], tok_per_char["wiki"] = to_blocks(val_texts)
 eval_ds["aozora"], tok_per_char["aozora"] = to_blocks(ood_texts)
-print(f"学習 {len(train_ds)} ブロック ({len(train_ds) * BLOCK / 1e6:.1f}M トークン)  評価", {k: len(v) for k, v in eval_ds.items()}, "ブロック")
+print(f"学習 {len(train_ds)} ブロック（{len(train_ds) * BLOCK / 1e6:.1f}M トークン）  評価", {k: len(v) for k, v in eval_ds.items()}, "ブロック")
 print("1 トークンあたりの文字数", {k: round(1 / v, 2) for k, v in tok_per_char.items()})
 
 # 比較の基準: 文脈を見ずに出現頻度だけで予測するモデル（ユニグラム）の損失
@@ -827,7 +827,7 @@ trainer.save_model("gpt-ckpt/checkpoint-0")
 t0 = time.time()
 trainer.train()                                      # T4 で 15〜20 分（最初に出る loss_type=None の警告は無害）
 seen = trainer.state.global_step * args.per_device_train_batch_size * BLOCK
-print(f"学習 {time.time() - t0:.0f} 秒、{trainer.state.epoch:.1f} エポック (延べ {seen / 1e6:.1f}M トークン、パラメータ数の {seen / model.num_parameters():.1f} 倍)、"
+print(f"学習 {time.time() - t0:.0f} 秒、{trainer.state.epoch:.1f} エポック（延べ {seen / 1e6:.1f}M トークン、パラメータ数の {seen / model.num_parameters():.1f} 倍）、"
       f"GPU メモリの最大使用量 {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
 for h in trainer.state.log_history:               # 評価の結果は評価用のデータごとに別の行で記録されるので、ステップでまとめる
     if any(k.startswith("eval_") for k in h):
@@ -893,7 +893,7 @@ def unigram_lp(texts):
     return np.array([unigram_logp[x].sum() for x in tokenizer(texts)["input_ids"]])
 for k, v in pairs.items():
     g, b = unigram_lp([g for g, _ in v]), unigram_lp([b for _, b in v])
-    print(f"ユニグラムでの最小対 ({k}) の正解率 {score(g, b).mean():.3f}  (同点 {np.isclose(g, b, rtol=0, atol=1e-6).sum()} 組)")
+    print(f"ユニグラムでの最小対（{k}）の正解率 {score(g, b).mean():.3f}  （同点 {np.isclose(g, b, rtol=0, atol=1e-6).sum()} 組）")
 ```
 
 ```python
@@ -906,8 +906,8 @@ for s in [0] + SAVE_AT:
     r = {"step": s}
     for k in ["wiki", "aozora"]:
         r[f"PPL ({k})"] = math.exp(log[s][f"eval_{k}_loss"])
-        r[f"bit/文字 ({k})"] = log[s][f"eval_{k}_loss"] * tok_per_char[k] / math.log(2)
-    r |= {f"最小対 ({k})": c.mean() for k, c in correct[s].items()}
+        r[f"bit/文字（{k}）"] = log[s][f"eval_{k}_loss"] * tok_per_char[k] / math.log(2)
+    r |= {f"最小対（{k}）": c.mean() for k, c in correct[s].items()}
     rows.append(r)
 df = pd.DataFrame(rows).set_index("step")
 print(df.round(3).to_string())
@@ -949,9 +949,9 @@ for s in [0, 200, 1000, 5000]:
 
 - 公開されている事前学習済みモデルは学習データが膨大で、評価に使う文が学習データに入っていたかどうかも確かめにくい。言語獲得や学習データの影響を調べる研究では、ここのようにコーパスを自分で決めてゼロから学習する。データセットの `revision`、記事の一覧 (`corpus_manifest.json`)、トークナイザー、乱数の種、ライブラリの版を残しておけば、同じ条件で学習し直せる。学習データを操作する実験（ある構文を含む文を除く、分野の比率を変えるなど）は、`train_texts` を差し替えて同じコードで比べる（ここでは試していない）。学習途中のチェックポイントを公開して同じ目的に使えるようにしたモデル群に Pythia (Biderman et al., 2023) がある。
 - このコーパスの性質も記録しておく。各記事の先頭 2,000 文字だけを使うので、記事の冒頭（「〜は、…である。」という定義の文や概要）に偏る。ストリーミングの `shuffle` は 10,000 件のバッファの中で混ぜるだけの近似で、Wikipedia 全体から一様に選んだ標本ではない。どちらも記事の一覧があれば後から確かめられるが、論文などでは「無作為に選んだ記事」とは書かない。
-- 学習ループは Trainer に任せ、`DataCollatorForLanguageModeling(mlm=False)` が `labels` に `input_ids` の写しを入れる（1 つずらすのはモデルの中）。このコレーターはパディングのトークンと同じ ID のラベルを -100（損失に入れない）にするので、よく見る `pad_token = eos_token` にすると、記事の区切りの `<|endoftext|>` もすべて学習されなくなる。ここでは `<|pad|>` を別に作った。評価と保存のステップはコールバックで指定し、`save_only_model=True` でチェックポイントをモデルの重みだけ（1 つ 54MB、9 つで約 480MB）にした。オプティマイザーの状態がないので、これらのチェックポイントから学習を再開することはできない。
+- 学習ループは Trainer に任せ、`DataCollatorForLanguageModeling(mlm=False)` が `labels` に `input_ids` の写しを入れる（1 つずらすのはモデルの中）。このコレーターはパディングのトークンと同じ ID のラベルを -100（損失に入れない）にするので、よく見る `pad_token = eos_token` にすると、記事の区切りの `<|endoftext|>` もすべて学習されなくなる。ここでは `<|pad|>` を別に作った。評価と保存のステップはコールバックで指定し、`save_only_model=True` でチェックポイントをモデルの重みだけ（13.8M パラメータの float32 で 1 つ約 55MB、9 つで約 500MB）にした。オプティマイザーの状態がないので、これらのチェックポイントから学習を再開することはできない。
 - 5,000 ステップ（2.2 エポック）で、学習に使っていない Wikipedia の記事の PPL は 39.7、学習に一切使っていない青空文庫の作品は 153.9 だった。語彙が Wikipedia から作られているので青空文庫は 1 トークンあたりの文字数が少なく（1.35 文字。Wikipedia は 1.55 文字。語彙 8,000 では「吾輩」「人工知能」も 1 文字ずつに分かれる）、トークンあたりの PPL では比べられない。1 文字あたりのビット数にそろえると Wikipedia 3.42 bit、青空文庫 5.40 bit で、ユニグラム（6.99 bit、8.22 bit）からの下がり方は Wikipedia の方が大きい。学習データの分野の違いがそのまま評価に出る。
-- 学習前の損失 9.008 は、語彙 8,000 の一様分布の log 8000 = 8.987 にほぼ等しい。大きく離れていれば、ラベルのずらし方や初期化を疑う。学習の損失（直前 250 ステップの平均）は 2,000 ステップでは検証より 0.033 高かったが、3,500 ステップで 0.059、5,000 ステップで 0.182 低くなった。同じデータを 2 周以上したことによる過学習の始まりで、これ以上ステップを増やすならデータも増やす。学習したトークンは延べ 41.0M（重複しないのは 18.8M）で、パラメータ数 13.8M の約 3 倍しかない。Chinchilla (Hoffmann et al., 2022) は 70B パラメータを 1.4 兆トークン（約 20 倍）で学習しており、それに比べるとデータがかなり少ない。データ量をそろえて比べる研究では、この比も条件として書いておく。エンコーダー・デコーダーをゼロから学習する例は、機械翻訳の章の「Transformer の翻訳モデルをゼロから学習する」にある。
+- 学習前の損失 9.008 は、語彙 8,000 の一様分布の log 8000 = 8.987 にほぼ等しい。大きく離れていれば、ラベルのずらし方や初期化を疑う。学習の損失（直前 250 ステップの平均）は 2,000 ステップでは検証より 0.033 高かったが、3,500 ステップで 0.059、5,000 ステップで 0.182 低くなった。データの 2 周目に入ってからの過学習の始まり（3,500 ステップは約 1.5 エポック）で、これ以上ステップを増やすならデータも増やす。学習したトークンは延べ 41.0M（重複しないのは 18.8M）で、パラメータ数 13.8M の約 3 倍しかない。Chinchilla (Hoffmann et al., 2022) は 70B パラメータを 1.4 兆トークン（約 20 倍）で学習しており、それに比べるとデータがかなり少ない。データ量をそろえて比べる研究では、この比も条件として書いておく。エンコーダー・デコーダーをゼロから学習する例は、機械翻訳の章の「Transformer の翻訳モデルをゼロから学習する」にある。
 - 文法の最小対の正解率は、最後のチェックポイントで格助詞の置き換え 0.917（95% 信頼区間 [0.883, 0.947]）、隣り合う形態素の入れ替え 0.970 ([0.950, 0.987]) だった。ただし重みがランダムな学習前のモデルでも 0.687 と 0.633、文脈を見ないユニグラムでも 0.640 と 0.635 になる（語順の 300 組のうち 87 組はトークンの集合が同じでユニグラムでは区別できず、0.5 と数えた）。トークン数や語の頻度の違いだけで選べる組があるので、0.5 ではなく、このような対照と比べる。この 1 回の実行（種は 1 つ、各 300 組）では、200 ステップで語順 0.873 ([0.837, 0.910]) に対して助詞 0.760 ([0.713, 0.807]) と、助詞の方が遅れて上がった。2 つの課題は対照の水準も違うので、獲得の順序として主張するには、種を変えた複数の実行と人手で確かめた最小対が要る。
 - 最小対は検証用の記事の文から機械的に作ったもので、人手で確かめていない。「が」と「を」を入れ替えても文法的なままの組や、1 組の差が助詞以外の要因で決まる組も混ざりうる。系統的に調べるなら、言語モデルの確率と内部を調べるの章の「言語モデルの文法知識を最小対で調べる (BLiMP / JBLiMP)」のような人手で作った最小対を使う。生成文は、学習前はでたらめなトークンの列、200 ステップと 1,000 ステップでは記号や断片が並ぶだけで、5,000 ステップで「日本の首都は、東京都千代田区にある。」のあとに「概要」のような Wikipedia の見出しが続く文章になった（各チェックポイントで 1 回ずつサンプリングしただけなので、傾向として見る程度にとどめる）。
 - 13.8M パラメータで、GPU メモリの最大使用量は 2.6 GB。数値と生成文は、検証の GPU（T4 と同じ float16 の経路）での 1 回の結果で、学習のセルは 326 秒（うち `trainer.train()` は 308 秒）だった。T4 はこれより遅い。GPU が違うと計算の細部が変わり、生成文などは別のものになりうる。版をそろえるなら `!pip install -q transformers==5.22.1 datasets==4.8.5` のように固定する（検証は transformers 5.22.1、datasets 4.8.5、tokenizers 0.23.3、torch 2.14.1）。
@@ -1034,7 +1034,7 @@ print(pd.DataFrame(rows).to_string(index=False))
 ```
 
 - 1 行目と 2 行目はどちらも 8 件で 1 回更新する。勾配累積では小分けの損失を累積回数で割る。バッチを分けると、同時に保持する中間結果（活性化）が減る。
-- 「固定分」は、更新の合間にも持ち続けている重み・勾配・Adam の 2 つの状態の量で、float32 なら 1 パラメータあたり 16 バイトになる。このモデル（約 9 千万パラメータ）では 16 バイト × 9.06e7 ≈ 1380 MiB で、表の 1403〜1460 MiB とほぼ合う。系列長 128 までの 4 行では、ピークの大半がこの固定分で、活性化などの上乗せ（ピーク − 固定分）は 350 MiB 程度しかない。そのため、バッチを 8 から 2 に分けても、チェックポイントを有効にしても、ピークは 20 MiB ほどしか減らない。
-- 活性化の差が見えるのは後ろの 2 行で、系列長を 512 にすると上乗せが 2216 MiB に増え、ピークは 3675 MiB になる。ここで勾配チェックポイントを有効にすると、上乗せは 340 MiB まで減り、そのかわり 1 回の更新は 0.70 秒から 0.93 秒に遅くなる（逆伝播のときに中間結果を計算し直すため）。2 行目と 3 行目（系列長 128）でも、チェックポイントで 0.25 秒が 0.28 秒になっている。
+- 「固定分」は、更新の合間にも持ち続けている重み・勾配・Adam の 2 つの状態の量で、float32 なら 1 パラメータあたり 16 バイトになる。このモデル（約 9 千万パラメータ）では 16 バイト × 9.08e7 ≈ 1385 MiB で、表の 1403〜1460 MiB とほぼ合う。系列長 128 までの 4 行では、ピーク − 固定分が 343〜347 MiB でほとんど変わらない。これはパラメータ 1 つ分の float32（9.08e7 × 4 バイト ≈ 346 MiB）にあたり、`optimizer.step()` の中で AdamW が作る一時領域とみられる（`fixed` は勾配が残った状態で測っていて、次の更新では勾配を先に捨てるので、活性化がこれより小さければピークは step で決まる）。つまり系列長 128 では、活性化はこの一時領域より小さくて表に出ていない。そのため、バッチを 8 から 2 に分けても、チェックポイントを有効にしても、ピークは 20 MiB ほどしか減らない。活性化だけを見たいなら、`loss.backward()` の直前で `torch.cuda.max_memory_allocated()` を取る。
+- 活性化の差が見えるのは後ろの 2 行で、系列長を 512 にすると上乗せが 2216 MiB に増え、ピークは 3675 MiB になる。ここで勾配チェックポイントを有効にすると、上乗せは 340 MiB まで減り（活性化が step の一時領域より小さくなり、ピークが step で決まるようになる）、そのかわり 1 回の更新は 0.70 秒から 0.93 秒に遅くなる（逆伝播のときに中間結果を計算し直すため）。2 行目と 3 行目（系列長 128）でも、チェックポイントで 0.25 秒が 0.28 秒になっている。
 - 4 行目は系列長を 32 に縮めた例で、ピークは 3 行目と同じ 1750 MiB のまま、末尾が切れた口コミが 5 件出る。系列長を縮めるのは、メモリよりも、収まらない入力が増えることに注意して決める。
 - ピークは PyTorch が割り当てた量で、CUDA のコンテキストやキャッシュの分は含まない（`!nvidia-smi` の値はこれより大きい）。計測は同じ 8 件を繰り返す教材用の設定で、分類精度を評価するには別の検証データが要る。数値は Colab の T4 での 1 回の実行。
