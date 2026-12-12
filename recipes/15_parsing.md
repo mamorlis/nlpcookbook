@@ -200,7 +200,7 @@ import subprocess
 from rhoknp import Document
 
 def kwja(text, model_size="base"):
-    """KWJA を実行して、解析結果を rhoknp の Document として返す（初回はモデルのダウンロードに数分かかる）"""
+    """KWJA を実行して、解析結果を rhoknp の Document として返す（初回はモデルのダウンロードを含めて 1 分ほどかかる）"""
     result = subprocess.run(["kwja", "--text", text, "--tasks", "char,word", "--model-size", model_size],
                             capture_output=True, text=True, check=True)
     return Document.from_knp(result.stdout)
@@ -731,7 +731,7 @@ for t in doc:
 - 1500 文・600 ステップ（CPU で 1〜2 分）でも UAS は 80% 台後半になる。全データで長く学習すればさらに上がる（ここでは試していない）。
 - `spacy train` は dev.spacy のスコアで `model-best` を選ぶ。その同じ dev.spacy で GiNZA と比べているので、自前のモデルにやや有利な比較になっている。きちんと比べるなら、選択に使っていないテストデータ (ja_gsd-ud-test) で評価する。
 - GiNZA のほうが低く出るのは、GiNZA が別のツリーバンク (UD Japanese-BCCWJ) の基準で学習されていて、単語分割やラベルの付け方が GSD と少し違うため。パーザの優劣ではなく、「評価データと同じ基準で学習したか」の差が出ている。
-- `spacy init config` に `--optimize accuracy` と`--gpu` を渡すと、事前学習済みの Transformer を使う設定になる（`spacy-transformers` を入れておく。入っていないと tok2vec の設定のままになる。`--pipeline` に transformer と書く必要はない）。そのうえで`spacy train` を GPU (`--gpu-id 0`) で実行すると精度が大きく上がる。
+- `spacy init config` に `--optimize accuracy` と `--gpu` を渡すと、事前学習済みの Transformer を使う設定になる（`spacy-transformers` を入れておく。入っていないと tok2vec の設定のままになる。`--pipeline` に transformer と書く必要はない）。そのうえで `spacy train` を GPU (`--gpu-id 0`) で実行すると精度が大きく上がる。
 - 単語分割は spaCy の日本語トークナイザ (SudachiPy) が行う。ツリーバンクの分割と合わない語は学習・評価で対応が取れないので、分割基準の一致が重要。
 - 自分の分野のデータを数百文アノテーションして追加学習すると、分野適応の効果が大きい。その場合は既存モデルの重みから始める（`[initialize]` や `source` の設定）。
 
@@ -878,7 +878,7 @@ trees[0].pretty_print()
 ```
 
 ```python
-# 「名詞句 + 助詞」の句（助詞をP, 助詞にP など）から、助詞の前の部分を項として取り出す
+# 「名詞句 + 助詞」の句（助詞をP、助詞にP など）から、助詞の前の部分を項として取り出す
 def arguments(tree):
     out = []
     for st in tree.subtrees(lambda t: t.label().startswith("助詞") and t.label().endswith("P")):
@@ -890,7 +890,7 @@ def arguments(tree):
 for t in trees:
     print(arguments(t))
 
-# 比較: MeCab + UniDic(fugashi)で分割すると、活用語尾の切り方が違うため品詞の推定が崩れる
+# 比較: MeCab + UniDic (fugashi) で分割すると、活用語尾の切り方が違うため品詞の推定が崩れる
 import fugashi
 tagger = fugashi.Tagger()
 uni = " ".join(w.surface for w in tagger(sents[1]))
@@ -900,7 +900,7 @@ print(r.stdout.strip())
 ```
 
 ```python
-# 英語は WSJ(Penn Treebank)モデル。入力はトークン化済み（句読点も空白で区切る）
+# 英語は WSJ (Penn Treebank) モデル。入力はトークン化済み（句読点も空白で区切る）
 en = ckylark_parse(["The quick brown fox jumped over the lazy dog near the river ."],
                    model="ckylark/data/wsj")[0]
 en.pretty_print()
