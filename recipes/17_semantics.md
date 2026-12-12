@@ -40,9 +40,9 @@ for bp in doc.base_phrases:
         for a in arguments:
             if isinstance(a, EndophoraArgument):
                 where = "同じ文" if a.base_phrase.sentence.sid == bp.sentence.sid else "別の文"
-                print(f"{bp.text} の{case}格 = {a.base_phrase.text} ({a.type.value}, {where})")
+                print(f"{bp.text} の{case}格 = {a.base_phrase.text}（{a.type.value}, {where}）")
             elif isinstance(a, ExophoraArgument):
-                print(f"{bp.text} の{case}格 = {a.exophora_referent.text} (外界照応)")
+                print(f"{bp.text} の{case}格 = {a.exophora_referent.text}（外界照応）")
 ```
 
 - 2 文目の「帰って」「見せた」には主語が書かれていないが、前の文の「太郎」がガ格として補われる。これがゼロ照応解析。なお、`bp.pas` には名詞の「ノ」格（`家に のノ格 = 太郎は`）も含まれるため、1 つ目のセルでは `"用言" in bp.features` で述語だけに絞っている。
@@ -88,7 +88,7 @@ for roleset_id in ["buy.01", "sell.01", "give.01"]:
     print(roleset_id, rs.attrib["name"], {f"Arg{r.attrib['n']}": r.attrib["descr"] for r in rs.findall("roles/role")})
 ```
 
-- FrameNet は「場面」（フレーム）を単位に、場面ごとの役割を定義する（Commerce_buy の中核の役割は Buyer と Goods で、Seller は周辺の役割）。`buy` と `sell` は同じ商取引の場面を別の視点から述べたものとして関連付けられる（フレーム間の関係 Perspective_on。上の出力は先頭の 4 件だけなので、継承 Inheritance と利用 Using しか出ていない。`r.type.name == "Perspective_on"` で絞ると見られる）。
+- FrameNet は「場面」（フレーム）を単位に、場面ごとの役割を定義する（Commerce_buy の中核の役割は Buyer と Goods で、Seller は周辺の役割）。`buy` と `sell` は同じ商取引の場面を別の視点から述べたものとして関連付けられる（フレーム間の関係 Perspective_on。上の出力は先頭の 4 件だけなので、継承 Inheritance と利用 Using しか出ていない。`r.type.name == "Perspective_on"` で絞ると、Commerce_buy は Commerce_goods-transfer の 1 つの視点として出る。Commerce_sell も同じ Commerce_goods-transfer の別の視点で、buy と sell は直接にはつながっていない）。
 - PropBank は動詞ごとに Arg0（動作主的な項）、Arg1（対象的な項）… と番号を振る。ラベルが少なく一貫しているので、意味役割付与の学習データとして広く使われる。
 - 日本語には、日本語フレームネット、京都大学格フレーム、NPCMJ の PropBank 風アノテーションなどがある。
 
@@ -247,7 +247,7 @@ sample = problems[:200]
 df = pd.DataFrame(sample)
 df["prediction"] = [solve(p) for p in sample]   # 1 問に 2 回ずつ計算する。T4 なら 200 問で 1〜2 分
 df["correct"] = df["prediction"] == df["answer"]
-print("正解率:", round(df["correct"].mean(), 3), "(でたらめなら 0.5)")
+print("正解率:", round(df["correct"].mean(), 3), "（でたらめなら 0.5）")
 ```
 
 ```python
@@ -282,7 +282,7 @@ for r in df[~df["correct"]].head(5).itertuples():
 import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-name = "Babelscape/rebel-large"   # Wikipedia と Wikidata の対応から学習した、関係抽出専用の系列変換モデル (BART)
+name = "Babelscape/rebel-large"   # Wikipedia と Wikidata の対応から学習した、関係抽出専用の系列変換モデル (BART)。CC BY-NC-SA 4.0（非商用）
 tokenizer = AutoTokenizer.from_pretrained(name)
 model = AutoModelForSeq2SeqLM.from_pretrained(name).eval()
 
@@ -341,7 +341,7 @@ print([(h, t, d["relation"]) for h, t, d in G.edges(data=True) if "Toyota" in h]
 - 関係の種類は Wikidata のプロパティ（約 220 種類）に限られる。それ以外の関係や、ドメイン固有の関係は取れない。
 - 同じ 2 つのエンティティの間に複数の関係が出ることがあるので（出力の Aichi と Toyota City）、グラフは `nx.MultiDiGraph` にしている。`nx.DiGraph` だと後から加えた関係で上書きされ、14 個の三つ組が 13 エッジになる。
 - 文に書かれていない関係を「知識」から出力してしまうことがある。抽出した主語・目的語が原文に出現するかで検証するとよい。誤った関係も出る（出力の「Aichi の capital は Toyota City」は誤りで、愛知県の県庁所在地は名古屋市）。
-- 多言語版の mREBEL もあるが、日本語の精度は英語に及ばない。日本語では、係り受けと固有表現を組み合わせた規則（構文解析の章の三つ組抽出）や、この章の最初の KWJA による述語項構造解析が現実的な選択肢になる。
+- 多言語版の mREBEL もあるが、日本語の精度は英語に及ばない。REBEL も mREBEL も CC BY-NC-SA 4.0 で、商用には使えない。日本語では、係り受けと固有表現を組み合わせた規則（構文解析の章の三つ組抽出）や、この章の最初の KWJA による述語項構造解析が現実的な選択肢になる。
 
 ## 2 つのエンティティの関係を分類する BERT を学習する（エンティティの印、SemEval-2010 Task 8） {relation_classification gpu}
 
@@ -626,7 +626,7 @@ def analyze(sentence):
     negations = sum(1 for w in tagger(core)
                     if (w.feature.pos1 == "助動詞" and w.feature.lemma in ("ない", "ぬ", "ず", "ん", "まい"))
                     or (w.feature.pos1 == "形容詞" and w.feature.lemma == "無い"))
-    polarity = "否定" if negations % 2 == 1 else ("肯定 (二重否定)" if negations else "肯定")
+    polarity = "否定" if negations % 2 == 1 else ("肯定（二重否定）" if negations else "肯定")
     return {"極性": polarity, "時制": "過去" if past else "非過去", "モダリティ": modality or ["断定"]}
 
 for s in ["彼は会議に出席した。", "彼は会議に出席しなかった。", "彼は会議に出席しないかもしれない。", "明日は雨が降るらしい。",
@@ -730,7 +730,7 @@ for label, p in [("補正なし", None), ("補正あり", prior)]:
     pred = [max(s, key=lambda rel: s[rel] - (p[rel] if p else 0)) for s in scores]
     print(f"{label}: 正解率 {sum(x == g for x, g in zip(pred, gold)) / len(test):.3f}")
 print("最も多い関係を常に答えた場合:", round(max(pd.Series(gold).value_counts()) / len(test), 3))
-print(pd.crosstab(pd.Series(gold, name="正解"), pd.Series(pred, name="予測 (補正あり)")).to_string())
+print(pd.crosstab(pd.Series(gold, name="正解"), pd.Series(pred, name="予測（補正あり）")).to_string())
 ```
 
 - 談話関係の解析には、接続表現が書かれている場合（明示的）と、書かれていない場合（暗黙的）がある。暗黙的な関係の推定は、今も難しい課題。
@@ -847,7 +847,7 @@ table = pd.DataFrame(rows, columns=["語", "ラベル", "割合", "出現数"])
 table["全体の割合との比"] = table["割合"] / table["ラベル"].map(prior)
 for l in LABELS:
     top = table[table["ラベル"] == l].nlargest(6, "全体の割合との比")
-    print(f"{l:13} (全体 {prior[l]:.2f}):", ", ".join(f"{r.語}({r.割合:.2f}, {r.出現数})" for r in top.itertuples()))
+    print(f"{l:13}（全体 {prior[l]:.2f}）:", ", ".join(f"{r.語}({r.割合:.2f}, {r.出現数})" for r in top.itertuples()))
 
 # 前提文と仮説文の文字の重なり（仮説文の文字のうち、前提文にも出てくるものの割合）。ラベルごとの平均
 overlap = [len(set(h) & set(p)) / len(set(h)) for p, h in zip(train_df["sentence1"], train_df["sentence2"])]
@@ -1110,9 +1110,9 @@ for title, events in [("部品の組み合わせ", pipe_events), ("LLM", llm_eve
 ```
 
 - イベント抽出は、出来事を表す語（述語）と、その参加者・時・場所を組にして取り出す課題である。この章の「文から関係の三つ組を抽出する (REBEL)」が 2 つのエンティティの間の関係を取るのに対し、ここでは述語を中心に、誰が・何を・どこで・いつを 1 つの組にする。方法 1 は、この章の「日本語の述語項構造解析をする (KWJA)」の格（ガ格・ヲ格・デ格・時間格）を項に当て、「日本語の時間表現を抽出して正規化する (ja-timex)」で時を日付に直し、事実性は KWJA が用言に付ける素性（否定表現・時制・モダリティ）から決めている。「否定・モダリティ・時制を取り出す」の規則を、述語から節の終わりまでの文字列にかけてもよい。
-- 手作りの 19 個の出来事では、部品の組み合わせは出来事を 19 個すべて見つけ（余分が 1 個）、項の一致率は 0.89〜0.95 だった。LLM (Qwen3-4B-Instruct-2507) は 14 個しか見つけず、項の一致率は 0.53〜0.74 だった。この一致率は、見つけられなかった 5 個の出来事の項もすべて誤りに数えた値である。見つけた 14 個に限ると誤りは「誰が」1、「何を」3、「いつ」4、事実性 3 件で、「誰が」は 14 個中 13 個が合っている。LLM の低さの大半は、項の取り方ではなく出来事の取りこぼしによる。ただし、記事も正解も筆者が作った 19 個だけで、「誰が = ガ格」「どこで = デ格」という決め方も KWJA の出力に近い。整った短いニュース文は解析器に有利でもある。一般的な優劣の結論ではなく、どこで間違えるかを見るための比較である。
-- LLM は出来事を 5 個落とした。「〜と発表した」「〜と明らかにした」の 3 か所では、引用の中と外の述語のどちらか一方しか出さず、ほかに「いなかった」「行われた」も落とした。また、日付を細かくしすぎた（「昨年の大会」を 2025-11-22、「先月」を 2026-10-23）。「開発した」に発表の日付を付けた。「その翌日」を 2026-11-24 にしたのは根拠がない。事実性も、「疑いがある」「〜という」を事実とし、「決まっていない」を未確定とした。
-- 部品の組み合わせの誤りは、どれも部品の限界によるものである。受け身の「男が県警に逮捕された」では、KWJA の格は表層の格なので、ガ格の「男」が「誰が」になる（逮捕したのは県警）。受け身・使役では格を入れ替える必要がある。「その翌日」は ja-timex が記事の日付の翌日と解釈し、2026-11-25（記事より後）になって、時系列でも逮捕の後に並んでしまった。前の出来事を基準にする時間表現は、その出来事の日付から計算しなければならない。「だまし取った疑いがある」は、述語自身の素性だけを見るので事実になり、「ある」が余分な出来事として拾われた。デ格は手段・原因・時なども表すので、「途中」（時・状況）や「疑い」（原因・理由）が場所になった。
+- 手作りの 19 個の出来事では、部品の組み合わせは出来事を 19 個すべて見つけ（余分が 1 個）、項の一致率は 0.89〜0.95 だった。LLM (Qwen3-4B-Instruct-2507) は 14 個しか見つけず、項の一致率は 0.53〜0.74 だった。この一致率は、見つけられなかった 5 個の出来事の項もすべて誤りに数えた値である。見つけた 14 個に限ると誤りは「誰が」1、「何を」4、「いつ」4、事実性 3 件で、「誰が」は 14 個中 13 個が合っている。LLM の低さの大半は、項の取り方ではなく出来事の取りこぼしによる。ただし、記事も正解も筆者が作った 19 個だけで、「誰が = ガ格」「どこで = デ格」という決め方も KWJA の出力に近い。整った短いニュース文は解析器に有利でもある。一般的な優劣の結論ではなく、どこで間違えるかを見るための比較である。
+- LLM は出来事を 5 個落とした。「〜と発表した」「〜と明らかにした」の 3 か所では、引用の中と外の述語のどちらか一方しか出さず、ほかに「いなかった」「行われた」も落とした。また、日付を細かくしすぎた（「昨年の大会」を 2025-11-22、「先月」を 2026-10-23）。「開発した」に発表の日付を付けた。「何を」では、「電話をかけた」の対象を「女性」にし、「記者会見を開き」の対象を落とした。「その翌日」を 2026-11-24 にしたのは根拠がない。事実性も、「疑いがある」「〜という」を事実とし、「決まっていない」を未確定とした。
+- 部品の組み合わせの誤りは、どれも部品の限界によるものである。受け身の「男が県警に逮捕された」では、KWJA の格は表層の格なので、ガ格の「男」が「誰が」になる（逮捕したのは県警）。受け身・使役では格を入れ替える必要がある。「その翌日」は ja-timex が記事の日付の翌日と解釈し、2026-11-25（記事より後）になって、時系列でも逮捕の後に並んでしまった。前の出来事を基準にする時間表現は、その出来事の日付から計算しなければならない。「だまし取った疑いがある」は、述語自身の素性だけを見るので事実になり（「かけていたという」の伝聞の「という」も述語の外にあるので、「かけていた」も事実になった）、「ある」が余分な出来事として拾われた。デ格は手段・原因・時なども表すので、「途中」（時・状況）や「疑い」（原因・理由）が場所になった。
 - 時系列は、日付の文字列で並べただけである。粒度の違う日付（「2026-10」と「2026-10-23」）の前後や、日付のない出来事の前後（「開発した」は「発表した」より前）は決められない。出来事の間の前後関係を直接推定する課題は時間関係の認識と呼ばれ、英語の TimeBank や TempEval、日本語の BCCWJ-TimeBank などのデータがある。
 - 実用では、両方を組み合わせるとよい。解析器で述語と格を漏れなく取り出し、受け身の扱いや、時の基準の解決、事実性の判定のような文脈が必要なところを LLM に確かめさせる。LLM の出力は、大規模言語モデルの章の「LLM の出力から JSON を取り出して検証する」のように、形式と値（日付の書式、事実性のラベル）を検証してから使う。
 - 検証の GPU では、KWJA のセルが 1 分弱、LLM のセルがモデルの読み込みを含めて 1 分余り（初回のモデルのダウンロードは別）で、LLM の GPU メモリの最大は 8.2 GB だった。`kwja` を入れると transformers などのバージョンが入れ替わるので、すでに transformers を読み込んでいたらランタイムを再起動する。
