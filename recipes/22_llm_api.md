@@ -213,7 +213,7 @@ samples = {
 }
 for lang, s in samples.items():
     n = client.models.count_tokens(model=MODEL, contents=s).total_tokens
-    print(f"{lang}: {len(s)} 文字 → {n} トークン （{len(s) / n:.2f} 文字/トークン）")
+    print(f"{lang}: {len(s)} 文字 → {n} トークン（{len(s) / n:.2f} 文字/トークン）")
 ```
 
 ```python
