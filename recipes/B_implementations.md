@@ -116,7 +116,7 @@ tnt_tagger.train(train)
 
 print("ユニグラム（最頻タグ）:   ", round(baseline.accuracy(test), 4))
 print("HMM (bigram):            ", round(tagger.accuracy(test), 4))
-print("TnT (trigram + 未知語処理):", round(tnt_tagger.accuracy(test), 4))
+print("TnT（trigram + 未知語処理）:", round(tnt_tagger.accuracy(test), 4))
 ```
 
 ```python
@@ -464,6 +464,24 @@ for name, lm in models.items():
 ```
 
 ```python
+from collections import Counter
+
+# 加算 (Laplace) スムージングの 3-gram の確率を自分で数えて、NLTK の値と一致することを確かめる
+lap = models["Laplace"]
+tri = Counter(g for s in train for g in ngrams(pad_both_ends(lap.vocab.lookup(s), n=n), n))
+ctx = Counter()
+for (u, v, w), c in tri.items():
+    ctx[u, v] += c                                   # 文脈 (u, v) の後ろに何かが続いた回数
+V = len(lap.vocab)                                   # <UNK> を含む語彙の大きさ
+
+def p_laplace(w, u, v):
+    return (tri[u, v, w] + 1) / (ctx[u, v] + V)      # 分子と分母に 1 と V を足して、未知の 3-gram も 0 にしない
+
+for u, v, w in [("<s>", "<s>", "吾輩"), ("吾輩", "は", "猫"), ("猫", "で", "ある"), ("猫", "で", "吾輩")]:
+    print(f"P({w} | {u} {v}): 自作 {p_laplace(w, u, v):.6f} / NLTK {lap.score(w, [u, v]):.6f}")
+```
+
+```python
 lm = models["Kneser-Ney"]
 for s in ["吾輩は猫である。", "猫は吾輩である。", "である猫吾輩は。"]:
     print(f"{perplexity(lm, [[w.surface for w in tagger(s)]]):10.1f}  {s}")
@@ -473,6 +491,7 @@ for seed in range(3):
     print("".join(w for w in out if w not in ("<s>", "</s>")))
 ```
 
+- 言語モデルの学習（数え上げ、Kneser-Ney、生成）は NLTK の `nltk.lm` を使い、自分で書いたのは評価する 3-gram の選び方と、加算スムージングの確率の計算（NLTK の値と一致することを確かめた）。Kneser-Ney の式は、低次の n-gram の「何種類の語の後ろに出たか」を使う点が加算スムージングとの違い。
 - 未知語があると確率 0 (PPL = ∞) になるので、低頻度語を `<UNK>` に置き換えて学習する (`unk_cutoff`)。
 - 「吾輩は猫である。」は小説の冒頭の 1 文で、学習データに入っている。この文の PPL が低いのは暗記の効果も大きい。
 - スムージングで未知の n-gram の確率を 0 にしないのが肝。加算 (Laplace) より Kneser-Ney のほうがずっと良い（PPL が低い）。
@@ -583,13 +602,13 @@ def to_blocks(texts):
 train_data, n_train = to_blocks(train_texts)
 val_data, n_val = to_blocks(val_texts)
 val_chars = sum(len(t) for t in val_texts)
-print(f"学習 {n_train / 1e6:.1f}M トークン ({train_data.shape[0]} ブロック) / 検証 {n_val / 1e3:.0f}K トークン")
+print(f"学習 {n_train / 1e6:.1f}M トークン（{train_data.shape[0]} ブロック）/ 検証 {n_val / 1e3:.0f}K トークン")
 print(f"1 トークンあたり {val_chars / n_val:.2f} 文字")
 
 # 比較の基準: 文脈を見ずにトークンの出現頻度だけで予測するモデル（ユニグラム）のパープレキシティ
 counts = torch.bincount(train_data.flatten(), minlength=len(tokenizer)).float() + 1
 unigram_loss = -(counts / counts.sum()).log()[val_data.flatten()].mean().item()
-print(f"ユニグラムのパープレキシティ: {np.exp(unigram_loss):.0f} (語彙 {len(tokenizer)})")
+print(f"ユニグラムのパープレキシティ: {np.exp(unigram_loss):.0f}（語彙 {len(tokenizer)}）")
 ```
 
 ```python
@@ -664,7 +683,7 @@ while step < STEPS:
         step += 1
 samples[STEPS] = [sample(p, **SAMPLING) for p in prompts]
 val_loss = evaluate(val_data)
-print(f"学習 {step} ステップ ({step * BATCH / len(train_data):.1f} エポック)、GPU メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
+print(f"学習 {step} ステップ（{step * BATCH / len(train_data):.1f} エポック）、GPU メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
 print(f"検証データ全体: 損失 {val_loss:.3f}  PPL {math.exp(val_loss):.1f}  1 文字あたり {val_loss * n_val / val_chars / math.log(2):.2f} bit")   # 文字数は正規化前の元の文字数
 ```
 
@@ -688,7 +707,7 @@ plt.tight_layout(); plt.show()
 # 学習の途中で生成した文章（同じ乱数の種で、temperature 0.8、top_p 0.95 のサンプリング）
 val_at = {s: v for s, v, _, _ in log}          # ステップ → 検証の損失（先頭 200 ブロック）
 for s, outs in samples.items():
-    print(f"--- step {s} (検証 PPL {math.exp(val_at[s]):.0f})")
+    print(f"--- step {s}（検証 PPL {math.exp(val_at[s]):.0f}）")
     for o in outs:
         print("  ", o)
 ```
@@ -831,7 +850,7 @@ for seed in range(3):
     simcse = train(sents[:12800], seed=seed)
     scores.append(jsts_spearman(simcse))
     print(f"教師なし SimCSE (seed={seed}): JSTS Spearman = {scores[-1]:.4f}")
-print(f"平均 {np.mean(scores):.4f} (最小 {min(scores):.4f}、最大 {max(scores):.4f})")
+print(f"平均 {np.mean(scores):.4f}（最小 {min(scores):.4f}、最大 {max(scores):.4f}）")
 ```
 
 ```python
@@ -1017,6 +1036,7 @@ for h in np.argsort(-degree)[:5]:
 - ラベルが増えると、普通の教師あり学習との差は縮まり、1 クラス 20 件では逆転している。数十件以上のラベルがあるなら、まずは事前学習済みモデルのファインチューニングや、埋め込み + 分類器（テキスト分類の章の「文埋め込みを特徴量にして少ない学習データで分類する」）を試す。
 - 類似度に文埋め込みを使えば、同じ方法をそのまま適用できる。高次元の埋め込みでもハブは生じる（ハブネス問題）。
 - 少数の例から語の集合を広げるブートストラッピングでも、ハブ（一般的な語）を通って無関係な語に広がる「意味ドリフト」が起きる（語の意味と意味の変化の章の「ブートストラッピングの意味ドリフトを観察して抑える」）。
+- scikit-learn 1.10 以降では `LogisticRegression` の `C` が非推奨になり、FutureWarning が出る（値は変わらない）。1.14 で削除される予定なので、その版では `alpha` で指定する（`C=10` は `alpha=0.1` に当たる）。
 - 実務でライブラリを使って同じことをする版は、テキスト分類の章の「少数のラベルをグラフで広げて分類する（scikit-learn の LabelSpreading）」。
 
 ## 適合率・再現率・F1 を自分で計算する（micro と macro） {prf_scratch}
@@ -1306,7 +1326,7 @@ for sent in ["Irene walks", "a dog barks", "Angus chases a dog", "every girl cha
 
 ```python
 # 文法の中身を見る: 限定詞や動詞に対応するラムダ式
-print(nltk.data.load("grammars/book_grammars/simple-sem.fcfg", format="text")[430:1300])
+print(nltk.data.load("grammars/book_grammars/simple-sem.fcfg", format="text")[346:1298])
 ```
 
 ```python
@@ -1874,14 +1894,23 @@ print(X_train.shape)
 
 ```python
 from sklearn.linear_model import Ridge
+from sklearn.metrics import make_scorer
+from sklearn.model_selection import GridSearchCV, GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
 # 人手のスコアを予測する回帰モデル（RBF カーネルのサポートベクター回帰）。線形の回帰とも比べる
-regressor = make_pipeline(StandardScaler(), SVR(C=10, epsilon=1.0)).fit(X_train, train["score"])
-learned = regressor.predict(X_test)
-linear = make_pipeline(StandardScaler(), Ridge(alpha=100.0)).fit(X_train, train["score"]).predict(X_test)
+# 正則化の強さは、テストではなく学習データの中で、原文単位の 5 分割交差検証で選ぶ
+tau = make_scorer(lambda y, p: kendalltau(y, p).statistic)
+def fit_predict(model, grid):
+    search = GridSearchCV(make_pipeline(StandardScaler(), model), grid, scoring=tau, cv=GroupKFold(n_splits=5))
+    search.fit(X_train, train["score"], groups=train["src"])
+    print(type(model).__name__, search.best_params_, f"交差検証の τ {search.best_score_:.3f}")
+    return search.predict(X_test)
+
+learned = fit_predict(SVR(epsilon=1.0), {"svr__C": [1, 10, 100]})
+linear = fit_predict(Ridge(), {"ridge__alpha": [1e2, 1e3, 1e4, 1e5]})
 ```
 
 ```python
@@ -1903,8 +1932,8 @@ for r in test[test["chrF"] < 25].sort_values("learned", ascending=False).head(3)
 
 - 訳文と参照訳をそれぞれ文埋め込みにし、その組み合わせから人手のスコアを回帰する。RUSE という指標の考え方で、のちの BLEURT や COMET（学習型の評価指標）につながった。
 - 特徴量に差の絶対値と要素ごとの積を入れるのは、2 つの文の関係を学習するときの定番（自然言語推論のモデルと同じ）。
-- 回帰モデルの選び方で結果が大きく変わる。この実験では、線形の回帰は学習なしのコサイン類似度にも負け、非線形の SVR にして初めて上回った。高次元の特徴量に対して学習データが数千件しかないので、過学習しやすい。
-- 相関の絶対値は低い（Kendall の τ で 0.2 以下）。最近の翻訳システムの出力は質が高くて差が小さく、文単位の人手評価の雑音も大きいため。
+- 高次元の特徴量（1536 次元）に対して学習データが数千件しかないので、正則化の強さで結果が大きく変わる。正則化を原文単位の交差検証で選ぶと、線形の回帰 (τ 0.203) も SVR (0.209) と同程度になり、どちらも学習なしのコサイン類似度 (0.137) を上回った。選ばれた Ridge の `alpha` は候補の上端 (1e5) で、SVR の `C` は下端 (1) なので、強い正則化が効いている。たとえば `alpha=100` に固定すると、線形の回帰の τ は 0.107 まで下がり、コサイン類似度にも負ける。ハイパーパラメータは、テストデータではなく学習データの中で選ぶ。
+- 相関の絶対値は低い（Kendall の τ で 0.2 前後まで）。最近の翻訳システムの出力は質が高くて差が小さく、文単位の人手評価の雑音も大きいため。
 - 学習型の指標は、学習データと同じ言語対・同じ年の評価では強いが、分野や翻訳システムの種類が変わると当てにならなくなることがある。原文単位で分割して、見たことのない文で評価する。
 - 文単位の BLEU は人手評価との相関が低い。文単位で比べたいときは、chrF か学習型の指標を使う。
 - 実用では、自分で学習するより公開されている COMET を使う（機械翻訳の章の「COMET で翻訳の品質を評価する」）。ここでの目的は、学習型の指標が何をしているかを理解すること。
@@ -1992,9 +2021,9 @@ for i, (h, r) in enumerate(zip(hyps, refs)):
     r1 = rouge_n_scratch(r.split(), h.split(), 1)
     r2 = rouge_n_scratch(r.split(), h.split(), 2)
     rl = rouge_l_scratch(r.split(), h.split())
-    print(f"文 {i}: R1={r1[2]:.4f}(差{abs(r1[2] - lib['rouge1'].fmeasure):.1e}) "
-          f"R2={r2[2]:.4f}(差{abs(r2[2] - lib['rouge2'].fmeasure):.1e}) "
-          f"RL={rl[2]:.4f}(差{abs(rl[2] - lib['rougeL'].fmeasure):.1e})")
+    print(f"文 {i}: R1={r1[2]:.4f}（差 {abs(r1[2] - lib['rouge1'].fmeasure):.1e}）"
+          f"R2={r2[2]:.4f}（差 {abs(r2[2] - lib['rouge2'].fmeasure):.1e}）"
+          f"RL={rl[2]:.4f}（差 {abs(rl[2] - lib['rougeL'].fmeasure):.1e}）")
 ```
 
 ```python
@@ -2231,7 +2260,7 @@ def correct_in_context(sentence, position, penalty=2.0):
 for sentence, position in [("I want a peace of cake .", 3), ("He will except the offer .", 2), ("She lives in a quite village .", 4),
                            ("The whether is nice today .", 1), ("Their is a cat on the table .", 0), ("I need to buy some bred .", 5),
                            ("I like to read books .", 4), ("The cat sat on the mat .", 1)]:
-    print(sentence, "→", sentence.split()[position], "⇒", correct_in_context(sentence, position), "(単語だけで訂正:", correct(sentence.split()[position].lower()) + ")")
+    print(sentence, "→", sentence.split()[position], "⇒", correct_in_context(sentence, position) + f"（単語だけで訂正: {correct(sentence.split()[position].lower())}）")
 ```
 
 - 古典的なスペル訂正は「編集距離が近い語のうち、最も頻度の高い語を選ぶ」だけで、かなりの誤りを直せる。Peter Norvig の有名な 20 数行の実装がこれにあたる。
