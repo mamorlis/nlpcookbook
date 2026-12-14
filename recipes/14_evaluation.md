@@ -82,8 +82,8 @@ def set_prf(gold_docs, pred_docs, average="micro", zero_division=0):
 print("完全一致 (micro)         :", set_prf(gold_docs, pred_docs))
 # 文書ごとの F1 の平均。正解も予測も空の文書を 0 点 (zero_division=0) と 1 点 (=1) のどちらにするかで値が変わる
 # （片方だけ空の文書は F1 が 0 のままで、zero_division で変わるのは P・R だけ）
-print("文書ごとの平均 (samples, 空は 0):", set_prf(gold_docs, pred_docs, average="samples"))
-print("文書ごとの平均 (samples, 空は 1):", set_prf(gold_docs, pred_docs, average="samples", zero_division=1))
+print("文書ごとの平均（samples, 空は 0）:", set_prf(gold_docs, pred_docs, average="samples"))
+print("文書ごとの平均（samples, 空は 1）:", set_prf(gold_docs, pred_docs, average="samples", zero_division=1))
 # 種類を無視して文字列だけで比べる（緩い一致）
 print("種類を無視 (micro)       :", set_prf([{s for s, _ in d} for d in gold_docs],
                                           [{s for s, _ in d} for d in pred_docs]))
@@ -152,8 +152,8 @@ for (name, p), label in zip(probs.items(), ["Naive Bayes", "SVM + Platt scaling"
 plt.xlabel("confidence"); plt.ylabel("accuracy"); plt.legend(); plt.show()
 ```
 
-- 対角線より下は自信過剰（確信度のほうが正解率より高い）、上は自信不足。この例では、較正した SVM のほうが自信不足気味で ECE が大きい。較正の良し悪しはモデルとデータの組み合わせ次第なので、思い込みで決めずに測る。
-- ニューラルモデルの較正には、検証データでソフトマックスの温度を 1 つだけ調整する temperature scaling が簡単で効果的。
+- 対角線より下は自信過剰（確信度のほうが正解率より高い）、上は自信不足。この例では、較正した SVM のほうが自信不足気味で ECE が大きい。scikit-learn の Platt (`method="sigmoid"`) は 2 値分類用で、多クラスでは 1 クラスずつ較正してから足して 1 になるように正規化し直すので、確信度が下がりやすい。較正の良し悪しはモデルとデータと手法の組み合わせ次第なので、思い込みで決めずに測る。
+- ニューラルモデルの較正には、検証データでソフトマックスの温度を 1 つだけ調整する temperature scaling が簡単で効果的。scikit-learn 1.8 以降は `CalibratedClassifierCV(..., method="temperature")` でも使え、この例の SVM では ECE が 0.085 から 0.021 に下がった（別に試した結果）。
 - 正解率が同じでも、較正の良し悪しは違いうる。確信度でしきい値を設けて人手に回すような運用では、較正が重要になる。
 
 ## 音声認識や OCR の誤り率 (WER / CER) を計算する {wer_cer}
@@ -184,8 +184,8 @@ def normalize(s):
 
 ref_ja = ["今日は良い天気ですね。", "自然言語処理の研究をしています。"]
 hyp_ja = ["今日はいい天気ですね", "自然原語処理の研究をしてます。"]
-print("CER (そのまま):", round(jiwer.cer(ref_ja, hyp_ja), 3))
-print("CER (正規化後):", round(jiwer.cer([normalize(s) for s in ref_ja], [normalize(s) for s in hyp_ja]), 3))
+print("CER（そのまま）:", round(jiwer.cer(ref_ja, hyp_ja), 3))
+print("CER（正規化後）:", round(jiwer.cer([normalize(s) for s in ref_ja], [normalize(s) for s in hyp_ja]), 3))
 ```
 
 - WER =（置換 + 削除 + 挿入）÷ 参照の単語数。挿入が多いと 100% を超えることもある。
@@ -260,8 +260,8 @@ loop = "私は猫が好きです。私は猫が好きです。私は猫が好き
 print("繰り返し率:", round(repetition_rate(loop), 3), "/", round(repetition_rate(diverse[0]), 3))
 ```
 
-- distinct-n の分母には流儀がある。Li et al. (2016) の定義は「異なり n-gram 数 ÷ 生成された語の総数」で、ここでは延べ n-gram 数で割っている。短い応答では両者の差が大きいので、比べる相手の論文と流儀をそろえる。
-- distinct-n は出力の総量が増えると下がるので、比較するシステム間で出力数と長さを揃える。
+- distinct-n の分母には流儀がある。Li et al. (2016) の定義は「異なり n-gram 数 ÷ 生成された語の総数」で、ここでは延べ n-gram 数で割っている。distinct-1 はどちらでも同じ値で、distinct-2 以上で差が出る。短い応答では両者の差が大きいので、比べる相手の論文と流儀をそろえる。
+- distinct-n は出力の総量が増えると下がるので、比較するシステム間で出力数と長さをそろえる。
 - 多様性だけ高くても意味がない（ランダムな文字列が最も多様）。品質の指標と必ず組み合わせて見る。
 - 複数の出力同士の類似度を測る Self-BLEU も、多様性の指標としてよく使われる（低いほど多様）。
 
@@ -356,7 +356,7 @@ table = [[(correct_a & correct_b).sum(), (correct_a & ~correct_b).sum()],
 print(f"A だけ正解: {table[0][1]}  B だけ正解: {table[1][0]}  McNemar（両側） p = {mcnemar(table, exact=True).pvalue:.4f}")
 ```
 
-- この例の差は 2.6 ポイント（1000 件で 0.858 と 0.832）で、p 値は 0.04 前後になる。差が 1 ポイントなら、1000 件ではまず有意にならない（片方だけが正解する事例が 15% 程度なら、5% 水準で検出するのに 6,000 件ほど要る）。
+- この例の差は 2.6 ポイント（1000 件で 0.858 と 0.832）で、両側の検定の p 値は 0.04 前後になる（片側のブートストラップでは約半分の 0.018）。差が 1 ポイントなら、1000 件ではまず有意にならない。片方だけが正解する事例が 15% 程度なら、観測した差がちょうど 5% 水準で有意になるのに 6,000 件ほど、8 割の確率で検出するには 12,000 件ほど要る。
 - 同じテストセットで 2 つのシステムを比べるときは、事例ごとの対応を使う「対応のある」検定にする。対応を無視すると検出力が大きく落ちる。
 - p 値は、帰無仮説（ここでは両システムの正解率に差がない）の下で、観測値と同じかそれ以上に極端な検定統計量が得られる確率。A のほうが良いかを調べる片側検定では A − B が観測差以上の場合を数え、方向を問わず差を調べる両側検定では差の絶対値が観測差の絶対値以上の場合を数える。片側か両側かは結果を見る前に決める。
 - ここでのブートストラップは事例の組を復元抽出し、観測差を引いて帰無分布を近似する。近似並べ替え検定は各事例の A と B を入れ替えて帰無分布を近似する。正誤の比較では一方だけが正解した事例だけが差に効くため、この両側の並べ替えをすべて列挙した p 値は McNemar の正確検定と一致する。
@@ -449,7 +449,7 @@ import numpy as np
 from scipy.stats import kendalltau, pearsonr, spearmanr
 
 rng = np.random.default_rng(0)
-human = rng.integers(1, 6, 200).astype(float)                    # 人手評価 (1〜5)
+human = rng.integers(1, 6, 200).astype(float)                    # 人手評価（1〜5）
 metric_a = human * 15 + rng.normal(0, 12, 200)                   # 人手評価とよく合う指標
 metric_b = np.exp(human) + rng.normal(0, 15, 200)                # 単調だが非線形な関係の指標
 metric_c = rng.normal(50, 15, 200)                               # 無関係な指標

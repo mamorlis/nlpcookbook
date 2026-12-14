@@ -99,7 +99,7 @@ from sklearn.metrics import accuracy_score, classification_report, f1_score
 
 print(classification_report(test["label"], pred, digits=3))
 print("macro-F1:", round(f1_score(test["label"], pred, average="macro"), 3),
-      " micro-F1 (= 正解率):", round(f1_score(test["label"], pred, average="micro"), 3))
+      " micro-F1（= 正解率）:", round(f1_score(test["label"], pred, average="micro"), 3))
 
 dummy = DummyClassifier(strategy="most_frequent").fit(train["title"], train["label"])
 print("最頻クラスを答えるだけのベースライン:", round(accuracy_score(test["label"], dummy.predict(test["title"])), 3))
@@ -236,7 +236,9 @@ pipe = make_pipeline(TfidfVectorizer(stop_words="english", sublinear_tf=True), L
 proba = cross_val_predict(pipe, data.data, data.target, cv=5, method="predict_proba", n_jobs=-1)
 df = pd.DataFrame({"text": [" ".join(t.split())[:110] for t in data.data], "gold": data.target, "pred": proba.argmax(axis=1),
                    "p_gold": proba[np.arange(len(proba)), data.target], "p_pred": proba.max(axis=1)})
-df["gold"], df["pred"] = df["gold"].map(lambda i: cats[i]), df["pred"].map(lambda i: cats[i])
+# target の番号は、アルファベット順に並んだ data.target_names の位置（cats の順ではない）
+names = data.target_names
+df["gold"], df["pred"] = df["gold"].map(lambda i: names[i]), df["pred"].map(lambda i: names[i])
 print("正解率:", round((df.gold == df.pred).mean(), 3))
 ```
 
@@ -247,11 +249,11 @@ errors.head(8)
 ```
 
 ```python
-print("空に近い文書の割合 (誤り / 全体):", round((errors.text.str.len() < 20).mean(), 2), "/", round((df.text.str.len() < 20).mean(), 2))
+print("空に近い文書の割合（誤り / 全体）:", round((errors.text.str.len() < 20).mean(), 2), "/", round((df.text.str.len() < 20).mean(), 2))
 pd.crosstab(errors.gold, errors.pred)
 ```
 
-- 上位には「テスト投稿」「別カテゴリと紛らわしい投稿」「ラベルのほうが怪しい」事例が並び、誤り全体を見ると空に近い文書が約 2 割を占める。モデルの改善より先にデータの掃除が必要だと分かることが多い。
+- 上位には、本文のないテスト投稿（「It's only test message.」）や、別カテゴリと紛らわしい投稿（sci.space の星図ソフトの話題を comp.graphics と予測、ホッケーの投稿を野球と予測）が並ぶ。誤りの表でも、最も多いのは rec.sport.hockey を rec.sport.baseball とした 49 件だった。誤り全体を見ると空に近い文書が約 2 割を占め、モデルの改善より先にデータの掃除が必要だと分かることが多い。
 - 確信度の順に上位だけを見るのは、ラベルの誤りやほぼ空の文書を見つけるのが目的のときの見方で、上位はそうした事例に偏る。モデルの誤りの傾向を知りたいときは、教科書 2-2-3 のとおり、`errors.sample(30, random_state=0)` のように誤り全体から無作為に抜き出し、原因ごとにグループ分けして数える。
 - この「交差検証の予測確率でラベル誤りを探す」考え方を体系化したのが Confident Learning (`cleanlab`)。この章の「学習データの中の付け間違えたラベルを見つける (Confident Learning)」を参照。
 
@@ -287,7 +289,7 @@ for name, model in models.items():
     pipe = make_pipeline(TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=2), model)
     res = cross_validate(pipe, data.data, data.target, cv=cv, scoring=["accuracy", "f1_macro"])
     rows.append({"model": name, "accuracy": res["test_accuracy"].mean(), "±": res["test_accuracy"].std(),
-                 "macro-F1": res["test_f1_macro"].mean(), "学習時間 (秒)": res["fit_time"].mean()})
+                 "macro-F1": res["test_f1_macro"].mean(), "学習時間（秒）": res["fit_time"].mean()})
 pd.DataFrame(rows).round(3).sort_values("macro-F1", ascending=False)
 ```
 
@@ -500,6 +502,7 @@ for name, pred_lr in [("既定 (0.50)", (proba_test >= 0.50).astype(int)),
           f"  空予測: {int((pred_lr.sum(axis=1) == 0).sum())} 件")
 ```
 
+- scikit-learn 1.10（2026 年 12 月）では `LogisticRegression` の `solver="liblinear"`（1.12 で削除の予定）と `C`（1.14 で削除の予定。代わりに `alpha`）が非推奨になり、FutureWarning が出る。ここと、この章の LLM の合成データと能動学習のレシピの liblinear は、1.12 では `solver="lbfgs"` などに替える必要がある。
 - micro-F1 は頻出ラベルに、macro-F1 は稀なラベルに引っ張られる。両者の差が大きいのは、稀なラベルが当たっていない証拠。
 - `Samples-F1` (`average="samples"`) は各文書の正解集合と予測集合の F1 を文書全体で平均した値で、文書単位の取りこぼしが見えやすい。`Hamming Loss` (`hamming_loss`) は全「文書 × ラベル」のうち誤った割合を表し、小さいほど良い（ラベル数に対して正解ラベルが少ないデータでは 0 に近い小さな値になるため、F1 や完全一致率とあわせて比べる）。
 - ラベル数が多いマルチラベル分類では、既定のしきい値 `0.50` のままだとどのラベルも基準を超えない空予測が増えやすい。訓練データの交差検証 (CV) で得た予測確率から学習側だけでしきい値を選び、すべて未満になった文書に最大確率の 1 ラベルを割り当てるフォールバックを入れると、空予測を防いで性能を改善できる（テストデータを見てしきい値を決めないこと）。
@@ -881,7 +884,7 @@ for method, a in augs.items():
     aug_texts = [t for i in used for t in a[i]]
     pred = judge.predict(embed(aug_texts))
     cos = (embed(aug_texts) * np.repeat(embed(titles), 2, axis=0)).sum(axis=1)
-    print(f"{method:6}: 審判の予測が元のラベルと一致 {np.mean(pred == np.repeat(gold, 2)):.1%} / 元の文との埋め込みの類似度 (平均) {cos.mean():.3f}")
+    print(f"{method:6}: 審判の予測が元のラベルと一致 {np.mean(pred == np.repeat(gold, 2)):.1%} / 元の文との埋め込みの類似度（平均） {cos.mean():.3f}")
 
 # 元の文は正しく分類されるのに、言い換えると別のクラスになる例
 for method, a in augs.items():
@@ -1205,7 +1208,7 @@ def load_livedoor():
 df = load_livedoor().sample(4000, random_state=0).reset_index(drop=True)   # CPU で回せるよう 4000 件に減らす
 y = df["label"].to_numpy()
 pool_idx, test_idx = train_test_split(np.arange(len(df)), test_size=1000, stratify=y, random_state=0)
-print("プール (ラベルを付ける候補):", len(pool_idx), " テスト:", len(test_idx))
+print("プール（ラベルを付ける候補）:", len(pool_idx), " テスト:", len(test_idx))
 
 # 特徴量は 2 種類。ラベルを使わないので、最初に一度だけ作っておけばよい
 tfidf = TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True, min_df=2)   # 1 回しか出ない n-gram は捨てて軽くする
@@ -1302,13 +1305,13 @@ for s in strategies:
     _, chosen = simulate(X_emb, s, seed=0)
     chosen = np.array(chosen[20:])   # 最初のランダムな 20 件を除いた、方法が選んだ 400 件
     cnt = pd.Series(y[chosen]).value_counts()
-    rows[s] = {"典型度 (平均)": typicality(chosen).mean(), "タイトルの長さ": df["title"].iloc[chosen].str.len().mean(),
+    rows[s] = {"典型度（平均）": typicality(chosen).mean(), "タイトルの長さ": df["title"].iloc[chosen].str.len().mean(),
                "最多クラスの件数": f"{cnt.iloc[0]} ({cnt.index[0]})", "最少クラスの件数": f"{cnt.iloc[-1]} ({cnt.index[-1]})"}
-rows["(プール全体)"] = {"典型度 (平均)": typicality(pool_idx).mean(), "タイトルの長さ": df["title"].iloc[pool_idx].str.len().mean()}
+rows["（プール全体）"] = {"典型度（平均）": typicality(pool_idx).mean(), "タイトルの長さ": df["title"].iloc[pool_idx].str.len().mean()}
 display(pd.DataFrame(rows).T.round(3))
 
 _, chosen = simulate(X_emb, "entropy", seed=0, budget=60)
-print("エントロピーで最初に選ばれた 40 件 (の一部):")
+print("エントロピーで最初に選ばれた 40 件（の一部）:")
 for i in chosen[20:30]:
     print(f"  [{y[i]}] {df['title'][i]}")
 ```
@@ -1329,7 +1332,7 @@ for name, make in [("random", lambda seed: np.random.default_rng(seed).choice(po
         accs.append(simulate(X_emb, "entropy", seed, init=init, budget=100)[0])
     accs = np.array(accs)
     print(f"最初の 20 件 = {name:8}: 含まれるクラス数 {np.mean(ncls):.1f}/9   正解率 20 件 {accs[:, 0].mean():.3f}±{accs[:, 0].std():.3f}"
-          f"   (その後エントロピーで) 100 件 {accs[:, -1].mean():.3f}±{accs[:, -1].std():.3f}")
+          f"  （その後エントロピーで） 100 件 {accs[:, -1].mean():.3f}±{accs[:, -1].std():.3f}")
 ```
 
 - 能動学習 (active learning) は、モデルに「次にラベルを付けると役立ちそうな文書」を選ばせ、人がそれにラベルを付けてモデルを学習し直す、を繰り返す。ここでは正解ラベルを隠しておき、選ばれた文書のラベルだけを使うことで、人の作業をシミュレーションしている。データと特徴量は、この章の「文埋め込みを特徴量にして少ない学習データで分類する」と同じ構成にした。livedoor ニュースコーパスは CC BY-ND 2.1 JP（改変禁止）、`intfloat/multilingual-e5-small` は MIT ライセンス。
@@ -1468,7 +1471,7 @@ for n in [10, 25, 50]:   # 人手のラベルが各クラス n 件しかない�
         idx = np.concatenate([rng.choice(np.where(y_train == k)[0], n, replace=False) for k in range(4)])
         mask = np.zeros(len(train), bool); mask[idx] = True
         accs.append((test_pred(mask, y_train) == y_test).mean())
-    print(f"人手のラベルで学習 (各クラス {n} 件): 平均 {np.mean(accs):.3f}  範囲 {min(accs):.3f}〜{max(accs):.3f}")
+    print(f"人手のラベルで学習（各クラス {n} 件）: 平均 {np.mean(accs):.3f}  範囲 {min(accs):.3f}〜{max(accs):.3f}")
 print("テスト件数:", len(test))
 ```
 
@@ -1573,7 +1576,7 @@ for kind, y in noisy.items():
     # (3) cleanlab の既定 (prune by noise rate): confident joint から（付いたラベル, 本当のラベル）の組ごとの誤りの件数を推定し、
     #     組ごとに margin（p(本当のラベル) - p(付いたラベル)）の大きい順にその件数を選ぶ。結果は自信度の低い順に並べる
     issues[kind] = find_label_issues(y, p, filter_by="prune_by_noise_rate", return_indices_ranked_by="self_confidence")
-    for method, idx in [("予測 ≠ 付いたラベル (C_confusion)", c_confusion), ("confident joint の非対角 (自作)", cj_offdiag),
+    for method, idx in [("予測 ≠ 付いたラベル (C_confusion)", c_confusion), ("confident joint の非対角（自作）", cj_offdiag),
                         ("prune by noise rate (cleanlab)", issues[kind])]:
         rows.append({"誤り": kind, "方法": method, "候補数": len(idx),
                      "適合率": flip[idx].mean(), "再現率": flip[idx].sum() / flip.sum()})
@@ -1602,7 +1605,7 @@ for kind, y in noisy.items():
     print(f"[{kind}] 誤りを含んだまま {res[kind][0].mean():.3f} → 候補 {len(issues[kind])} 件を除いて {res[kind][1].mean():.3f}"
           f" (残った誤り {(flip[keep]).sum()} 件 / 除いた正しい事例 {(~flip[issues[kind]]).sum()} 件)")
     print("    除いた効果:", boot_ci(res[kind][1], res[kind][0]))
-print("誤りを含んだままの差 (ランダム − 系統的):", boot_ci(res["ランダム"][0], res["系統的"][0]))
+print("誤りを含んだままの差（ランダム − 系統的）:", boot_ci(res["ランダム"][0], res["系統的"][0]))
 ```
 
 ```python
@@ -1695,11 +1698,11 @@ from sklearn.exceptions import ConvergenceWarning
 warnings.filterwarnings("ignore", category=ConvergenceWarning)   # 警告の代わりに、max_iter に達したかを n_iter_ で数える
 
 models = {
-    "LabelPropagation (k 近傍)": lambda: LabelPropagation(kernel=knn_kernel(30)),
-    "LabelSpreading (既定の knn)": lambda: LabelSpreading(kernel="knn", n_neighbors=30, alpha=0.9, max_iter=100),
-    "LabelSpreading (重みなしの k 近傍)": lambda: LabelSpreading(kernel=knn_kernel(30, weighted=False), alpha=0.9, max_iter=100),
-    "LabelSpreading (k 近傍)": lambda: LabelSpreading(kernel=knn_kernel(30), alpha=0.9, max_iter=100),
-    "LabelSpreading (相互 k 近傍)": lambda: LabelSpreading(kernel=knn_kernel(30, mutual=True), alpha=0.9, max_iter=100),
+    "LabelPropagation（k 近傍）": lambda: LabelPropagation(kernel=knn_kernel(30)),
+    "LabelSpreading（既定の knn）": lambda: LabelSpreading(kernel="knn", n_neighbors=30, alpha=0.9, max_iter=100),
+    "LabelSpreading（重みなしの k 近傍）": lambda: LabelSpreading(kernel=knn_kernel(30, weighted=False), alpha=0.9, max_iter=100),
+    "LabelSpreading（k 近傍）": lambda: LabelSpreading(kernel=knn_kernel(30), alpha=0.9, max_iter=100),
+    "LabelSpreading（相互 k 近傍）": lambda: LabelSpreading(kernel=knn_kernel(30, mutual=True), alpha=0.9, max_iter=100),
 }
 rng = np.random.default_rng(0)
 results, not_converged = [], []
@@ -1709,7 +1712,7 @@ for per_class in [2, 5, 20]:
         rest = np.setdiff1d(np.arange(len(y)), labeled)
         y_semi = np.full(len(y), -1); y_semi[labeled] = y[labeled]       # ラベルのない文書は -1
         row = {"1 クラスあたりのラベル数": per_class,
-               "ロジスティック回帰 (ラベル付きのみ)": (LogisticRegression(C=10, max_iter=1000).fit(X[labeled], y[labeled]).predict(X[rest]) == y[rest]).mean()}
+               "ロジスティック回帰（ラベル付きのみ）": (LogisticRegression(C=10, max_iter=1000).fit(X[labeled], y[labeled]).predict(X[rest]) == y[rest]).mean()}
         stopped = {"1 クラスあたりのラベル数": per_class}
         for name, make in models.items():
             model = make().fit(X, y_semi)
@@ -1718,7 +1721,7 @@ for per_class in [2, 5, 20]:
             if per_class == 5 and trial == 0:
                 print(f"{name}: 予測したクラスの件数 {np.bincount(model.transduction_, minlength=y.max() + 1)}")
         results.append(row); not_converged.append(stopped)
-print("max_iter に達した (収束しなかった) 試行の数\n", pd.DataFrame(not_converged).groupby("1 クラスあたりのラベル数").sum().to_string())
+print("max_iter に達した（収束しなかった） 試行の数\n", pd.DataFrame(not_converged).groupby("1 クラスあたりのラベル数").sum().to_string())
 summary = pd.DataFrame(results).groupby("1 クラスあたりのラベル数")
 print("正解の件数", np.bincount(y))
 print("5 回の試行の標準偏差\n", summary.std().round(3).to_string())
@@ -1739,18 +1742,18 @@ order = np.argsort(-conf[unl])
 correct = (pseudo[unl] == y[pool][unl])[order]
 for q in [0.1, 0.25, 0.5, 1.0]:
     n = int(len(order) * q)
-    print(f"確信度の上位 {q:4.0%} ({n:4} 件) の正解率 {correct[:n].mean():.3f}")
+    print(f"確信度の上位 {q:4.0%}（{n:4} 件） の正解率 {correct[:n].mean():.3f}")
 
 print(f"\n新しい文書 500 件の正解率")
 print(f"  ロジスティック回帰 (ラベル付き {len(labeled)} 件のみ): {(LogisticRegression(C=10, max_iter=1000).fit(X[labeled], y[labeled]).predict(X[new]) == y[new]).mean():.3f}")
-print(f"  LabelSpreading の predict (学習済みの文書への k 近傍で決める): {(ls.predict(X[new]) == y[new]).mean():.3f}")
+print(f"  LabelSpreading の predict（学習済みの文書への k 近傍で決める）: {(ls.predict(X[new]) == y[new]).mean():.3f}")
 labels = np.where(unl, pseudo, y_semi[pool])                            # ラベル付きの文書は人手のラベル、ほかは疑似ラベル
 for q in [0.5, 1.0]:
     use = ~unl | (conf >= np.quantile(conf[unl], 1 - q))                # ラベル付きの文書 + 確信度の上位 q の疑似ラベル
     if q == 0.5:
         print(f"  (確信度の上位 50% の疑似ラベルのクラスの件数 {np.bincount(pseudo[use & unl], minlength=y.max() + 1)})")
     lr = LogisticRegression(C=10, max_iter=1000).fit(X[pool][use], labels[use])
-    print(f"  疑似ラベル (確信度の上位 {q:.0%}) で学習したロジスティック回帰: {(lr.predict(X[new]) == y[new]).mean():.3f}")
+    print(f"  疑似ラベル（確信度の上位 {q:.0%}） で学習したロジスティック回帰: {(lr.predict(X[new]) == y[new]).mean():.3f}")
 ```
 
 ```python
@@ -1866,7 +1869,7 @@ for a, pred in zip(articles, clf(articles, return_token_type_ids=True)):   # 推
 ```
 
 - 検証の GPU では、3 エポックの学習に約 1 分半かかった。テストセットでの正解率は 0.959、macro-F1 は 0.956 だった。
-- 題名と本文の 2 文を渡すと `[CLS] 題名 [SEP] 本文 [SEP]` の 1 列になり、`token_type_ids` で 1 文目と 2 文目を区別する。このトークナイザー (BertJapaneseTokenizer) は transformers 5 系では既定で `token_type_ids` を返さない（全部 0 とみなされる）ので、`return_token_type_ids=True` を付ける。この課題では、付けない場合も正解率 0.958 とほとんど変わらなかった（区別が [SEP] だけでも足りる）が、2 文の役割が違う課題では効くことがある。
+- 題名と本文の 2 文を渡すと `[CLS] 題名 [SEP] 本文 [SEP]` の 1 列になり、`token_type_ids` で 1 文目と 2 文目を区別する。このトークナイザー (BertJapaneseTokenizer) は transformers 5 系では既定で `token_type_ids` を返さない（全部 0 とみなされる）ので、`return_token_type_ids=True` を付ける。この課題では、付けない場合も正解率 0.958 とほとんど変わらなかった（別に試した結果で、ノートブックには含めていない）（区別が [SEP] だけでも足りる）が、2 文の役割が違う課題では効くことがある。
 - 学習率 (1e-5〜5e-5) とエポック数 (2〜5) が最も効くハイパーパラメータ。小さいデータではシードによるばらつきも大きいので、複数シードで平均をとる。
 - 各エポックの後に開発セットで評価し、macro-F1 が最も高いチェックポイントを復元する。学習率などの調整にも開発セットを使い、テストセットはモデルと設定が決まってから最後に 1 回だけ使う。
 
@@ -2170,7 +2173,7 @@ def train(df, init=MODEL, epochs=1, lr=3e-5):
     trainer.train()
     return trainer
 
-EVAL = {"SNLI dev (英語)": snli_dev.sample(2000, random_state=0), "JSNLI dev (SNLI の翻訳)": jsnli_dev, "JNLI test (日本語)": jnli_test}
+EVAL = {"SNLI dev（英語）": snli_dev.sample(2000, random_state=0), "JSNLI dev（SNLI の翻訳）": jsnli_dev, "JNLI test（日本語）": jnli_test}
 EVAL_DS = {k: encode(d) for k, d in EVAL.items()}
 
 JNLI_PRED = {}   # 設定ごとの JNLI test の予測（後でブートストラップと混同行列に使う）
@@ -2180,14 +2183,14 @@ def evaluate(trainer, setting=None):
     for name, ds in EVAL_DS.items():
         preds[name] = trainer.predict(ds).predictions.argmax(-1)
         row[name] = round(accuracy_score(ds["label"], preds[name]), 3)
-    gold, pred = EVAL_DS["JNLI test (日本語)"]["label"], preds["JNLI test (日本語)"]
+    gold, pred = EVAL_DS["JNLI test（日本語）"]["label"], preds["JNLI test（日本語）"]
     row["JNLI macro-F1"] = round(f1_score(gold, pred, average="macro"), 3)
-    row["JNLI の予測の割合 (含意/中立/矛盾)"] = "/".join(f"{x:.2f}" for x in np.bincount(pred, minlength=3) / len(pred))
+    row["JNLI の予測の割合（含意/中立/矛盾）"] = "/".join(f"{x:.2f}" for x in np.bincount(pred, minlength=3) / len(pred))
     if setting:
         JNLI_PRED[setting] = pred
     return row
 
-print("JNLI test の多数派 (中立) を答え続けたときの正解率:", round((jnli_test["label"] == "neutral").mean(), 3))
+print("JNLI test の多数派（中立） を答え続けたときの正解率:", round((jnli_test["label"] == "neutral").mean(), 3))
 ```
 
 ```python
@@ -2204,14 +2207,14 @@ pd.DataFrame(results).T
 
 ```python
 # JNLI test の 2508 件をブートストラップして 95% 信頼区間を出す。評価データの抽出によるばらつきだけで、乱数の種によるばらつきは含まない
-gold = np.array(EVAL_DS["JNLI test (日本語)"]["label"])
+gold = np.array(EVAL_DS["JNLI test（日本語）"]["label"])
 c_zs, c_tt = [(JNLI_PRED[k] == gold).astype(float) for k in ["zero-shot", "translate-train"]]   # 正解なら 1
 rng = np.random.default_rng(0)
 idx = rng.integers(0, len(gold), (1000, len(gold)))   # 2 つの設定で同じ組を引き直す（対応のあるブートストラップ）
 lo, hi = np.percentile(c_zs[idx].mean(1), [2.5, 97.5])
-print(f"ゼロショット転移の JNLI 正解率 {c_zs.mean():.3f} (95% 信頼区間 {lo:.3f}〜{hi:.3f})")
+print(f"ゼロショット転移の JNLI 正解率 {c_zs.mean():.3f}（95% 信頼区間 {lo:.3f}〜{hi:.3f}）")
 lo, hi = np.percentile((c_tt[idx] - c_zs[idx]).mean(1), [2.5, 97.5])
-print(f"translate-train − ゼロショット転移 = {c_tt.mean() - c_zs.mean():+.3f} (95% 信頼区間 {lo:+.3f}〜{hi:+.3f})")
+print(f"translate-train − ゼロショット転移 = {c_tt.mean() - c_zs.mean():+.3f}（95% 信頼区間 {lo:+.3f}〜{hi:+.3f}）")
 
 # どのラベルを取り違えているか（行が正解、列が予測）
 from sklearn.metrics import confusion_matrix
@@ -2225,8 +2228,8 @@ for k in [100, 1000]:
     epochs = 10 if k == 100 else 3
     r_cont = evaluate(train(few, init="mdeberta-snli", epochs=epochs))     # 英語 → 日本語 k 件
     r_only = evaluate(train(few, epochs=epochs))                         # 日本語 k 件だけ（英語なし）
-    print(f"JNLI {k:4} 件: 英語で学習してから追加 → 正解率 {r_cont['JNLI test (日本語)']:.3f} / macro-F1 {r_cont['JNLI macro-F1']:.3f}"
-          f"   日本語だけで学習 → 正解率 {r_only['JNLI test (日本語)']:.3f} / macro-F1 {r_only['JNLI macro-F1']:.3f}")
+    print(f"JNLI {k:4} 件: 英語で学習してから追加 → 正解率 {r_cont['JNLI test（日本語）']:.3f} / macro-F1 {r_cont['JNLI macro-F1']:.3f}"
+          f"   日本語だけで学習 → 正解率 {r_only['JNLI test（日本語）']:.3f} / macro-F1 {r_only['JNLI macro-F1']:.3f}")
 ```
 
 ```python
@@ -2321,8 +2324,8 @@ def analyze(text):
     talk = sum(len(t) for t in re.findall(r"「[^」]*」", text))
     return {
         # 1. 文体の基本統計（文の長さ、読点の多さ、字種の割合、会話文の割合）
-        "文の長さ (平均)": np.mean([len(s) for s in sents]),
-        "文の長さ (標準偏差)": np.std([len(s) for s in sents]),
+        "文の長さ（平均）": np.mean([len(s) for s in sents]),
+        "文の長さ（標準偏差）": np.std([len(s) for s in sents]),
         "1 文あたりの読点": text.count("、") / len(sents),
         "漢字の割合": len(re.findall(r"[一-龥々]", text)) / n_chars,
         "ひらがなの割合": len(re.findall(r"[ぁ-ん]", text)) / n_chars,
@@ -2362,12 +2365,12 @@ SETS = {   # 名前:（使う列, 特徴量の作り方）
     "文体の基本統計":            (STATS, StandardScaler()),
     "読点の直前の文字":          ("comma_char", words()),
     "読点の直前の品詞":          ("comma_pos", words()),
-    "助詞・助動詞 (1〜2-gram)":  ("func", words((1, 2))),
-    "品詞 (1〜3-gram)":          ("pos", words((1, 3))),
-    "内容語を伏せた文 (1〜3-gram)": ("masked", words((1, 3))),
-    "　同 (記号も除く)":          ("masked_np", words((1, 3))),
-    "内容語 (比較用)":           ("content", words()),
-    "文字 (1〜3-gram、全部入り)": ("text", TfidfVectorizer(analyzer="char", ngram_range=(1, 3), min_df=2, sublinear_tf=True)),
+    "助詞・助動詞（1〜2-gram）":  ("func", words((1, 2))),
+    "品詞（1〜3-gram）":          ("pos", words((1, 3))),
+    "内容語を伏せた文（1〜3-gram）": ("masked", words((1, 3))),
+    "　同（記号も除く）":          ("masked_np", words((1, 3))),
+    "内容語（比較用）":           ("content", words()),
+    "文字（1〜3-gram、全部入り）": ("text", TfidfVectorizer(analyzer="char", ngram_range=(1, 3), min_df=2, sublinear_tf=True)),
 }
 data = pd.concat([df[["author", "work_id", "text"]], feats], axis=1)
 y, groups = data["author"].values, data["work_id"].values
@@ -2404,8 +2407,8 @@ def paired_diff(a, b, n_boot=1000, seed=0):
     d = (sa[idx].sum(1) - sb[idx].sum(1)) / n[idx].sum(1)
     return (sa.sum() - sb.sum()) / n.sum(), *np.percentile(d, [2.5, 97.5])
 
-M = "内容語を伏せた文 (1〜3-gram)"
-for a, b in [("内容語 (比較用)", M), ("文字 (1〜3-gram、全部入り)", M), (M, "　同 (記号も除く)")]:
+M = "内容語を伏せた文（1〜3-gram）"
+for a, b in [("内容語（比較用）", M), ("文字（1〜3-gram、全部入り）", M), (M, "　同（記号も除く）")]:
     d, lo, hi = paired_diff(a, b)
     print(f"{a} − {b.strip()}: {d:+.3f} [{lo:+.3f}, {hi:+.3f}]")
 ```
@@ -2433,12 +2436,12 @@ for col, label in [("func", "助詞・助動詞"), ("masked", "内容語を伏�
     for n_mfw in (50, 150):
         pred = delta_predict(col, n_mfw)
         lo, hi = work_bootstrap(pred == y)
-        print(f"Delta ({label}、上位 {n_mfw} 語): 正解率 {accuracy_score(y, pred):.3f} [{lo:.3f}, {hi:.3f}]")
+        print(f"Delta（{label}、上位 {n_mfw} 語）: 正解率 {accuracy_score(y, pred):.3f} [{lo:.3f}, {hi:.3f}]")
 ```
 
 ```python
 # 間違え方を見る（内容語を伏せた文の分類器）
-print(pd.crosstab(pd.Series(y, name="正解"), pd.Series(preds["内容語を伏せた文 (1〜3-gram)"], name="予測")))
+print(pd.crosstab(pd.Series(y, name="正解"), pd.Series(preds["内容語を伏せた文（1〜3-gram）"], name="予測")))
 
 # 作家ごとに特に多い・少ない助詞・助動詞（相対頻度の z 得点の平均）
 cnt = CountVectorizer(token_pattern=r"\S+", lowercase=False, max_features=40).fit(data["func"])
