@@ -45,6 +45,7 @@ print(Word2Vec.load("w2v.model").wv["猫"][:5])
 
 - `sg=1` が skip-gram、`sg=0` が CBOW。小さいコーパスでは skip-gram + エポック多めがよい。
 - 数十万語程度のコーパスでは品質は限定的。実用には数億語規模か、学習済みベクトルを使う。
+- `workers` が 2 以上だと、`seed` を固定してもスレッドの処理順で結果が少し変わり、近傍の下位は実行ごとに入れ替わる。毎回同じ結果が欲しいなら `workers=1` にする（この章の「Doc2Vec で文書ベクトルを学習する」を参照）。
 
 ## fastText で未知語にもベクトルを与える {fasttext_train}
 
@@ -70,7 +71,7 @@ for w in ["governmental", "governmentally", "goverment", "unhappily"]:
     in_vocab = w in ft.wv.key_to_index
     print(f"{w:16} 語彙内: {in_vocab!s:6} fastText: {[x for x, _ in ft.wv.most_similar(w, topn=4)]}")
     if w not in w2v.wv:
-        print(f"{'':16} word2vec: KeyError (語彙にない)")
+        print(f"{'':16} word2vec: KeyError（語彙にない）")
 ```
 
 - 単語ベクトルは、単語自身のベクトルと文字 n-gram（`min_n`〜`max_n` 文字。語の前後に `<` `>` を付けて切り出す）のベクトルを平均したもの（論文の式では和だが、gensim と公式の C++ 実装は平均を返す。コサイン類似度はどちらでも同じ）。未知語は n-gram のベクトルだけから作る。綴りが似ている語は近くなる。
@@ -164,7 +165,7 @@ score, sections = wv.evaluate_word_analogies(datapath("questions-words.txt"))
 print(f"全体の正解率: {score:.3f}")
 for sec in sections[:5]:
     n = len(sec["correct"]) + len(sec["incorrect"])
-    print(f"  {sec['section']:28} {len(sec['correct']) / max(1, n):.3f} ({n} 問)")
+    print(f"  {sec['section']:28} {len(sec['correct']) / max(1, n):.3f}（{n} 問）")
 ```
 
 - `most_similar` は入力に使った語を答えから除外する。除外しないと、多くの場合 b か c 自身が最近傍になる。
@@ -332,8 +333,8 @@ W_ls = np.linalg.lstsq(X, Y, rcond=None)[0]
 # 2. 直交プロクラステス: W を回転（直交行列）に限る。XᵀY の特異値分解 UΣVᵀ から W = UVᵀ
 U, _, Vt = np.linalg.svd(X.T @ Y)
 W_pro = U @ Vt
-print("WᵀW と単位行列の差:", round(float(np.abs(W_ls.T @ W_ls - np.eye(300)).max()), 3), "(最小二乗)",
-      round(float(np.abs(W_pro.T @ W_pro - np.eye(300)).max()), 6), "(プロクラステス)")
+print("WᵀW と単位行列の差:", round(float(np.abs(W_ls.T @ W_ls - np.eye(300)).max()), 3), "（最小二乗）",
+      round(float(np.abs(W_pro.T @ W_pro - np.eye(300)).max()), 6), "（プロクラステス）")
 
 def nn(Q, k=5):
     """写像したベクトルに、コサイン類似度で最も近い英単語を k 個返す"""
@@ -352,7 +353,7 @@ for name, W in [("最小二乗", W_ls), ("プロクラステス", W_pro)]:
 
 ```python
 # CSLS: どの語の近傍にも現れる「ハブ」の英単語を割り引いて、最近傍探索の偏りを抑える
-#   CSLS(x, y) = 2 cos(Wx, y) − r_en(Wx) − r_ja(y)   （r は相手側の言語の近傍 10 語との平均類似度）
+#   CSLS(x, y) = 2 cos(Wx, y) − r_en(Wx) − r_ja(y)。r は相手側の言語の近傍 10 語との平均類似度
 def csls(Q, W, k=5, knn=10):
     S = JA @ W
     S /= np.linalg.norm(S, axis=1, keepdims=True)  # 日本語の全語彙（5 万語）を写像したもの
@@ -394,7 +395,7 @@ for n in [300, 1000, 3000, len(pairs)]:
     print(f"{n:5} ペア  P@1  最小二乗 {p_ls:.3f}  プロクラステス {p_pro:.3f}")
 ```
 
-- 単語ベクトル空間の形は言語が違っても似ているので、線形写像で重ねられる（Mikolov ら 2013）。写像を直交行列（回転）に限ると、日本語の中での語どうしの距離が変わらず、少ないペアでも過学習しにくい（Xing ら 2015）。CSLS は MUSE（Conneau ら 2018）で提案された。
+- 単語ベクトル空間の形は言語が違っても似ているので、線形写像で重ねられる（Mikolov ら 2013）。写像を直交行列（回転）に限ると、日本語の中での語どうしの距離が変わらない（Xing ら 2015）。特異値分解による閉じた解 W = UVᵀ は Artetxe ら (2016)、Smith ら (2017) による。パラメータが少ないぶん、下の結果のように少ないペアでも過学習しにくい。CSLS は MUSE（Conneau ら 2018）で提案された。
 - 評価は、テスト用の日本語 1 語に対して英語 5 万語から探し、上位に辞書の訳語のどれかが入れば正解とする。全ペア（5300 ペア）で学習すると、最近傍の P@1 は最小二乗 0.532、プロクラステス 0.547 で差は小さい。CSLS にすると 0.589 と 0.570 に上がり、このデータでは最小二乗のほうが伸びた。ペアが少ないとプロクラステスのほうがはるかに頑健で、300 ペアでは最小二乗の P@1 が 0.001 とほぼ 0 で、プロクラステスは 0.238 だった。
 - 失敗の典型は、固有名詞（ジェームス → george、ディック → mr、名字の土井は意味のない語）、意味は近いが訳ではない語（微分 → algebra などの数学の語、等しい → negligible、tantamount）、トークン化や用法のずれ（三次 → cubic が引けない）。多義語は、片方の語義（レバー → lever、liver は出ない）だけが出やすい。
 - 英語側は大文字・小文字を区別した語彙なので、`Sunflower` のような大文字の変種が候補の枠を使う。MUSE の辞書は小文字だけ。
