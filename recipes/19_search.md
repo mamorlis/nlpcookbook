@@ -659,18 +659,25 @@ print(index.ntotal)
 ```python
 import numpy as np
 
+def unique_ranked(ranked):
+    """重複 ID は最初の出現だけ残す。順位は重複を除いた後に数える。"""
+    return list(dict.fromkeys(ranked))
+
 def recall_at_k(ranked, relevant, k):
-    return len(set(ranked[:k]) & relevant) / len(relevant)
+    hits = len(set(unique_ranked(ranked)[:k]) & relevant)
+    return hits / len(relevant) if relevant else 0.0
 
 def reciprocal_rank(ranked, relevant):
-    for i, doc in enumerate(ranked, 1):
+    for i, doc in enumerate(unique_ranked(ranked), 1):
         if doc in relevant:
             return 1 / i
     return 0.0
 
 def average_precision(ranked, relevant):
+    if not relevant:
+        return 0.0
     hits, total = 0, 0.0
-    for i, doc in enumerate(ranked, 1):
+    for i, doc in enumerate(unique_ranked(ranked), 1):
         if doc in relevant:
             hits += 1
             total += hits / i            # 正解が出た位置での適合率
@@ -678,9 +685,16 @@ def average_precision(ranked, relevant):
 
 def ndcg_at_k(ranked, gains, k):
     """gains: {文書 ID: 関連度 (0, 1, 2, ...)}。上位ほど大きい重みで関連度を足し、理想的な順位での値で割る"""
+    ranked = unique_ranked(ranked)
     dcg = sum(gains.get(doc, 0) / np.log2(i + 1) for i, doc in enumerate(ranked[:k], 1))
     ideal = sum(g / np.log2(i + 1) for i, g in enumerate(sorted(gains.values(), reverse=True)[:k], 1))
     return float(dcg / ideal) if ideal else 0.0
+
+def ranking_scores(ranked, gains):
+    relevant = {doc for doc, gain in gains.items() if gain > 0}
+    return [recall_at_k(ranked, relevant, 1), recall_at_k(ranked, relevant, 5),
+            reciprocal_rank(ranked, relevant), average_precision(ranked, relevant),
+            ndcg_at_k(ranked, gains, 5)]
 
 # クエリごとの（システムの出力順位, 関連度付きの正解）
 runs = {
@@ -690,14 +704,14 @@ runs = {
 }
 rows = []
 for q, (ranked, gains) in runs.items():
-    rel = set(gains)
-    rows.append([recall_at_k(ranked, rel, 1), recall_at_k(ranked, rel, 5), reciprocal_rank(ranked, rel), average_precision(ranked, rel), ndcg_at_k(ranked, gains, 5)])
+    rows.append(ranking_scores(ranked, gains))
     print(q, [round(x, 3) for x in rows[-1]])
 print("平均: Recall@1 {:.3f}  Recall@5 {:.3f}  MRR {:.3f}  MAP {:.3f}  nDCG@5 {:.3f}".format(*np.mean(rows, axis=0)))
 ```
 
 - RAG の検索段階なら Recall@k（正解のうち上位 k 件に入った割合。正解が 1 件だけなら「上位 k 件に入っているか」と同じ）、最終的な順位付けなら MRR や nDCG を見る。
 - MRR は最初の正解の順位だけを見る。正解が複数あって段階的な関連度が付いているなら nDCG。
+- この例では関連度 0 は不正解とし、正解のないクエリは全指標を 0 とする。平均から除外する運用もあるので、比較時には集計方針を揃える。重複 ID は最初の出現だけ残す。
 - 標準的な実装は `pytrec_eval` や `ranx`。論文で報告するなら、それらを使うのが安全。
 
 ## キーワード検索と埋め込み検索を組み合わせる（ハイブリッド検索、RRF） {hybrid_search}

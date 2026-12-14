@@ -746,9 +746,7 @@ def main() -> None:
                 print(f"skip {r.ident} {r.slug} (gpu recipe on CPU host; pass --allow-cpu-for-gpu to override)")
             else:
                 todo.append(r)
-                if not path.exists():
-                    dump(to_notebook(r), path)
-                continue
+        # 実行に失敗しても、ソースと生成物は一致させる。出力は同じコードで得たものだけ引き継ぐ。
         nb = to_notebook(r)
         if reusable:  # コードが同じなら実行済みの出力を引き継ぐ
             code_old = [c for c in old["cells"] if c["cell_type"] == "code"]

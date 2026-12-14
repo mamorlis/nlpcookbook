@@ -56,6 +56,8 @@ def main():
              "    print(d.name, len(list(d.glob(\"*.ipynb\"))), \"レシピ\")"),
         md("## レシピ一覧\n" + "\n".join(index)),
     ]
+    for index, cell in enumerate(cells):
+        cell["id"] = f"cell-{index}"
     nb = {"cells": cells, "nbformat": 4, "nbformat_minor": 5,
           "metadata": {"colab": {"provenance": [], "toc_visible": True},
                        "kernelspec": {"display_name": "Python 3", "name": "python3"}, "language_info": {"name": "python"}}}
