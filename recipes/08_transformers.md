@@ -906,7 +906,7 @@ for s in [0] + SAVE_AT:
     r = {"step": s}
     for k in ["wiki", "aozora"]:
         r[f"PPL ({k})"] = math.exp(log[s][f"eval_{k}_loss"])
-        r[f"bit/文字（{k}）"] = log[s][f"eval_{k}_loss"] * tok_per_char[k] / math.log(2)
+        r[f"bit/文字 ({k})"] = log[s][f"eval_{k}_loss"] * tok_per_char[k] / math.log(2)
     r |= {f"最小対（{k}）": c.mean() for k, c in correct[s].items()}
     rows.append(r)
 df = pd.DataFrame(rows).set_index("step")
@@ -927,8 +927,8 @@ for k, m in [("wiki", "o-"), ("aozora", "s-")]:
     axes[0].plot(x, df[f"bit/文字 ({k})"], m, ms=4, label=f"GPT ({k})")
     axes[0].axhline(unigram_loss[k] * tok_per_char[k] / math.log(2), ls=":", color="C0" if k == "wiki" else "C1", label=f"unigram ({k})")
 axes[0].set_xscale("log"); axes[0].set_xlabel("step + 10"); axes[0].set_ylabel("bits / character"); axes[0].legend()
-axes[1].plot(x, df["最小対 (助詞)"], "o-", ms=4, label="particle substitution")
-axes[1].plot(x, df["最小対 (語順)"], "s-", ms=4, label="adjacent word swap")
+axes[1].plot(x, df["最小対（助詞）"], "o-", ms=4, label="particle substitution")
+axes[1].plot(x, df["最小対（語順）"], "s-", ms=4, label="adjacent word swap")
 axes[1].axhline(0.5, color="gray", ls="--")
 axes[1].set_xscale("log"); axes[1].set_xlabel("step + 10"); axes[1].set_ylabel("minimal-pair accuracy"); axes[1].legend()
 plt.tight_layout(); plt.show()

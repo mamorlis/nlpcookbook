@@ -374,9 +374,10 @@ for s in seqs:
 t, c, cvalue = Counter(), Counter(), {}
 for a in sorted(sub, key=len, reverse=True):
     cvalue[a] = math.log2(len(a)) * (sub[a] - (t[a] / c[a] if c[a] else 0))
-    for b in spans(a):
-        t[b] += sub[a] - t[a]
-        c[b] += 1
+    if cvalue[a] > 0:
+        for b in spans(a):
+            t[b] += sub[a] - t[a]
+            c[b] += 1
 print("C-value を付けた候補:", len(cvalue))
 ```
 

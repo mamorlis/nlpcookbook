@@ -3,9 +3,11 @@
 import json
 import sys
 import tempfile
+import types
 import unittest
 import warnings
 import zipfile
+from collections import Counter
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -89,6 +91,91 @@ class GeneratedNotebookTest(unittest.TestCase):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 nbformat.validate(data)
+
+    def test_drive_bundle_index_sorted_by_recipe_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nb_dir = root / "notebooks" / "01_data_io"
+            nb_dir.mkdir(parents=True)
+            for ident, slug in [("01-10", "alpha"), ("01-02", "zeta"), ("01-01", "middle")]:
+                nb = {
+                    "cells": [{"cell_type": "markdown", "metadata": {}, "source": [f"# Title {ident}\n"]}],
+                    "metadata": {"nlpcookbook": {"id": ident, "slug": slug}},
+                    "nbformat": 4,
+                    "nbformat_minor": 5,
+                }
+                (nb_dir / f"{slug}.ipynb").write_text(json.dumps(nb), encoding="utf-8")
+            with patch.multiple(make_drive_bundle, ROOT=root, DIST=root / "dist"), redirect_stdout(StringIO()):
+                make_drive_bundle.main()
+            bundle = json.loads((root / "dist" / "00_はじめに.ipynb").read_text(encoding="utf-8"))
+            index_text = "".join(bundle["cells"][-1]["source"])
+            p1, p2, p10 = index_text.index("01-01"), index_text.index("01-02"), index_text.index("01-10")
+            self.assertLess(p1, p2)
+            self.assertLess(p2, p10)
+
+    def test_extract_installed_packages_handles_editable_installs(self):
+        installed, _ = build._extract_installed_packages([
+            "!pip install -q -e ./mypkg",
+            "!cd otherpkg && pip install -e .",
+        ])
+        self.assertIn("mypkg", installed)
+        self.assertIn("otherpkg", installed)
+
+    def test_clean_outputs_does_not_truncate_exact_max_lines(self):
+        exact_text = "".join(f"line {i}\n" for i in range(build.MAX_LINES))
+        nb_exact = {
+            "cells": [{"cell_type": "code", "source": "print('x')", "outputs": [
+                {"output_type": "stream", "name": "stdout", "text": exact_text},
+            ]}],
+            "metadata": {},
+        }
+        build.clean_outputs(nb_exact)
+        self.assertNotIn("...（以下省略）", nb_exact["cells"][0]["outputs"][0]["text"])
+
+        over_text = "".join(f"line {i}\n" for i in range(build.MAX_LINES + 1))
+        nb_over = {
+            "cells": [{"cell_type": "code", "source": "print('x')", "outputs": [
+                {"output_type": "stream", "name": "stdout", "text": over_text},
+            ]}],
+            "metadata": {},
+        }
+        build.clean_outputs(nb_over)
+        self.assertIn("...（以下省略）", nb_over["cells"][0]["outputs"][0]["text"])
+
+
+class RecipeLogicRegressionTest(unittest.TestCase):
+    def test_cvalue_does_not_inflate_nested_subspans_for_zero_cvalue_candidates(self):
+        recipes = build.parse_chapter(ROOT / "recipes/03_japanese_tokenization.md")[2]
+        recipe = next(r for r in recipes if r.slug == "term_extraction")
+        code = next(src for kind, src in recipe.cells if kind == "code" and "cvalue" in src)
+        cvalue_block = "# C-value" + code.split("# C-value", 1)[1]
+        ns = {
+            "Counter": Counter,
+            "POS": {"A": "名詞", "B": "名詞", "C": "名詞", "D": "名詞"},
+            "seqs": [("A", "B", "C", "D")] * 10,
+        }
+        ns_exec = dict(ns)
+        import math
+        ns_exec["math"] = math
+        with redirect_stdout(StringIO()):
+            exec(compile(cvalue_block, recipe.relpath, "exec"), ns_exec)
+        cvalue = ns_exec["cvalue"]
+        self.assertGreater(cvalue[("A", "B", "C", "D")], 0.0)
+        for sub in [("A", "B", "C"), ("B", "C", "D"), ("A", "B"), ("B", "C"), ("C", "D")]:
+            self.assertEqual(cvalue[sub], 0.0)
+
+    def test_qa_token_f1_empty_normalized_strings(self):
+        recipes = build.parse_chapter(ROOT / "recipes/20_qa.md")[2]
+        recipe = next(r for r in recipes if r.slug == "qa_em_f1")
+        code = next(src for kind, src in recipe.cells if kind == "code" and "def token_f1" in src)
+        ns = {}
+        fake_fugashi = types.SimpleNamespace(Tagger=lambda *a, **kw: types.SimpleNamespace(parse=lambda s: s))
+        with patch.dict(sys.modules, {"fugashi": fake_fugashi}), redirect_stdout(StringIO()):
+            exec(compile(code, recipe.relpath, "exec"), ns)
+        self.assertEqual(ns["exact_match"]("", [""]), 1.0)
+        self.assertEqual(ns["token_f1"]("", [""]), 1.0)
+        self.assertEqual(ns["token_f1"]("。", ["()"]), 1.0)
+        self.assertEqual(ns["token_f1"]("", ["東京"]), 0.0)
 
 
 if __name__ == "__main__":
