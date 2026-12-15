@@ -99,7 +99,7 @@ for a, b in pairs:
 import unicodedata
 
 def canonical(s):
-    # 正規化 → casefold → 再度正規化（casefold で互換文字が出ることがあるため）
+    # 正規化 → casefold → 再度正規化（casefold で ΐ などの合成済み文字が分解されることがあるため）
     return unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", s).casefold())
 
 for a, b in pairs:
