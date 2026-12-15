@@ -615,7 +615,7 @@ print(sentences[0].to_tree().token["form"], "が ROOT")
 ```
 
 - 10 列: ID, FORM, LEMMA, UPOS, XPOS, FEATS, HEAD, DEPREL, DEPS, MISC。列はタブ区切り、文は空行区切り。
-- FEATS 列は UD で決められた素性（`Case=Nom` など）のための列で、日本語の UD ツリーバンク (GSD) は `_` にしている。GiNZA の `token.morph` に入っている読みや活用（`Reading=…`、`Inflection=…`）は UD の素性ではないので、ここでは MISC 列に入れた。
+- FEATS 列は UD で決められた素性（`Case=Nom` など）のための列で、日本語の UD ツリーバンク (GSD) は、否定の `Polarity=Neg`（「ない」「ず」など）のほかは `_` にしている。GiNZA の `token.morph` に入っている読みや活用（`Reading=…`、`Inflection=…`）は UD の素性ではないので、ここでは MISC 列に入れた。
 - GiNZA はコマンドラインでも `ginza -f conllu < input.txt` で CoNLL-U を出力できる。
 
 ## 依存構造解析の精度を UAS と LAS で評価する {dep_eval}
@@ -680,7 +680,7 @@ print({k: round(sum(v) / len(v), 3) for k, v in sorted(buckets.items())})
 ```
 
 - UAS (Unlabeled Attachment Score) は係り先が合っている語の割合、LAS (Labeled Attachment Score) は係り先とラベルの両方が合っている語の割合。
-- 句読点を含めるかどうかで値が変わる。CoNLL 2017/2018 の UD Shared Task の公式評価は句読点も含める（CoNLL-X (2006) と CoNLL 2007 の公式スクリプトは、既定で句読点を除いていた）。比較するときは流儀を揃える。
+- 句読点を含めるかどうかで値が変わる。CoNLL 2007 と、CoNLL 2017/2018 の UD Shared Task の公式評価は句読点も含める（CoNLL-X (2006) の公式評価は句読点を除いていた）。比較するときは流儀を揃える。
 - CoNLL 2018 の `conll18_ud_eval.py` の LAS は、ラベルの下位分類（`nsubj:outer` の `:outer` など）を無視して比べる。ここではラベル全体を比べているので、出力の `('nsubj:outer', 'nsubj')` も誤りに数えている。公式に合わせるなら `g["deprel"].split(":")[0] == p.deprel.split(":")[0]` で比べる。
 - 「文単位の完全一致率」は、句読点を除いた全語の係り先が合っている文の割合で、ラベルは見ていない。
 - 生のテキストから解析した場合は、単語分割の誤りも含めて評価する必要がある。その場合は、文字位置で単語を対応付ける CoNLL 2018 Shared Task の公式スクリプト (`conll18_ud_eval.py`) を使う。
@@ -731,7 +731,7 @@ for t in doc:
 - 1500 文・600 ステップ（CPU で 1〜2 分）でも UAS は 80% 台後半になる。全データで長く学習すればさらに上がる（ここでは試していない）。
 - `spacy train` は dev.spacy のスコアで `model-best` を選ぶ。その同じ dev.spacy で GiNZA と比べているので、自前のモデルにやや有利な比較になっている。きちんと比べるなら、選択に使っていないテストデータ (ja_gsd-ud-test) で評価する。
 - GiNZA のほうが低く出るのは、GiNZA が別のツリーバンク (UD Japanese-BCCWJ) の基準で学習されていて、単語分割やラベルの付け方が GSD と少し違うため。パーザの優劣ではなく、「評価データと同じ基準で学習したか」の差が出ている。
-- `spacy init config` に `--optimize accuracy` と `--gpu` を渡すと、事前学習済みの Transformer を使う設定になる（`spacy-transformers` を入れておく。入っていないと tok2vec の設定のままになる。`--pipeline` に transformer と書く必要はない）。そのうえで `spacy train` を GPU (`--gpu-id 0`) で実行すると精度が大きく上がる。
+- `spacy init config` に `--optimize accuracy` と `--gpu` を渡すと、英語などでは事前学習済みの Transformer を使う設定になる（`spacy-transformers` を入れておく。入っていないと tok2vec の設定のままになる）。ただし日本語 (`--lang ja`) は spaCy の推奨設定に Transformer のモデルが登録されていないので、Transformer は使われず、tok2vec に単語ベクトル (`ja_core_news_lg`) を加えた設定になる。日本語で Transformer を使うには、設定ファイルに transformer の部品を自分で書き加える。
 - 単語分割は spaCy の日本語トークナイザ (SudachiPy) が行う。ツリーバンクの分割と合わない語は学習・評価で対応が取れないので、分割基準の一致が重要。
 - 自分の分野のデータを数百文アノテーションして追加学習すると、分野適応の効果が大きい。その場合は既存モデルの重みから始める（`[initialize]` や `source` の設定）。
 
