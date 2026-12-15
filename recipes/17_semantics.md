@@ -665,10 +665,11 @@ print({c: tokenizer.tokenize(c) for cs in CONNECTIVES.values() for c in cs})    
 @torch.no_grad()
 def connective_score(first, second, connective):
     """接続表現を入れた文で、その接続表現のトークンを 1 つずつ [MASK] にして予測させ、対数確率の平均をとる（疑似対数尤度）"""
-    enc = tokenizer(f"{first}{connective}、{second}", return_tensors="pt")
-    ids = enc["input_ids"][0]
+    first_ids = tokenizer(first, add_special_tokens=False)["input_ids"]
     conn_ids = tokenizer(connective, add_special_tokens=False)["input_ids"]
-    start = next(i for i in range(len(ids)) if ids[i:i + len(conn_ids)].tolist() == conn_ids)
+    rest_ids = tokenizer(f"、{second}", add_special_tokens=False)["input_ids"]
+    ids = torch.tensor([tokenizer.cls_token_id, *first_ids, *conn_ids, *rest_ids, tokenizer.sep_token_id])
+    start = 1 + len(first_ids)
     batch = ids.repeat(len(conn_ids), 1)
     for k in range(len(conn_ids)):
         batch[k, start + k] = tokenizer.mask_token_id

@@ -372,7 +372,7 @@ for d in df[df.group == "test"].to_dict("records"):
     h, y = d["漢字+形態素の規則"], d["shin"]
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, h, y, autojunk=False).get_opcodes():
         if op != "equal":
-            diffs[(h[max(0, i1 - 2):i2 + 1], y[max(0, j1 - 2):j2 + 1])] += 1
+            diffs[(h[max(0, i1 - 2):i2 + 2], y[max(0, j1 - 2):j2 + 2])] += 1
 for (h, y), c in diffs.most_common(25):
     print(c, h, "→", y)
 ```

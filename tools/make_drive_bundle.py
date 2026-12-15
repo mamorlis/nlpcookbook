@@ -40,7 +40,7 @@ def main():
     index = []
     for chapter, items in chapters.items():
         index.append(f"\n### {chapter}\n")
-        index += [f"- {i} {t} (`{chapter}/{name}`)" for i, t, name in items]
+        index += [f"- {i} {t} (`{chapter}/{name}`)" for i, t, name in sorted(items)]
 
     cells = [
         md(f"# NLP クックブック: はじめに\n\n自然言語処理の小ネタ集 (全 {len(notebooks)} レシピ) を Google Drive に展開します。\n\n"

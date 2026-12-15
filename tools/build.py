@@ -252,10 +252,10 @@ def clean_outputs(nb: dict) -> None:
             if o["output_type"] == "stream":
                 text = ANSI_RE.sub("", o["text"])
                 # \r で上書きされる進捗表示は、各行の最後の状態だけ残す
-                lines = [line.rstrip("\r").split("\r")[-1] for line in text.split("\n")]
+                lines = [line.rstrip("\r").split("\r")[-1] for line in text.splitlines()]
                 if len(lines) > MAX_LINES:
                     lines = lines[:MAX_LINES] + ["...（以下省略）"]
-                o["text"] = "\n".join(lines)
+                o["text"] = "\n".join(lines) + ("\n" if text.endswith("\n") and lines else "")
         cell["outputs"] = outs
     nb["metadata"].pop("widgets", None)
 
@@ -588,7 +588,7 @@ def _extract_installed_packages(code_cells: list[str]) -> tuple[set[str], set[st
     installed: set[str] = set()
     local_mods: set[str] = set()
     skip_next_flags = {"-i", "--index-url", "--extra-index-url", "-f", "--find-links", "-r", "--requirement",
-                       "-c", "--constraint", "-e", "--editable", "-t", "--target", "--prefix", "--root"}
+                       "-c", "--constraint", "-t", "--target", "--prefix", "--root"}
     for src in code_cells:
         lines = src.splitlines()
         if lines and lines[0].lstrip().startswith("%%writefile"):

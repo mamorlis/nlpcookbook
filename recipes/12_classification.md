@@ -1733,27 +1733,31 @@ summary.mean().round(3)
 rng = np.random.default_rng(1)
 new = rng.choice(len(y), 500, replace=False)
 pool = np.setdiff1d(np.arange(len(y)), new)
-labeled = np.concatenate([rng.choice(pool[y[pool] == c], 5, replace=False) for c in range(y.max() + 1)])
-y_semi = np.full(len(y), -1); y_semi[labeled] = y[labeled]
-ls = LabelSpreading(kernel=knn_kernel(30, mutual=True), alpha=0.9, max_iter=100).fit(X[pool], y_semi[pool])
+vec = TfidfVectorizer(tokenizer=tokenize, token_pattern=None, min_df=3, max_df=0.5, sublinear_tf=True)
+X_pool = vec.fit_transform(df["text"].iloc[pool])
+X_new = vec.transform(df["text"].iloc[new])
+y_pool, y_new = y[pool], y[new]
+labeled = np.concatenate([rng.choice(np.where(y_pool == c)[0], 5, replace=False) for c in range(y.max() + 1)])
+y_semi = np.full(len(pool), -1); y_semi[labeled] = y_pool[labeled]
+ls = LabelSpreading(kernel=knn_kernel(30, mutual=True), alpha=0.9, max_iter=100).fit(X_pool, y_semi)
 conf, pseudo = ls.label_distributions_.max(axis=1), ls.transduction_
-unl = y_semi[pool] == -1
+unl = y_semi == -1
 order = np.argsort(-conf[unl])
-correct = (pseudo[unl] == y[pool][unl])[order]
+correct = (pseudo[unl] == y_pool[unl])[order]
 for q in [0.1, 0.25, 0.5, 1.0]:
     n = int(len(order) * q)
     print(f"確信度の上位 {q:4.0%}（{n:4} 件） の正解率 {correct[:n].mean():.3f}")
 
-print(f"\n新しい文書 500 件の正解率")
-print(f"  ロジスティック回帰 (ラベル付き {len(labeled)} 件のみ): {(LogisticRegression(C=10, max_iter=1000).fit(X[labeled], y[labeled]).predict(X[new]) == y[new]).mean():.3f}")
-print(f"  LabelSpreading の predict（学習済みの文書への k 近傍で決める）: {(ls.predict(X[new]) == y[new]).mean():.3f}")
-labels = np.where(unl, pseudo, y_semi[pool])                            # ラベル付きの文書は人手のラベル、ほかは疑似ラベル
+print("\n新しい文書 500 件の正解率")
+print(f"  ロジスティック回帰 (ラベル付き {len(labeled)} 件のみ): {(LogisticRegression(C=10, max_iter=1000).fit(X_pool[labeled], y_pool[labeled]).predict(X_new) == y_new).mean():.3f}")
+print(f"  LabelSpreading の predict（学習済みの文書への k 近傍で決める）: {(ls.predict(X_new) == y_new).mean():.3f}")
+labels = np.where(unl, pseudo, y_semi)                                  # ラベル付きの文書は人手のラベル、ほかは疑似ラベル
 for q in [0.5, 1.0]:
     use = ~unl | (conf >= np.quantile(conf[unl], 1 - q))                # ラベル付きの文書 + 確信度の上位 q の疑似ラベル
     if q == 0.5:
         print(f"  (確信度の上位 50% の疑似ラベルのクラスの件数 {np.bincount(pseudo[use & unl], minlength=y.max() + 1)})")
-    lr = LogisticRegression(C=10, max_iter=1000).fit(X[pool][use], labels[use])
-    print(f"  疑似ラベル（確信度の上位 {q:.0%}） で学習したロジスティック回帰: {(lr.predict(X[new]) == y[new]).mean():.3f}")
+    lr = LogisticRegression(C=10, max_iter=1000).fit(X_pool[use], labels[use])
+    print(f"  疑似ラベル（確信度の上位 {q:.0%}） で学習したロジスティック回帰: {(lr.predict(X_new) == y_new).mean():.3f}")
 ```
 
 ```python
