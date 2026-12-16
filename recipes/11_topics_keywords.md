@@ -362,8 +362,8 @@ idf = np.log(1 + counts.sum(axis=1).mean() / counts.sum(axis=0))
 ctfidf = tf * idf
 vocab = vec.get_feature_names_out()
 
-for c in joined.index:
-    top = [vocab[i] for i in ctfidf[c].argsort()[::-1][:7]]
+for row, c in enumerate(joined.index):   # 空のクラスタがあると行番号とクラスタ番号がずれる
+    top = [vocab[i] for i in ctfidf[row].argsort()[::-1][:7]]
     main = df[df.cluster == c]["label"].value_counts()
     print(f"{c:2} ({(df.cluster == c).sum():3} 件, 最多カテゴリ {main.index[0]} {main.iloc[0] / main.sum():.0%}) {' '.join(top)}")
 ```
@@ -561,7 +561,7 @@ for c in range(K):
     prompts.append(LABEL_PROMPT.format(phrases="、".join(phrases), answers=answers))
 info = [extract_json(o) for o in generate(prompts, max_new_tokens=100)]
 codebook = pd.DataFrame({"cluster": range(K), "ラベル": [d.get("label", f"クラスタ{c}") for c, d in enumerate(info)],
-                         "説明": [d.get("description", "") for d in info], "句の数": ph["cluster"].value_counts().sort_index().values})
+                         "説明": [d.get("description", "") for d in info], "句の数": ph["cluster"].value_counts().reindex(range(K), fill_value=0).values})
 codebook
 ```
 

@@ -86,13 +86,16 @@ text = aozora("https://www.aozora.gr.jp/cards/000035/files/1567_ruby_4948.zip") 
 print(len(text), "文字")
 
 def chunk_by_sentences(text, max_chars=400, overlap_sents=1):
-    """文の境界を保ったまま、max_chars を超えないように詰める。隣のチャンクと overlap_sents 文だけ重ねる"""
+    """文の境界を保ったまま、max_chars を超えないように詰める。隣のチャンクと overlap_sents 文だけ重ねる
+    （重ねると次の文と合わせて max_chars を超える場合は重ねない。1 文自体が max_chars を超える場合は文を割らず、そのまま 1 チャンクにする）"""
     sents = [s.strip() for s in re.split(r"(?<=[。！？」])(?![」。！？])|\n+", text) if s and s.strip()]
     chunks, cur = [], []
     for s in sents:
         if cur and sum(map(len, cur)) + len(s) > max_chars:
             chunks.append("".join(cur))
             cur = cur[-overlap_sents:] if overlap_sents else []
+            if sum(map(len, cur)) + len(s) > max_chars:
+                cur = []
         cur.append(s)
     if cur:
         chunks.append("".join(cur))

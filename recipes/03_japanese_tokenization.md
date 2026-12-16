@@ -108,15 +108,16 @@ print(jaconv.kata2hira("".join(w.feature.kana or w.surface for w in tagger(text)
 ```
 
 ```python
+import html
 from IPython.display import HTML
 
 def ruby(text):
     out = []
     for w in tagger(text):
         if regex.search(r"\p{Han}", w.surface) and w.feature.kana:
-            out.append(f"<ruby>{w.surface}<rt>{jaconv.kata2hira(w.feature.kana)}</rt></ruby>")
+            out.append(f"<ruby>{html.escape(w.surface)}<rt>{html.escape(jaconv.kata2hira(w.feature.kana))}</rt></ruby>")
         else:
-            out.append(w.surface)
+            out.append(html.escape(w.surface))   # 本文中の < や & をタグとして解釈させない
     return "".join(out)
 
 HTML(f"<p style='font-size:1.4em; line-height:2.2'>{ruby(text)}</p>")
@@ -394,7 +395,7 @@ pd.DataFrame({"頻度（複合名詞）": top(freq, multi=True), "FLR": top(flr)
 
 - 候補は、この章の「連続する名詞をつなげて複合名詞を抽出する」と同じく名詞の連続（UniDic の短単位をつないだもの）。そこに「こと・もの」などの形式名詞、副詞的に使う名詞（時・上・ため）、助数詞的な名詞（度・年）、数詞、「的」を加えないという条件を足した。「雪の結晶」のように助詞をはさむ用語は取れない。
 - FLR は、多くの異なる語と複合語を作る単名詞を重要な構成要素とみなし、その語を含む候補を上げる。「結晶」は左に 16 種、右に 19 種の語が付き（「側面結晶」「平板結晶」「結晶形」「結晶質」など）LR が 18.4、「研究」は左 3 種・右 9 種で 6.3 だった。『雪』では単名詞の「結晶」「雪」が飛び抜けて高く、複合名詞だけで見ると「水蒸気」「樹枝状」「角板」「雪華」「人工雪」が上位に来た。頻度に掛け算するので、頻度の高い一般語（「研究」「図」「写真」）も上位に残る。
-- C-value は、長い候補ほど重み (log2|a|) を付け、より長い候補の一部として出た回数も数えたうえで、それを含む長い候補の種類数で割った分を割り引く。決まった長い候補の中にしか出ない部分列は低くなり、いろいろな長い候補に入る語は上がる（「六角板」「小角板」「角板状」に入る「角板」は、単独の頻度 34 より高い 45 になった）。log2 1 = 0 なので単名詞にはスコアが付かず、2 語以上の候補の順位付けに向く。『雪』では長い候補が少ないので、上位は複合名詞の頻度順に近く、3 語の「顕微鏡写真」「雪華図説」は頻度より上がった。
+- C-value は、長い候補ほど重み (log2|a|) を付け、より長い候補の一部として出た回数も数えたうえで、それを含む長い候補の種類数で割った分を割り引く。決まった長い候補の中にしか出ない部分列は低くなり、いろいろな長い候補に入る語は上がる（「六角板」「小角板」「角板状」に入る「角板」は、単独の頻度 34 より高い 44.5 になった（表では整数に丸めて 44））。log2 1 = 0 なので単名詞にはスコアが付かず、2 語以上の候補の順位付けに向く。『雪』では長い候補が少ないので、上位は複合名詞の頻度順に近く、3 語の「顕微鏡写真」「雪華図説」は頻度より上がった。
 - どちらも正解のない教師なしの順位付けなので、上位を人が見て用語集や辞書の候補にする使い方が基本。分野の文書の頻度を一般の文書（新聞や Wikipedia など）の頻度と比べる方法（TF-IDF や対数尤度比）を組み合わせると、「研究」「写真」のような一般語を下げられる。取り出した用語を MeCab のユーザー辞書に入れるには、この章の「MeCab (fugashi + UniDic) にユーザー辞書を追加する」を参照。
 - FLR と C-value をまとめて計算する Python 版の termextract もあるが、PyPI には登録されていない（検証時に `pip install termextract` では入らなかった）。ここでは定義どおりに数十行で実装した。FLR の LR は、ここでは連接の異なり数で数えた（延べ数で数える流儀もある）。
 - 『雪』（中谷宇吉郎、1938 年）は著作権の保護期間が満了しており、青空文庫の本文は自由に使える（入力・校正は青空文庫のボランティア）。
@@ -1425,6 +1426,8 @@ def accent_phrases(text):
 
 def pitch(n, acc):
     """東京方言の高低: 1 モーラ目と 2 モーラ目は高さが違い、核の後ろで下がる"""
+    if n == 1:
+        return "H"                                  # 1 モーラだけの句は平板型 (0) でも高い
     if acc == 1:
         return "H" + "L" * (n - 1)
     high = (acc or n) - 1                          # 平板型 (0) は最後まで高い
@@ -1662,17 +1665,23 @@ print("現代語  :", [(w.surface, w.feature.lemma) for w in modern(s2)][:5])
 import re
 
 def split_sentences(text):
-    sentences, buf, depth = [], "", 0
+    sentences, buf, stack = [], "", []
     pairs = {"「": "」", "『": "』", "（": "）", "(": ")"}
-    closers = set(pairs.values())
+    closers = {v: k for k, v in pairs.items()}
     for i, ch in enumerate(text):
         buf += ch
+        nxt = text[i + 1] if i + 1 < len(text) else ""
         if ch in pairs:
-            depth += 1
+            stack.append(ch)
         elif ch in closers:
-            depth = max(0, depth - 1)
-        elif depth == 0 and ch in "。！？!?\n":
-            nxt = text[i + 1] if i + 1 < len(text) else ""
+            if stack and stack[-1] == closers[ch]:
+                stack.pop()
+            # 鉤括弧が句点で終わって閉じ、次が「と」などの続きでなければ、閉じ括弧の後ろで切る
+            if (not stack and ch in "」』" and len(buf) >= 2 and buf[-2] in "。！？!?"
+                    and nxt and nxt not in "とにへはがを、。！？!?」』）)"):
+                sentences.append(buf.strip())
+                buf = ""
+        elif not stack and ch in "。！？!?\n":
             if nxt not in "。！？!?」』）)":  # 「！？」などの連続は最後で切る
                 sentences.append(buf.strip())
                 buf = ""
@@ -1680,7 +1689,7 @@ def split_sentences(text):
         sentences.append(buf.strip())
     return [s for s in sentences if s]
 
-text = "彼は「もう帰る。明日も早いから」と言った。本当ですか！？ はい（たぶん。）そうです。最後は句点なし"
+text = "彼は「もう帰る。明日も早いから」と言った。本当ですか！？ はい（たぶん。）そうです。「次に行く。」彼は立ち上がった。最後は句点なし"
 for s in split_sentences(text):
     print("-", s)
 ```

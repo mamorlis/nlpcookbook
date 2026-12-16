@@ -973,7 +973,9 @@ def knn_graph(S, k, mutual):
     idx = np.argsort(-S, axis=1)[:, :k]
     A = sp.csr_matrix((np.ones(n * k), (np.repeat(np.arange(n), k), idx.ravel())), shape=(n, n))
     A = A.multiply(A.T) if mutual else A.maximum(A.T)
-    return sp.csr_matrix(A.multiply(S))    # 辺の重みは類似度
+    A = sp.csr_matrix(A.multiply(S))       # 辺の重みは類似度
+    A.eliminate_zeros()                    # 類似度 0 の辺を、辺数（A.nnz）に数えない
+    return A
 
 for k in [10, 30]:
     for mutual in [False, True]:
@@ -1145,7 +1147,7 @@ except ValueError as e:
     print(e)
 ```
 
-- 長さ n の文は、ちょうど 2n 回の遷移（SHIFT が n 回、ARC が n 回）で解析できる。各時点でどの遷移を選ぶかを分類器で予測するのが遷移型パーザで、spaCy の parser もこの方式。
+- 長さ n の文は、ちょうど 2n 回の遷移（SHIFT が n 回、ARC が n 回）で解析できる。各時点でどの遷移を選ぶかを分類器で予測するのが遷移型パーザで、spaCy の parser も遷移型だが、遷移の集合は arc-standard ではなく arc-eager の変種である。
 - 学習時は、ここで求めた「正解の遷移列」を教師データにする（スタックとバッファの状態 → 次の遷移）。
 - 従属語をすべて付け終えてからでないと RIGHT-ARC できない（`n_children` の確認）。早く付けてしまうと、その語の子を付けられなくなる。
 - 素の arc-standard は交差する係り受けを作れない。日本語の係り受けはほぼ交差しないが、チェコ語やドイツ語などでは無視できない頻度で現れるので、SWAP 遷移の追加などの拡張が使われる。

@@ -1110,7 +1110,11 @@ print(pd.crosstab(pd.Series(b_loose, name="学習前"), pd.Series(a_loose, name=
 
 # 出力の例: 学習前は形を守らずに正解していた問題と、学習前は正解で学習後に間違えた問題
 for label, hits in [("形が直った", ~b_strict & b_loose & a_strict), ("学習後に間違えた", b_loose & ~a_loose)]:
-    i = int(np.flatnonzero(hits)[0])
+    idx = np.flatnonzero(hits)
+    if len(idx) == 0:   # 学習結果によっては該当する問題がない
+        print(f"\n=== {label}例: なし")
+        continue
+    i = int(idx[0])
     print(f"\n=== {label}例: 問題 {i}（正解 {gold[i]:g}）\n[前] {before[i][-250:]}\n[後] {after[i][-250:]}")
 ```
 

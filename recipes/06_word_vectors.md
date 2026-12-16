@@ -333,8 +333,8 @@ W_ls = np.linalg.lstsq(X, Y, rcond=None)[0]
 # 2. 直交プロクラステス: W を回転（直交行列）に限る。XᵀY の特異値分解 UΣVᵀ から W = UVᵀ
 U, _, Vt = np.linalg.svd(X.T @ Y)
 W_pro = U @ Vt
-print("WᵀW と単位行列の差:", round(float(np.abs(W_ls.T @ W_ls - np.eye(300)).max()), 3), "（最小二乗）",
-      round(float(np.abs(W_pro.T @ W_pro - np.eye(300)).max()), 6), "（プロクラステス）")
+print(f"WᵀW と単位行列の差: {round(float(np.abs(W_ls.T @ W_ls - np.eye(300)).max()), 3)}（最小二乗）"
+      f" {round(float(np.abs(W_pro.T @ W_pro - np.eye(300)).max()), 6)}（プロクラステス）")
 
 def nn(Q, k=5):
     """写像したベクトルに、コサイン類似度で最も近い英単語を k 個返す"""
@@ -396,7 +396,7 @@ for n in [300, 1000, 3000, len(pairs)]:
 ```
 
 - 単語ベクトル空間の形は言語が違っても似ているので、線形写像で重ねられる（Mikolov ら 2013）。写像を直交行列（回転）に限ると、日本語の中での語どうしの距離が変わらない（Xing ら 2015）。特異値分解による閉じた解 W = UVᵀ は Artetxe ら (2016)、Smith ら (2017) による。パラメータが少ないぶん、下の結果のように少ないペアでも過学習しにくい。CSLS は MUSE（Conneau ら 2018）で提案された。
-- 評価は、テスト用の日本語 1 語に対して英語 5 万語から探し、上位に辞書の訳語のどれかが入れば正解とする。全ペア（5300 ペア）で学習すると、最近傍の P@1 は最小二乗 0.532、プロクラステス 0.547 で差は小さい。CSLS にすると 0.589 と 0.570 に上がり、このデータでは最小二乗のほうが伸びた。ペアが少ないとプロクラステスのほうがはるかに頑健で、300 ペアでは最小二乗の P@1 が 0.001 とほぼ 0 で、プロクラステスは 0.238 だった。
+- 評価は、テスト用の日本語 1 語に対して英語 5 万語から探し、上位に辞書の訳語のどれかが入れば正解とする。全ペア（5300 ペア）で学習すると、最近傍の P@1 は最小二乗 0.532、プロクラステス 0.547 で差は小さい。CSLS にすると 0.589 と 0.570 に上がり、このデータでは最小二乗のほうが伸びた。ペアが少ないとプロクラステスのほうがはるかに頑健で、300 ペアでは最小二乗の P@1 が 0.001 とほぼ 0 で、プロクラステスは 0.236 だった。
 - 失敗の典型は、固有名詞（ジェームス → george、ディック → mr、名字の土井は意味のない語）、意味は近いが訳ではない語（微分 → algebra などの数学の語、等しい → negligible、tantamount）、トークン化や用法のずれ（三次 → cubic が引けない）。多義語は、片方の語義（レバー → lever、liver は出ない）だけが出やすい。
 - 英語側は大文字・小文字を区別した語彙なので、`Sunflower` のような大文字の変種が候補の枠を使う。MUSE の辞書は小文字だけ。
 - fastText の Common Crawl ベクトルは CC BY-SA 3.0。MUSE の対訳辞書は CC BY-NC 4.0（非商用に限る）。MUSE の日本語の辞書には、カタカナの人名や自動抽出による誤りが多く含まれる。
@@ -422,7 +422,8 @@ def sent_vec(text):
     return np.mean([wv[w] for w in words], axis=0) if words else np.zeros(wv.vector_size)
 
 def cos(a, b):
-    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+    denom = np.linalg.norm(a) * np.linalg.norm(b)
+    return float(a @ b / denom) if denom else 0.0  # 語彙内の語がない文（ゼロベクトル）との類似度は 0 とする
 
 query = "How do I cook pasta?"
 docs = ["Boil the spaghetti in salted water for ten minutes.", "The stock market fell sharply today.",
@@ -436,7 +437,7 @@ for d in sorted(docs, key=lambda d: -cos(sent_vec(query), sent_vec(d))):
 def weighted_vec(text, a=1e-3):
     words = [w for w in re.findall(r"[a-z]+", text.lower()) if w in wv]
     weights = [a / (a + 0.1 / (wv.key_to_index[w] + 1)) for w in words]  # Zipf 則 p(r) ≈ 0.1 / r で順位 r から頻度を近似
-    return np.average([wv[w] for w in words], axis=0, weights=weights)
+    return np.average([wv[w] for w in words], axis=0, weights=weights) if words else np.zeros(wv.vector_size)
 
 for d in sorted(docs, key=lambda d: -cos(weighted_vec(query), weighted_vec(d))):
     print(f"{cos(weighted_vec(query), weighted_vec(d)):.3f}  {d}")

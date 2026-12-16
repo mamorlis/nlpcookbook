@@ -731,7 +731,8 @@ for label, hyps in outputs.items():
 # 100 文なので差はぶれる。文を再標本化して F0.5 の差の 95% 信頼区間を見る（対応のあるブートストラップ）
 def f05(c):
     tp, fp, fn = c.sum(0)
-    p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+    p = tp / (tp + fp) if tp + fp else 1.0   # 編集が 0 件のときの決まりは gec_score とそろえる
+    r = tp / (tp + fn) if tp + fn else 1.0
     return 1.25 * p * r / (0.25 * p + r) if p + r else 0.0
 c = {label: np.array([counts(s, h, r) for s, h, r in zip(sources, hyps, references)]) for label, hyps in outputs.items()}
 idx = np.random.default_rng(0).integers(0, len(sources), (1000, len(sources)))
@@ -826,7 +827,8 @@ def evaluate(system, n=100):
         tp += len(hyp_edits & best); fp += len(hyp_edits - best); fn += len(best - hyp_edits)
         exact += hyp in ex["corrections"]; unchanged += hyp == ex["sentence"]
         examples.append((ex["sentence"], hyp, ex["corrections"][0]))
-    p, r = tp / (tp + fp) if tp + fp else 1.0, tp / (tp + fn + 1e-9)     # 編集が 0 件なら適合率は 1 とする（ERRANT と同じ決まり）
+    p = tp / (tp + fp) if tp + fp else 1.0
+    r = tp / (tp + fn) if tp + fn else 1.0     # 編集が 0 件なら適合率・再現率とも 1 とする（ERRANT と同じ決まり）
     return {"適合率": p, "再現率": r, "F0.5": 1.25 * p * r / (0.25 * p + r + 1e-9), "参照と完全一致": exact / n, "変更なし": unchanged / n}, examples
 
 import pandas as pd

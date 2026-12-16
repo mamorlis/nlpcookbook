@@ -124,7 +124,8 @@ for chunk in client.models.generate_content_stream(model=MODEL, contents="「吾
     pieces.append(chunk.text or "")
     last = chunk
 print("".join(pieces))
-print("合計トークン:", last.usage_metadata.total_token_count)
+if last is not None and last.usage_metadata is not None:   # 空のストリームでは使用量が取れない
+    print("合計トークン:", last.usage_metadata.total_token_count)
 ```
 
 - 生成に時間がかかる長い出力では、ストリーミングにすると最初の文字がすぐに表示され、待ち時間を短く感じる。チャット画面を作るときは必須。
@@ -396,6 +397,8 @@ response = client.messages.parse(
 
 if response.stop_reason == "refusal":
     print("応答が拒否されました")
+elif response.parsed_output is None:   # max_tokens などで止まると拒否でなくても None になる
+    print("構造化出力が得られませんでした:", response.stop_reason)
 else:
     result = response.parsed_output          # 検証済みの Extraction インスタンス
     for e in result.entities:
@@ -494,7 +497,7 @@ for r in client.messages.batches.results(batch.id):   # 結果は順不同で返
     else:
         results[r.custom_id] = f"({r.result.type})"
 for rid, text in reviews.items():
-    print(results[rid], "|", text)
+    print(results.get(rid, "(結果なし)"), "|", text)
 ```
 
 - 非同期で処理される代わりに、料金が通常の半額になる。ほとんどのバッチは 1 時間以内に終わる（最大 24 時間）。

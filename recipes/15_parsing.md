@@ -516,7 +516,7 @@ def complexity(text):
         rows.append({"文": sent.text[:22], "語数": len(toks),
                      "平均依存距離": round(sum(dists) / max(1, len(dists)), 2),
                      "最大依存距離": max(dists, default=0),
-                     "木の深さ": max(depth(t) for t in toks)})
+                     "木の深さ": max((depth(t) for t in toks), default=0)})
     return rows
 
 import pandas as pd
@@ -645,6 +645,8 @@ pred = nlp([[t["form"] for t in sent] for sent in gold])
 ```python
 from collections import Counter
 
+assert len(gold) == len(pred.sentences) and all(len(g) == len(p.words) for g, p in zip(gold, pred.sentences))
+
 total = uas = las = 0
 by_rel, by_rel_ok = Counter(), Counter()
 errors = Counter()
@@ -672,11 +674,12 @@ print("係り先は合っているがラベルが違う:", errors.most_common(5)
 exact, buckets = 0, {}
 for g_sent, p_sent in zip(gold, pred.sentences):
     ok = [g["head"] == p.head for g, p in zip(g_sent, p_sent.words) if g["upos"] != "PUNCT"]
-    exact += all(ok)
-    key = "〜10 語" if len(ok) <= 10 else "11〜30 語" if len(ok) <= 30 else "31 語〜"
-    buckets.setdefault(key, []).extend(ok)
+    exact += bool(ok) and all(ok)
+    if ok:
+        key = "〜10 語" if len(ok) <= 10 else "11〜30 語" if len(ok) <= 30 else "31 語〜"
+        buckets.setdefault(key, []).extend(ok)
 print(f"文単位の完全一致率: {exact / len(gold):.3f}")
-print({k: round(sum(v) / len(v), 3) for k, v in sorted(buckets.items())})
+print({k: round(sum(buckets[k]) / len(buckets[k]), 3) for k in ["〜10 語", "11〜30 語", "31 語〜"] if k in buckets})
 ```
 
 - UAS (Unlabeled Attachment Score) は係り先が合っている語の割合、LAS (Labeled Attachment Score) は係り先とラベルの両方が合っている語の割合。
@@ -859,13 +862,13 @@ ZEN = str.maketrans({chr(c): chr(c + 0xFEE0) for c in range(0x21, 0x7F)})
 
 def kytea_segment(sentences):
     text = "\n".join(s.translate(ZEN) for s in sentences) + "\n"
-    r = subprocess.run(["kytea", "-notags"], input=text, capture_output=True, text=True)
+    r = subprocess.run(["kytea", "-notags"], input=text, capture_output=True, text=True, check=True)
     return r.stdout.strip().split("\n")
 
 def ckylark_parse(segmented, model="ckylark/data/jdc"):
     # モデル読み込みに数秒かかるので、文はまとめて 1 回で渡す（1 行 1 文、空白区切り）
     r = subprocess.run([CKYLARK, "--model", model], input="\n".join(segmented) + "\n",
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=True)
     return [Tree.fromstring(line)[0] for line in r.stdout.strip().split("\n")]  # 外側の空ラベルを外す
 
 sents = ["太郎は図書館で借りた本を花子に渡した。", "私は昨日友達と映画を見に行きました。"]
@@ -884,7 +887,7 @@ def arguments(tree):
     for st in tree.subtrees(lambda t: t.label().startswith("助詞") and t.label().endswith("P")):
         head, particle = st[0], st[-1]
         if isinstance(head, Tree) and head.label() in ("名詞", "名詞P", "代名詞", "接尾辞P"):
-            out.append(("".join(head.leaves()), "".join(particle.leaves())))
+            out.append(("".join(head.leaves()), "".join(particle.leaves()) if isinstance(particle, Tree) else particle))
     return out
 
 for t in trees:
@@ -895,7 +898,7 @@ import fugashi
 tagger = fugashi.Tagger()
 uni = " ".join(w.surface for w in tagger(sents[1]))
 r = subprocess.run([CKYLARK, "--model", "ckylark/data/jdc", "--output-format", "postag"],
-                   input=uni + "\n", capture_output=True, text=True)
+                   input=uni + "\n", capture_output=True, text=True, check=True)
 print(r.stdout.strip())
 ```
 

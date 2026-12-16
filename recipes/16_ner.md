@@ -242,7 +242,15 @@ def spans_to_bio(text, spans):
     tokens = tokenize_with_offsets(text)
     tags = ["O"] * len(tokens)
     for s, e, label in spans:
+        if s >= e:
+            print(f"  警告: 空の（または逆転した）スパンを無視する: {(s, e, label)}")
+            continue
         inside = [i for i, (_, ts, te) in enumerate(tokens) if ts < e and te > s]   # スパンと重なるトークン
+        if not inside:
+            print(f"  警告: トークンと重ならないスパンを無視する: {(s, e, label)}")
+            continue
+        if any(tags[i] != "O" for i in inside):
+            print(f"  警告: スパンが重なっている（BIO では表せないので後のスパンで上書きする）: {text[s:e]!r}")
         for n, i in enumerate(inside):
             tags[i] = ("B-" if n == 0 else "I-") + label
         if inside and (tokens[inside[0]][1] != s or tokens[inside[-1]][2] != e):
@@ -532,7 +540,8 @@ def mask(text):
     spans.sort(key=lambda s: (s[0], -(s[1] - s[0])))
     out, pos = [], 0
     for start, end, label in spans:
-        if start < pos:      # 重なりは先に始まる（長い）ほうを優先
+        if start < pos:      # 重なりは先に始まる（長い）ほうを優先。ただし重なったスパンの残りも伏せる
+            pos = max(pos, end)
             continue
         out += [text[pos:start], f"<{label}>"]
         pos = end
@@ -585,6 +594,8 @@ for ref, hyp in zip(texts, transcripts):
 ```
 
 ```python
+from collections import Counter
+
 import jiwer
 import spacy
 
@@ -593,30 +604,30 @@ normalize = lambda s: s.replace(" ", "").replace("、", "").replace("。", "")
 print("文字誤り率 (CER):", round(jiwer.cer([normalize(t) for t in texts], [normalize(t) for t in transcripts]), 3))
 
 def entities(text):
-    return {(e.text, e.label_) for e in nlp(text).ents}
+    return Counter((e.text, e.label_) for e in nlp(text).ents)   # 同じ固有表現が複数回出ても、その回数だけ数える
 
 tp = fp = fn = 0
 for ref, hyp in zip(texts, transcripts):
     gold, pred = entities(ref), entities(hyp)          # 正解の書き起こしから取り出した固有表現を「正解」と見なす
-    tp += len(gold & pred); fp += len(pred - gold); fn += len(gold - pred)
+    tp += sum((gold & pred).values()); fp += sum((pred - gold).values()); fn += sum((gold - pred).values())
     if gold != pred:
         print(f"書き起こしから: {sorted(gold - pred)}\n認識結果から  : {sorted(pred - gold)}")
-p, r = tp / (tp + fp), tp / (tp + fn)
-print(f"固有表現の一致: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / (p + r):.2f}")
+p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+print(f"固有表現の一致: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / max(p + r, 1e-9):.2f}")
 ```
 
 ```python
 # 表記のゆれを吸収して比べる: 読み（カタカナ）が同じなら一致と見なす
 def readings(text):
     doc = nlp(text)
-    return {("".join(t.morph.get("Reading")[0] if t.morph.get("Reading") else t.text for t in e), e.label_) for e in doc.ents}
+    return Counter(("".join(t.morph.get("Reading")[0] if t.morph.get("Reading") else t.text for t in e), e.label_) for e in doc.ents)
 
 tp = fp = fn = 0
 for ref, hyp in zip(texts, transcripts):
     gold, pred = readings(ref), readings(hyp)
-    tp += len(gold & pred); fp += len(pred - gold); fn += len(gold - pred)
-p, r = tp / (tp + fp), tp / (tp + fn)
-print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / (p + r):.2f}")
+    tp += sum((gold & pred).values()); fp += sum((pred - gold).values()); fn += sum((gold - pred).values())
+p, r = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+print(f"読みで比べた場合: 適合率 {p:.2f} / 再現率 {r:.2f} / F1 {2 * p * r / max(p + r, 1e-9):.2f}")
 ```
 
 - 音声認識の結果には、句読点がない（またはモデルが推定したもの）、同音異義語の誤り（人名の漢字が違う）、数字や英字の表記のゆれ、といった書き言葉との違いがある。書き言葉で学習した固有表現抽出器は、その分だけ精度が落ちる。
@@ -987,11 +998,15 @@ def prompt(text):
     return llm_tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
 
 def extract_json(text):
+    """JSON オブジェクトを取り出す。読めない・オブジェクトでない場合は None"""
     start = text.find("{")
+    if start < 0:
+        return None
     try:
-        return json.JSONDecoder().raw_decode(text[start:])[0] if start >= 0 else {}
+        obj = json.JSONDecoder().raw_decode(text[start:])[0]
     except json.JSONDecodeError:
-        return {}
+        return None
+    return obj if isinstance(obj, dict) else None
 
 outputs = []
 for i in range(0, len(test), 16):                             # T4 で 1〜2 分（モデルのダウンロードは別）。VRAM は 10GB 程度
@@ -1003,9 +1018,16 @@ print(f"VRAM の最大使用量: {torch.cuda.max_memory_allocated() / 1e9:.1f} G
 
 llm_preds = []
 for out in outputs:
-    obj = extract_json(out)
-    llm_preds.append([(a, v) for a in ATTRS for v in (obj.get(a) or []) if isinstance(v, (str, int, float))])
-print("JSON として読めなかった出力:", sum(extract_json(o) == {} for o in outputs))
+    obj = extract_json(out) or {}
+    pred = []
+    for a in ATTRS:
+        values = obj.get(a) or []
+        if isinstance(values, (str, int, float)):   # リストでなく単一の値で返ってきた場合（文字列を 1 文字ずつ数えない）
+            values = [values]
+        if isinstance(values, list):
+            pred += [(a, v) for v in values if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
+    llm_preds.append(pred)
+print("JSON として読めなかった出力:", sum(extract_json(o) is None for o in outputs))
 print("商品名に書かれていない値:", [(a, v) for (t, _), p in zip(test, llm_preds) for a, v in p if str(v) not in t])
 for (t, _), o in list(zip(test, outputs))[24:29]:
     print(t, "→", o.strip())
@@ -1029,7 +1051,7 @@ summary
 # 方法ごとの誤りを見る: 辞書にないブランド、紛らわしい語（綿棒、L字、幅120cm）など
 def diff(i, preds):
     g = {(a, c) for *_, a, c in test[i][1]}
-    p = {(a, normalize(a, v)) for a, v in preds[i]}
+    p = {(a, normalize(a, v)) for a, v in preds[i] if a in ATTRS and str(v).strip()}   # evaluate と同じく空の値は除く
     return sorted(p - g), sorted(g - p)
 
 for i in [7, 18, 24, 26, 34, 60]:

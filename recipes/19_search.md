@@ -920,7 +920,7 @@ def evaluate(data, col):
     nd, rr = [], []
     for qid, g in data.groupby("q_id"):
         ranked = g.sort_values(col, ascending=False)["id"].tolist()
-        nd.append(ndcg_at_k(ranked, gold[qid], 10)); rr.append(reciprocal_rank(ranked[:10], set(gold[qid])))
+        nd.append(ndcg_at_k(ranked, gold.get(qid, {}), 10)); rr.append(reciprocal_rank(ranked[:10], set(gold.get(qid, {}))))
     return np.array(nd), np.array(rr)
 
 methods = [("BM25", "bm25"), ("埋め込み", "dense"), ("RRF", "rrf"), ("LTR (LambdaMART)", "ltr"), ("上限（20 件中の正解を全部上に）", "label")]

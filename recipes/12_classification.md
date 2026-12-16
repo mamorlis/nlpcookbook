@@ -1322,7 +1322,9 @@ from sklearn.cluster import KMeans
 # コールドスタート: 最初の 20 件をランダムに選ぶか、クラスタリングで代表的な文書を選ぶか
 def kmeans_init(seed, k=20):
     km = KMeans(n_clusters=k, n_init=3, random_state=seed).fit(X_emb[pool_idx])
-    return [pool_idx[np.argmin(((X_emb[pool_idx] - c) ** 2).sum(axis=1))] for c in km.cluster_centers_]   # 重心に最も近い文書
+    chosen = list(dict.fromkeys(pool_idx[np.argmin(((X_emb[pool_idx] - c) ** 2).sum(axis=1))] for c in km.cluster_centers_))   # 重心に最も近い文書（重複は除く）
+    rest = np.setdiff1d(pool_idx, chosen)
+    return chosen + list(np.random.default_rng(seed).choice(rest, k - len(chosen), replace=False))   # 重複で減った分はランダムに補う
 
 for name, make in [("random", lambda seed: np.random.default_rng(seed).choice(pool_idx, 20, replace=False)), ("k-means", kmeans_init)]:
     accs, ncls = [], []

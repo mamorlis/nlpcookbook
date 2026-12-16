@@ -547,7 +547,8 @@ for mention, context in [("アップル", "アップルは新しい iPhone を�
 def entity(qid, lang="ja"):
     params = {"action": "wbgetentities", "ids": qid, "languages": f"{lang}|en", "props": "labels|aliases|claims", "format": "json"}
     e = requests.get(API, params=params, headers=HEADERS, timeout=30).json()["entities"][qid]
-    instance_of = [c["mainsnak"]["datavalue"]["value"]["id"] for c in e["claims"].get("P31", [])]
+    instance_of = [c["mainsnak"]["datavalue"]["value"]["id"] for c in e["claims"].get("P31", [])
+                   if c["mainsnak"].get("datavalue")]        # 値なし・値不明の claim には datavalue がない
     return {"ja": e["labels"].get("ja", {}).get("value"), "en": e["labels"].get("en", {}).get("value"),
             "aliases": [a["value"] for a in e["aliases"].get(lang, [])][:5], "instance_of": instance_of}
 
@@ -996,15 +997,17 @@ def normalize_time(t, ref):
         if d != "XX":
             return f"{y}-{f'{ref.month:02d}' if m == 'XX' else m}-{d}"
         return f"{y}-{m}" if m != "XX" else (y if t.value[:4] != "XXXX" else None)
-    if t.type == "DURATION" and t.mod in ("BEFORE", "AFTER", "NOW"):        # 「昨年」= 1 年前、「来月」= 1 か月後
-        n, unit = int(t.value[1:-1] or 0), t.value[-1]
-        n = -n if t.mod == "BEFORE" else (0 if t.mod == "NOW" else n)
-        if unit == "Y":
-            return str(ref.add(years=n).year)
-        if unit == "M":
-            return ref.add(months=n).format("YYYY-MM")
-        if unit == "D":
-            return ref.add(days=n).format("YYYY-MM-DD")
+    if t.type == "DURATION" and t.mod in ("BEFORE", "AFTER", "NOW"):        # 「昨年」= 1 年前、「来月」= 1 か月後、「来週」= 1 週間後
+        m = re.fullmatch(r"P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T.*)?", t.value)
+        if m is None or not any(m.groups()):        # 「3時間前」(PT3H) のような日より細かい長さは、日付にできないので None
+            return None
+        sign = -1 if t.mod == "BEFORE" else (0 if t.mod == "NOW" else 1)
+        years, months, weeks, days = (sign * int(x or 0) for x in m.groups())
+        if years and not (months or weeks or days):
+            return str(ref.add(years=years).year)
+        if months and not (weeks or days):
+            return ref.add(years=years, months=months).format("YYYY-MM")
+        return ref.add(years=years, months=months, weeks=weeks, days=days).format("YYYY-MM-DD")
     return None
 
 def first_time(text, ref):

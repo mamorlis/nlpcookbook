@@ -2250,6 +2250,9 @@ def synthid_z(id_lists, config=synthid, device=DEVICE):
             continue
         g = proc.compute_g_values(x)[0].float()               # （n-gram の数, 鍵の数）
         g = g[proc.compute_context_repetition_mask(x)[0]]      # 同じ文脈の繰り返しは、生成時に透かしを入れていないので数えない
+        if g.numel() == 0:   # 全部繰り返し文脈だと数える g が残らない
+            zs.append(np.nan)
+            continue
         zs.append((g.mean().item() - p) / math.sqrt(p * (1 - p) / g.numel()))
     return np.array(zs)
 
