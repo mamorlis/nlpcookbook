@@ -398,7 +398,7 @@ scores = {
     "完全一致（そのまま）": [p == g for p, g in zip(preds, golds)],
     "完全一致（正規化1）": [norm1(p) == norm1(g) for p, g in zip(preds, golds)],
     "完全一致（正規化2）": [norm2(p) == norm2(g) for p, g in zip(preds, golds)],
-    "部分一致（正規化2）": [norm2(g) in norm2(p) or norm2(p) in norm2(g) for p, g in zip(preds, golds)],
+    "部分一致（正規化2）": [bool(norm2(g) and norm2(p)) and (norm2(g) in norm2(p) or norm2(p) in norm2(g)) for p, g in zip(preds, golds)],   # 空文字列はどの文字列にも含まれるので除く
 }
 print({k: round(sum(v) / len(v), 2) for k, v in scores.items()})
 df = pd.DataFrame({"質問": [q for _, q, _ in items], "正解": golds, "VLM": preds, "一致（正規化2）": scores["完全一致（正規化2）"],

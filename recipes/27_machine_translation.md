@@ -1684,7 +1684,7 @@ def wrap_ja(text, max_w=16):
     return text[:p] + "\n" + text[p:]
 
 def make_cues(text, t, end, max_w=16, max_sec=7):
-    if max(map(width, wrap_ja(text, max_w).split("\n"))) <= max_w and end - t[0] <= max_sec:   # 2 行に折り返して各行が 16 字以内
+    if len(text) <= 1 or (max(map(width, wrap_ja(text, max_w).split("\n"))) <= max_w and end - t[0] <= max_sec):   # 2 行に折り返して各行が 16 字以内。これ以上分けられない 1 字はそのまま返す
         return [(t[0], end, text)]
     cands = [p for p in boundaries(text) if 3 <= p <= len(text) - 3] or [len(text) // 2]
     p = min(cands, key=lambda p: abs(p - len(text) / 2) - (5 if text[p - 1] in "、，" else 0))
@@ -1866,6 +1866,8 @@ def wrap_en(text, max_len=42):
     if len(text) <= max_len:
         return text
     words = text.split()
+    if len(words) < 2:
+        return text   # 空白のない長い 1 語は折り返せないので、そのまま返して check で数える
     c = min(range(1, len(words)), key=lambda c: (max(len(" ".join(words[:c])), len(" ".join(words[c:]))), len(" ".join(words[:c]))))
     return " ".join(words[:c]) + "\n" + " ".join(words[c:])
 

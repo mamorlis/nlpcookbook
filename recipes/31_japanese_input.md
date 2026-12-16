@@ -521,7 +521,10 @@ for kana in ["かみをきった", "じしんがある", "きかいがない", "
 # 文節ごとに候補を選び直す操作のために: 文の一部分だけについて候補を出す
 def candidates_for(kana, left="<s>", n=6):
     """読み全体が 1 語になる候補を、直前の単語 left との並びやすさの順に返す"""
-    return sorted(set(dic.get(kana, ())) | {kana, jaconv.hira2kata(kana)}, key=lambda s: cost(left, s))[:n]   # ひらがな・カタカナのままの表記も必ず入れる
+    kana_forms = {kana, jaconv.hira2kata(kana)}
+    others = sorted(set(dic.get(kana, ())) - kana_forms, key=lambda s: cost(left, s))
+    # ひらがな・カタカナのままの表記は、上位 n 件に入らなくても必ず残す
+    return sorted(others[:max(n - len(kana_forms), 0)] + list(kana_forms), key=lambda s: cost(left, s))[:n]
 
 print("「が」の後ろの「きく」:", candidates_for("きく", left="が"))
 print("「を」の後ろの「きく」:", candidates_for("きく", left="を"))
@@ -682,7 +685,9 @@ for f in ["789_ruby_5639.zip", "752_ruby_2438.zip", "773_ruby_5968.zip"]:
                 phrase_count["".join(r for _, r, _ in words[i:i + 3]), "".join(s for s, _, _ in words[i:i + 3])] += 1
 
 # 読みの前方一致で引けるように、「読み\t表記」をキーにしたトライ木を作る
-entries = {f"{r}\t{s}": c for (r, s), c in list(word_count.items()) + [(k, c) for k, c in phrase_count.items() if c >= 5]}
+entries = Counter()
+for (r, s), c in list(word_count.items()) + [(k, c) for k, c in phrase_count.items() if c >= 5]:
+    entries[f"{r}\t{s}"] += c   # 同じ読み・表記が単語と句の両方にあれば、頻度を合算する
 trie = marisa_trie.Trie(entries.keys())
 print(len(entries), "件")
 ```
@@ -807,6 +812,9 @@ class Converter:
     def forget(self):
         """履歴をすべて消す（登録した単語は残す）"""
         self.user_uni.clear(); self.user_bi.clear()
+        for surfaces in self.user_dic.values():   # 登録時の優遇（user_uni への 1 回分）は履歴ではないので戻す
+            for surface in surfaces:
+                self.user_uni[surface] += 1
 
     def register(self, reading, surface):
         """単語登録: 辞書にない語を追加する"""

@@ -808,7 +808,7 @@ from sklearn.pipeline import make_pipeline
 # (2) 観点の語から次の読点・句点までを取り出す。日本語では「売上高は増加し、」のように、観点の後ろの述語に評価が出やすい
 def window(r):
     rest = r.sentence[r.start:]
-    cut = min([i for i in (rest.find("、", len(r.target)), rest.find("。")) if i >= 0], default=len(rest))
+    cut = min([i for i in (rest.find("、", len(r.target)), rest.find("。", len(r.target))) if i >= 0], default=len(rest))
     return rest[:cut]
 
 def tfidf_lr():

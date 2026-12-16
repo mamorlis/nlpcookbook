@@ -732,7 +732,7 @@ from transformers import AutoModelForCausalLM
 del bert; torch.cuda.empty_cache()
 llm_name = "Qwen/Qwen3-4B-Instruct-2507"     # Alibaba の Qwen チーム、Apache 2.0
 llm_tok = AutoTokenizer.from_pretrained(llm_name)
-llm = AutoModelForCausalLM.from_pretrained(llm_name, torch_dtype=torch.float16, device_map="cuda").eval()
+llm = AutoModelForCausalLM.from_pretrained(llm_name, dtype=torch.float16, device_map="cuda").eval()
 
 MEANING = {"足を洗う": ("悪い仕事や生活をやめる", "足を水などで洗う"), "骨が折れる": ("苦労する、手間がかかる", "体などの骨が折れる"),
            "顔を出す": ("集まりや場所を訪れる、参加する", "物の陰や中から顔をのぞかせる"), "手を焼く": ("扱いに困る", "手をやけどする"),

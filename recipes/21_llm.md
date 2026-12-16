@@ -994,7 +994,7 @@ def batch_seconds(timers, steps):
 
 def cut_thought(t, B):
     """思考を B トークンで切る。B 以内に自分で終えたものはそのまま。</think> を出さずに <|im_end|> などで止まった思考は、その記号を落とす"""
-    if len(t) <= B and t[-1] == THINK_END:
+    if t and len(t) <= B and t[-1] == THINK_END:
         return t
     t = t[:B]
     return t[:-1] if t and t[-1] in (IM_END, EOT) else t
@@ -1087,7 +1087,9 @@ def show(i, head_budget=None):
 
 ok = results[f"思考オン（上限 {T_MAX}）"]["correct"]
 show(int(np.argmin(np.where(finished & ok, think_len, 10**9))))
-show(int(np.flatnonzero(~finished)[0]), head_budget=BUDGETS[0])
+unfinished = np.flatnonzero(~finished)
+if len(unfinished):   # 全問が上限内に終わった場合は未完了の例がない
+    show(int(unfinished[0]), head_budget=BUDGETS[0])
 ```
 
 ```python
@@ -1414,7 +1416,7 @@ print(f"GPU メモリ最大 {torch.cuda.max_memory_allocated() / 1e9:.1f} GB")
 手元のオープンな LLM に Python 関数の定義（名前・説明・引数の型）を渡し、運賃照会や為替換算、営業日数の計算を必要に応じて呼び出させて、その実行結果をもとに最終的な回答を作らせたい。ツールを渡さない場合と比べ、数値の正確さや不要な呼び出しが起きないかを確かめる。
 
 ```python
-import datetime, inspect, json, re, time, unicodedata
+import datetime, inspect, json, math, re, time, unicodedata
 import numpy as np
 import pandas as pd
 import torch
@@ -1543,6 +1545,8 @@ def execute_tool(name, args):
                 cleaned[k] = float(v)
             except (TypeError, ValueError):
                 return {"error": f"引数 {k} は数値である必要があります"}
+            if not math.isfinite(cleaned[k]):   # nan / inf は JSON にできないので弾く
+                return {"error": f"引数 {k} は有限の数値である必要があります"}
         elif ann is str:
             if not isinstance(v, str):
                 return {"error": f"引数 {k} は文字列である必要があります"}
@@ -1578,7 +1582,8 @@ def run_with_tools(question, max_steps=4, max_new_tokens=200):
             res = execute_tool(call["name"], call["arguments"])
             trace.append({"step": step, "name": call["name"], "arguments": call["arguments"], "result": res})
             messages.append({"role": "tool", "name": call["name"], "content": json.dumps(res, ensure_ascii=False)})
-    return text, trace, ok_sum, fail_sum
+    # max_steps 回呼び出しても最終回答に至らなかった場合は、ツール呼び出しの文字列を応答として返さない
+    return "", trace, ok_sum, fail_sum
 
 @torch.no_grad()
 def answer_direct(question, max_new_tokens=200):
