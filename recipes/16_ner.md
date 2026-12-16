@@ -103,6 +103,8 @@ print([(e["word"], e["entity"]) for e in raw("鈴木一郎は愛知県で生ま�
 
 ```python
 !pip install -q gliner fugashi unidic-lite
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは mDeBERTa のトークナイザーと sentencepiece_model_pb2 の読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
 ```
 
 ```python
@@ -213,7 +215,7 @@ for match_id, start, end in m(doc):
     print(nlp_ja.vocab.strings[match_id], "|", doc[start:end].text)
 ```
 
-- 使える属性は `ORTH` `LOWER` `LEMMA` `POS` `TAG` `DEP` `ENT_TYPE` `IS_DIGIT` など。`OP` は `?` `*` `+` `!` のほか、spaCy 3.5 以降は `{n}` `{n,m}` `{n,}` `{,m}` も使える。
+- 使える属性は `ORTH` `LOWER` `LEMMA` `POS` `TAG` `DEP` `ENT_TYPE` `IS_DIGIT` など。`OP` は `?` `*` `+` `!` のほか、spaCy 3.4 以降は `{n}` `{n,m}` `{n,}` `{,m}` も使える。
 - 単語列の辞書（数万語）を高速に引くなら `PhraseMatcher`、係り受けパターンなら `DependencyMatcher`。
 
 ## 文字位置のアノテーションを BIO タグ列に変換する {spans_to_bio}
