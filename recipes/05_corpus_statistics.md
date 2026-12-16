@@ -389,7 +389,7 @@ print([" ".join(t) for t in tri.nbest(TrigramAssocMeasures().likelihood_ratio, 8
 ```
 
 - PMI は固有名詞などの稀な組、t 検定は to be・of the のような高頻度の機能語の組、尤度比は mr knightley・frank churchill のような作中に頻出する人名なども含め、頻度が高くて結びつきも強い組を上位に出しやすい。目的に合う指標を選ぶ。
-- `isalpha()` で語を絞ったので、don't は don と t に割れ、PMI の上位の「don t」のような断片が出る。
+- `gutenberg.words` は don't を `don` `'` `t` の 3 語に分けて返す。`isalpha()` で語を絞ってアポストロフィを捨てたので、don と t が隣り合い、PMI の上位に「don t」のような断片が出る。
 - 日本語なら、分かち書きした単語リストをそのまま `from_words` に渡せばよい。
 - 慣用句が文脈で慣用の意味か字義どおりの意味かを判定する例は、語の意味と意味の変化の章の「慣用句・機能表現を見つけて字義どおりの用法と区別する」を参照。
 
