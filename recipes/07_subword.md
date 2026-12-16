@@ -134,7 +134,7 @@ fast.save_pretrained("my_tokenizer")
 print(AutoTokenizer.from_pretrained("my_tokenizer")("Hello Emma!"))
 ```
 
-- 出力の decode 結果が小文字で、先頭に空白が付いているのは、正規化の `Lowercase()` と `add_prefix_space=True` のため。ByteLevel でもこれらを入れると原文には戻らない。GPT-2 のように大文字と小文字を区別して原文に戻したいなら、`Lowercase()` を外し、`add_prefix_space=False` にする。
+- 出力の decode 結果が小文字で、先頭に空白が付いているのは、正規化の `Lowercase()` と `add_prefix_space=True` のため。ByteLevel でもこれらを入れると原文には戻らない。GPT-2 のように大文字と小文字を区別して原文に戻したいなら、`Lowercase()` に加えて `NFKC()` も外し（NFKC は半角カナを全角に、`①` を `1` に変える）、`add_prefix_space=False` にする。
 - `initial_alphabet` を指定しないと、語彙の初期値はコーパスに出てきたバイトだけになり、Byte-level BPE なのに `é` や日本語、絵文字が [UNK] になる。指定しておけば、Byte-level では `unk_token` は事実上使われない。
 - WordPiece にするなら `models.WordPiece` + `trainers.WordPieceTrainer` + `pre_tokenizers.Whitespace()` + `decoders.WordPiece()` に差し替える。
 - 既存モデルと同じ方式で作り直すだけなら `old_tokenizer.train_new_from_iterator(lines, vocab_size)` が最短。
