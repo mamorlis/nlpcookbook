@@ -168,6 +168,8 @@ def tokens(text):
 
 def mattr(toks, window=500):
     """移動平均 TTR: 一定幅の窓ごとの TTR を平均する（テキスト長の影響を受けにくい）"""
+    if not toks:
+        return 0.0
     if len(toks) < window:
         return len(set(toks)) / len(toks)
     return sum(len(set(toks[i:i + window])) for i in range(len(toks) - window + 1)) / (len(toks) - window + 1) / window
@@ -424,7 +426,7 @@ B = count("https://www.aozora.gr.jp/cards/000081/files/456_ruby_145.zip")   # �
 
 ```python
 def log_likelihood(a, b, na, nb):
-    """Dunning の対数尤度比 G2。3.84 以上で 5% 水準、15.13 以上で 0.01% 水準で有意"""
+    """対数尤度比 G2（Rayson & Garside の 2 セル版）。3.84 以上で 5% 水準、15.14 以上で 0.01% 水準で有意"""
     e1, e2 = na * (a + b) / (na + nb), nb * (a + b) / (na + nb)
     return 2 * ((a * math.log(a / e1) if a else 0) + (b * math.log(b / e2) if b else 0))
 
@@ -441,7 +443,7 @@ print("銀河鉄道の夜に特徴的:", [(w, a, b) for _, w, a, b in rows[:15]]
 
 - 内容語だけでなく機能語も上位に来る。坊っちゃんでは一人称「おれ」が見出し語の「俺」（477 対 1）として 1 位に、銀河鉄道の夜では文末の「ます」「です」が上位に出る。文体の違いの分析に使える。
 - UniDic の見出し語で数えるので、人名の「山嵐」は「ヤマアラシ」（155 対 0）として出る。「赤シャツ」は「赤」と「シャツ」に、「野だ」は「野」に分かれる。
-- カイ二乗検定より低頻度語に頑健なので、コーパス言語学ではこの指標 (keyness) が標準的に使われる。
+- カイ二乗検定より低頻度語に頑健なので、コーパス言語学ではこの指標 (keyness) が標準的に使われる。ここで実装したのは 2 セルの Rayson & Garside (2000) の式で、ほとんどの語では Dunning (1993) の 2×2 分割表による $G^2$ とほぼ一致する（コーパス全体に対する割合が非常に大きい機能語ではわずかに差が出る）。
 
 ## KenLM で n-gram 言語モデルを作り、パープレキシティでコーパスのノイズを見つける {ngram_lm}
 

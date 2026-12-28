@@ -558,6 +558,7 @@ from sentence_transformers import SentenceTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
 
 def load_livedoor():
     url = "https://www.rondhuit.com/download/ldcc-20140209.tar.gz"
@@ -579,13 +580,12 @@ print(emb.shape)
 
 ```python
 pool_idx, test_idx = train_test_split(df.index, test_size=600, stratify=df["label"], random_state=0)
-tfidf = TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True).fit(df["title"][pool_idx])   # 語彙と IDF はテスト以外から作る
-X_tfidf = tfidf.transform(df["title"])
 
 for n_per_class in [4, 16, 64]:
     train_idx = df.loc[pool_idx].groupby("label").sample(n_per_class, random_state=0).index
     acc_emb = LogisticRegression(C=10, max_iter=1000).fit(emb[train_idx], df["label"][train_idx]).score(emb[test_idx], df["label"][test_idx])
-    acc_tfidf = LogisticRegression(C=10, max_iter=1000).fit(X_tfidf[train_idx], df["label"][train_idx]).score(X_tfidf[test_idx], df["label"][test_idx])
+    tfidf_clf = make_pipeline(TfidfVectorizer(analyzer="char", ngram_range=(1, 3), sublinear_tf=True), LogisticRegression(C=10, max_iter=1000))
+    acc_tfidf = tfidf_clf.fit(df["title"][train_idx], df["label"][train_idx]).score(df["title"][test_idx], df["label"][test_idx])
     print(f"各クラス {n_per_class:3} 件: 埋め込み + LR = {acc_emb:.3f}   TF-IDF + LR = {acc_tfidf:.3f}")
 ```
 
@@ -1628,7 +1628,7 @@ cand.head(10)
 - 交差検証の予測確率を使う点は、この章の「モデルが自信満々に間違えた事例を調べる（エラー分析）」と同じ。そこでのやり方にあたる (1) 「予測 ≠ 付いたラベル」は、再現率は高い（系統的 0.916、ランダム 0.989）が、適合率は 0.655 / 0.777 で、系統的では 3 割強、ランダムでは 2 割強の候補がわざと入れた誤りではない。
 - Confident Learning は Northcutt, Jiang, Chuang が提案した（arXiv 2019 年、JAIR 70 巻、2021 年）。誤り方が（付いたラベル, 本当のラベル）の組ごとに決まる class-conditional noise を前提に、その件数表 (confident joint) を推定する。論文では (1) を基準となる最も単純な方法 C_confusion、(2) を confident joint の非対角を使う方法、(3) を prune by noise rate と呼ぶ。この実験では (2) は再現率が低め (0.724 / 0.770) で、(3) は適合率と再現率の釣り合いがよかった。`cleanlab` のライセンスは Apache-2.0。
 - 実際の付け間違いは似たクラスの取り違えに偏り、手法の前提にも合うので、系統的な誤りを主にした。付け替え先は、誤りを入れる前のデータの交差検証の混同行列で、各クラスが最も間違えられやすいクラスにした（独女通信 ↔ Peachy、Sports Watch ↔ トピックニュースなど）。系統的な誤りはランダムな誤りより見つけにくく（cleanlab の適合率 0.725 対 0.909）、害も大きかった（誤りを含んだままの正解率 0.864 対 0.925）。
-- 候補を除いて学習し直すと、系統的な誤りでは 0.864 → 0.920（+0.056、95% 区間 +0.041〜+0.070）と大きく戻ったが、ランダムな誤りでは 0.925 → 0.937（+0.012、区間 +0.000〜+0.022）と効果が小さかった。ランダムな誤りは、もともとの害が小さいぶん除いて得られるものも少ない。誤りを入れる前の 0.949 に届かないのは、残った誤り（196 件）と、一緒に除いた正しい事例（388 件）のためと考えられる。区間はテスト事例のブートストラップで求めたもので（評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照）、テスト事例の選び方によるばらつきだけを表し、1 回の試行の結果である。`NOISE_RATE` を変えて試すとよい。
+- 候補を除いて学習し直すと、系統的な誤りでは 0.864 → 0.920（+0.056、95% 区間 +0.041〜+0.070）と大きく戻ったが、ランダムな誤りでは 0.925 → 0.937（+0.012、区間 +0.000〜+0.022）と効果が小さかった。ランダムな誤りは、もともとの害が小さいぶん除いて得られるものも少ない。系統的な誤りで誤りを入れる前の 0.949 に届かないのは、残った誤り（196 件）と、一緒に除いた正しい事例（388 件）のためと考えられる（ランダムな誤りではそれぞれ 84 件と 114 件）。区間はテスト事例のブートストラップで求めたもので（評価指標と統計的検定の章の「ブートストラップ法で評価値の信頼区間を求める」を参照）、テスト事例の選び方によるばらつきだけを表し、1 回の試行の結果である。`NOISE_RATE` を変えて試すとよい。
 - 元のデータの候補（21 件）の最上位は、重複を調べたセルで見つかった記事の kaden-channel 側（予測 smax）だった。家電チャンネルに入っている新庄剛志の野球の記事（予測 sports-watch）や、独女通信のプレゼントやキャンペーンの記事（予測 peachy）も上位にある。このコーパスのラベルは配信元のサイト名なので、多くは付け間違いというより内容が別のサイトに近い境界例である。候補は自動で消さず、人が読んで「直す・除く・そのまま」を決める。重複は完全一致で先に洗い出す。
 - 学習に使った事例の確率は過信しているので、必ず交差検証の確率を使う。論文では除いた後にクラスごとに損失を重み付けし直すが、ここでは単に除いて学習し直している。
 - この章の「ルールでラベルを付けて分類器を学習する（弱教師あり学習、Snorkel）」で作ったラベルにも誤りが含まれる。このレシピの方法で候補を洗い出して確かめられる。
@@ -2108,6 +2108,11 @@ for title in ["新型スマートフォン、有機 EL と高性能カメラを�
 日本語のラベル付きデータがないが、同じタスクの英語のデータならたくさんある。多言語モデルを英語のデータだけで微調整して、日本語の分類にそのまま使いたい。自然言語推論（NLI、含意・中立・矛盾の 3 クラス）を例に、英語のデータを機械翻訳して学習した場合 (translate-train)、日本語のデータで学習した場合、日本語のデータを少しだけ足した場合 (few-shot) と比べる。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままでは mDeBERTa のトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 import csv, io, urllib.request, zipfile
 import pandas as pd
 
@@ -2200,7 +2205,7 @@ def evaluate(trainer, setting=None):
         JNLI_PRED[setting] = pred
     return row
 
-print("JNLI test の多数派（中立） を答え続けたときの正解率:", round((jnli_test["label"] == "neutral").mean(), 3))
+print("JNLI test の多数派（中立）を答え続けたときの正解率:", round((jnli_test["label"] == "neutral").mean(), 3))
 ```
 
 ```python

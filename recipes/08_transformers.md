@@ -21,8 +21,8 @@ for text in ["日本の首都は[MASK]です。", "私は毎朝[MASK]を飲み�
 ```
 
 ```python
-# 候補を指定して、その中での確率を比べる
-for r in fill("彼は医者なので、病院で[MASK]いる。", targets=["働い", "遊ん", "寝"]):
+# 候補を指定して、それぞれの確率を比べる（語彙全体での確率なので、指定した候補の和は 1 にならない）
+for r in fill("彼は医者なので、[MASK]で働いている。", targets=["病院", "学校", "銀行"]):
     print(r["token_str"], round(r["score"], 4))
 ```
 
@@ -95,7 +95,7 @@ for claim in ["売上高は増加した。", "営業利益は増加した。", "
 ```
 
 - NLI は「ゼロショット分類」「事実整合性の評価」「言い換えの検証」などの部品として広く使われる。
-- 語彙の重なりが大きいと含意と判定しやすい、といった表面的なヒューリスティックへの依存 （McCoy et al., 2019 の HANS） や、仮説文だけに含まれる手がかり（アノテーションのアーティファクト、Gururangan et al., 2018）への依存が知られている。過信は禁物。
+- 語彙の重なりが大きいと含意と判定しやすい、といった表面的なヒューリスティックへの依存（McCoy et al., 2019 の HANS）や、仮説文だけに含まれる手がかり（アノテーションのアーティファクト、Gururangan et al., 2018）への依存が知られている。過信は禁物。
 - 日本語のデータセットには JNLI (JGLUE)、JSICK、JaNLI などがある。
 - mDeBERTa のトークナイザーの不具合: transformers 5 系では、`AutoTokenizer` が返す `DebertaV2Tokenizer` が、全角の括弧や英数字（「（」「ＡＢＣ」など）を [UNK] にしてしまう（transformers の issue #49622。5.0〜5.24 で起き、4.57 では正しい）。エラーは出ないまま入力の一部が失われる。リポジトリにある tokenizer.json を `PreTrainedTokenizerFast.from_pretrained` で直接読めば、正しく分割される。`pipeline` で使うときは、こうして読んだトークナイザーを `tokenizer=` に渡す。5.25.0 以降では `AutoTokenizer` でも正しく分割されることを確かめた（上流で修正済み）ので、5.25 以降ならこの回避策は不要。
 - JNLI で文ペアの分類器を学習し、仮説文だけで学習したモデルと比べてデータの偏りを確かめる例は、意味解析の章の「文ペアを分類する BERT を学習し、仮説文だけでどこまで当たるかを調べる（含意関係認識、JNLI）」を参照。
@@ -308,7 +308,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 name = "distilbert/distilbert-base-multilingual-cased"
 tokenizer = AutoTokenizer.from_pretrained(name)
-model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=3, id2label={0: "negative", 1: "neutral", 2: "positive"})
+model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=3, id2label={0: "negative", 1: "neutral", 2: "positive"}, label2id={"negative": 0, "neutral": 1, "positive": 2})
 
 model.save_pretrained("my-model")       # 重み (model.safetensors) と設定 (config.json)
 tokenizer.save_pretrained("my-model")   # トークナイザーも必ず同じ場所に保存する
@@ -391,8 +391,8 @@ print(ds["train"][0]["text"][:100], "| label:", ds["train"][0]["label"])
 ```python
 train = ds["train"].shuffle(seed=0).select(range(2000))                      # シャッフルして先頭 2000 件
 train = train.filter(lambda x: len(x["text"]) < 2000)                         # 条件で絞る
-train = train.map(lambda x: {"n_words": len(x["text"].split())})              # 列を追加
 train = train.map(lambda b: {"text": [t.replace("<br />", " ") for t in b["text"]]}, batched=True)   # バッチで変換（速い）
+train = train.map(lambda x: {"n_words": len(x["text"].split())})              # 列を追加
 print(train)
 
 split = train.train_test_split(test_size=0.1, stratify_by_column="label", seed=0)   # 層化分割
@@ -852,6 +852,8 @@ rng.shuffle(sents)
 pairs = {"助詞": [], "語順": []}
 for s in sents:
     w = [(m.surface, m.feature.pos1, m.feature.pos2) for m in tagger(s)]
+    if "".join(x for x, *_ in w) != s:   # 半角空白など形態素解析で落ちる文字を含む文は、対の片方だけ空白が消えるので除く
+        continue
     # pos2 で格助詞に絞る（「雨が降ったが、」の 2 つ目の「が」のような接続助詞は除く）
     cands = [i for i, (x, _, p2) in enumerate(w) if p2 == "格助詞" and x in ("が", "を", "に")]
     if cands and len(pairs["助詞"]) < 300:

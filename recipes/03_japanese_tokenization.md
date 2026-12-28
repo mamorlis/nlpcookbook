@@ -302,7 +302,7 @@ print(next(l for l in lines if len(l) > 50)[:100])
 ```
 
 ```python
-from collections import Counter
+from collections import Counter, defaultdict
 from fugashi import Tagger
 
 tagger = Tagger()
@@ -331,7 +331,11 @@ def noun_seqs(line):
     return seqs
 
 raw = [s for l in lines for s in noun_seqs(l)]
-POS = {w: p for s in raw for w, p in s}
+pos_counts = defaultdict(Counter)
+for s in raw:
+    for w, p in s:
+        pos_counts[w][p] += 1
+POS = {w: max(cnt, key=lambda p: (cnt[p], p != "名詞")) for w, cnt in pos_counts.items()}
 seqs = [tuple(w for w, _ in s) for s in raw]      # 出現ごとの候補（語のタプル）
 freq = Counter(seqs)                               # 候補がそのままの形（より長い名詞連続の一部でなく）で出た回数
 print("候補の出現:", len(seqs), " 異なり:", len(freq), " うち複合名詞:", sum(len(s) > 1 for s in freq))
@@ -376,8 +380,8 @@ t, c, cvalue = Counter(), Counter(), {}
 for a in sorted(sub, key=len, reverse=True):
     cvalue[a] = math.log2(len(a)) * (sub[a] - (t[a] / c[a] if c[a] else 0))
     if cvalue[a] > 0:
-        for b in spans(a):
-            t[b] += sub[a] - t[a]
+        for b, cnt in Counter(spans(a)).items():
+            t[b] += (sub[a] - t[a]) * cnt
             c[b] += 1
 print("C-value を付けた候補:", len(cvalue))
 ```
@@ -1140,7 +1144,7 @@ for name, f in [("KyTea (分割のみ)", Mykytea.Mykytea("-model model.bin -nota
 - 読みはひらがなで、単語の表記に対応する部分だけが付く（「渡」→「わた」）。送り仮名が別の単語になるので、この章の「漢字の読みを取得してふりがな（ルビ）を付ける」（送り仮名ごとルビが付く）と違い、漢字の部分だけにルビを付けやすい。辞書で読みの候補が 1 つしかない語はスコアが 100 になり、「日本」のように候補が複数ある語は文脈で結果が変わる（「にほん」と「にっぽん」）。
 - 辞書にない語の推定は誤ることもある（「推し活」は「推（お）/ し活」に分割された）。Python のバインディングからは未知語かどうかは分からない。コマンド版の `kytea -unktag '[UNK]'` で同じ文を試すと、「鬼滅」「ジーピーティー」「し活」「エモ」「ポチポチ」に印が付き、「スマホ」「インスタ」は KyTea の辞書にある語だった。
 - 検証環境で 10,000 文にかかった時間は、品詞・読みありが 0.8〜0.9 秒、分割だけ (`-notags`) が約 0.15 秒、MeCab + UniDic が 0.1 秒ほど。モデルの読み込みに約 2 秒かかるので、`Mykytea` は 1 回だけ作って使い回す。
-- pip の `kytea` (Mykytea-python) は KyTea のライブラリを含むのでビルドは不要だが、モデルは含まない。モデルは研究・商用での利用は許可されているが無断の再配布は禁じられているので、各自が作者のリポジトリから取得する。コマンド版や学習用の `train-kytea`（`-part` で部分的アノテーション、`-dict` で辞書を与える）が要るなら、構文解析の章の「Ckylark で日本語の句構造解析をする」のようにソースからビルドする。ソースは Apache License 2.0 で、最後のリリースは 0.4.7（2014 年）、リポジトリの最後の更新は 2020 年。
+- pip の `kytea` (Mykytea-python) は KyTea のライブラリを含むのでビルドは不要だが、モデルは含まない。モデルは研究・商用での利用は許可されているが無断の再配布は禁じられているので、各自が作者のリポジトリから取得する。コマンド版や学習用の `train-kytea`（`-part` で部分的アノテーション、`-dict` で辞書を与える）が要るなら、次のレシピ「KyTea の単語分割モデルを学習して分野に合わせる（辞書・部分的アノテーション）」のようにソースからビルドして使う。ソースは Apache License 2.0 で、最後のリリースは 0.4.7（2014 年）、リポジトリの最後の更新は 2020 年。
 
 ## KyTea の単語分割モデルを学習して分野に合わせる（辞書・部分的アノテーション） {kytea_train}
 
@@ -1682,7 +1686,7 @@ def split_sentences(text):
                 sentences.append(buf.strip())
                 buf = ""
         elif not stack and ch in "。！？!?\n":
-            if nxt not in "。！？!?」』）)":  # 「！？」などの連続は最後で切る
+            if not nxt or nxt not in "。！？!?」』）)":  # 「！？」などの連続は最後で切る
                 sentences.append(buf.strip())
                 buf = ""
     if buf.strip():
