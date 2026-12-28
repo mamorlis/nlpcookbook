@@ -48,14 +48,15 @@ def readability(text):
     words = [(w.surface, w.feature.pos1, w.feature.goshu) for s in sents for w in tagger(s) if w.feature.pos1 not in ("補助記号", "空白")]
     chars = regex.findall(r"\S", text)
     content = [w for w in words if w[1] in ("名詞", "動詞", "形容詞", "形状詞", "副詞")]
+    n_sents, n_chars, n_content = max(len(sents), 1), max(len(chars), 1), max(len(content), 1)
     return {
         "文数": len(sents),
-        "平均文長（語）": round(len(words) / len(sents), 1),
-        "漢字率": round(len(regex.findall(r"\p{Han}", text)) / len(chars), 2),
-        "カタカナ率": round(len(regex.findall(r"\p{Katakana}", text)) / len(chars), 2),
-        "漢語率": round(sum(w[2] == "漢" for w in content) / len(content), 2),
-        "和語率": round(sum(w[2] == "和" for w in content) / len(content), 2),
-        "読点/文": round(text.count("、") / len(sents), 1),
+        "平均文長（語）": round(len(words) / n_sents, 1),
+        "漢字率": round(len(regex.findall(r"\p{Han}", text)) / n_chars, 2),
+        "カタカナ率": round(len(regex.findall(r"\p{Katakana}", text)) / n_chars, 2),
+        "漢語率": round(sum(w[2] == "漢" for w in content) / n_content, 2),
+        "和語率": round(sum(w[2] == "和" for w in content) / n_content, 2),
+        "読点/文": round(text.count("、") / n_sents, 1),
     }
 
 texts = {

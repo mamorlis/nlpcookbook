@@ -126,6 +126,8 @@ def candidates(text):
 
 def keywords(text, top_k=6, diversity=0.5):
     cands = candidates(text)
+    if not cands:
+        return []
     doc = model.encode("query: " + text, normalize_embeddings=True)
     emb = model.encode(["query: " + c for c in cands], normalize_embeddings=True)
     sim_doc, sim_cand = emb @ doc, emb @ emb.T

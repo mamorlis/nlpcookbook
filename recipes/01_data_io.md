@@ -35,7 +35,7 @@ start = raw.index("吾輩《わがはい》は猫である。")
 print(raw[start:start + 150])
 ```
 
-- zip の URL は、各作品の図書カード (`https://www.aozora.gr.jp/cards/人物ID/card作品ID.html`) の「ファイルのダウンロード」欄にある。
+- zip の URL は、各作品の図書カード（`https://www.aozora.gr.jp/cards/人物ID/card作品ID.html`）の「ファイルのダウンロード」欄にある。
 - 全作品の一覧は「公開中 作家別作品一覧拡充版」の CSV として配布されている。
 - JIS にない字（外字）は「※」と注記で書かれている。注記だけを消すと「※」が残り（吾輩は猫であるでは 34 か所）、字が抜けたことにも気づきにくいので、ここでは 1 文字の「〓」に置き換えた。第 3・第 4 水準の外字は、注記の面区点番号から Unicode の字に直せる。
 - ヘッダの 1 行目を題名、2 行目を著者として取っている。副題や訳者がある作品では 2 行目が副題になるので、正確な書誌は作家別作品一覧の CSV から取る。
@@ -453,11 +453,14 @@ checks = {
     "長すぎる": df["text"].str.len() > 500,
     "日本語が少ない": df["text"].map(ja_ratio) < 0.3,
     "文字化け": df["text"].map(looks_mojibake),
-    "重複": df.duplicated("key", keep="first"),
 }
 df["reason"] = ""
 for name, mask in checks.items():
     df.loc[mask & (df["reason"] == ""), "reason"] = name
+# 重複は品質フィルタを通った行どうしで判定する（先に捨てた不良行のせいで後の正常な行を落とさない）
+alive = df["reason"] == ""
+dup = df.loc[alive].duplicated("key", keep="first")
+df.loc[dup[dup].index, "reason"] = "重複"
 print(df["reason"].replace("", "（残す）").value_counts())
 df[df["reason"] == ""]["text"].tolist()
 ```
@@ -497,7 +500,7 @@ mh = {k: minhash(v) for k, v in docs.items()}
 
 def jaccard(a, b):
     A, B = shingles(docs[a]), shingles(docs[b])
-    return len(A & B) / len(A | B)
+    return len(A & B) / len(A | B) if (A | B) else 0.0
 
 for x, y in [("a", "b"), ("a", "c"), ("a", "d")]:
     print(f"{x}-{y}: 真の Jaccard = {jaccard(x, y):.2f}  MinHash による推定 = {mh[x].jaccard(mh[y]):.2f}")

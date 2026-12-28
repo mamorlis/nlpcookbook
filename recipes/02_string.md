@@ -17,7 +17,7 @@ text = "これは文字コードの分からない日本語のテキストファ
 for enc in ["shift_jis", "euc_jp", "utf-8", "iso2022_jp"]:
     raw = text.encode(enc)
     best = from_bytes(raw).best()
-    print(f"{enc:10} → 判定: {best.encoding:12} 復元OK: {str(best) == text}")
+    print(f"{enc:10} → 判定: {(best.encoding if best else '不明'):12} 復元OK: {best is not None and str(best) == text}")
 ```
 
 ```python
@@ -26,7 +26,10 @@ from pathlib import Path
 
 Path("sjis.txt").write_bytes(text.encode("cp932"))
 raw = Path("sjis.txt").read_bytes()
-decoded = str(from_bytes(raw).best())
+best = from_bytes(raw).best()
+if best is None:
+    raise ValueError("文字コードを判定できませんでした")
+decoded = str(best)
 Path("utf8.txt").write_text(decoded, encoding="utf-8")
 print(decoded[:20])
 ```
@@ -189,7 +192,7 @@ def aozora_paragraphs(url):
     """データの収集と入出力の章の「青空文庫から作品をダウンロードして本文を取り出す」に、外字の復元と段落への分割を足したもの"""
     z = fetch_zip(url)
     raw = z.read([n for n in z.namelist() if n.endswith(".txt")][0]).decode("cp932")
-    parts = re.split(r"-{50,}", raw)
+    parts = re.split(r"-{50,}", raw, maxsplit=2)
     body = (parts[2] if len(parts) >= 3 else raw).split("底本：")[0]
     body = re.sub(r"※［＃(.+?)］", gaiji, body)       # JIS X 0208 にない旧字は「※」と注記で書かれている
     body = re.sub(r"《.+?》|［＃.+?］|｜", "", body)    # ルビ、入力者注、ルビの開始位置の記号
@@ -444,7 +447,7 @@ for d in worst:
 - 文字の並びだけの規則では、語頭や助詞のハ行と語中のハ行の区別がつかず、「はゝは」が「はわわ」、「これは」が「これわ」、「あひる」が「あいる」、「つゞく」が「つずく」、「したがふ」が「したごう」、副詞の「かつて」が「かって」になった。形態素解析で語の切れ目と品詞が分かれば、助詞の「は・へ・を」や語頭の「は」（母、はは）、副詞の「かつて」を残せる。
 - 形態素の規則は、UniDic の語形 (form) に入っている現代の形（イウ、イル、ソウ）に表層形の仮名を合わせ、辞書で拾えない「書か/う」「なかつた」などを少しの規則で補ったもの（補う規則は dev の作品の誤りだけを見て作った）。旧仮名では語の区切りが崩れやすく、「人にしたがふ」は「し/た/がふ」と区切られて残り、「思ひ出」も残り、「つい忘れてしまふ」は語形の選び方で「しもう」になり、「言ひつたへ」は「つた」を「蔦」とみて「言いったへ」になった。
 - 漢字は字体だけを 1 字ずつ変える BasicConverter を使った。KyujitaiConverter は「輿論→世論」「編輯→編集」のような同音の漢字による書きかえもするので、語を変えたくないときには向かない。表にない異体字は変わらず（上の例の「迂囘」）、test の 120 段落の新字新仮名版にも表で変わる字が 13 字残っていて、そこでは表の変換が正解と食い違う。「舊」のような統合漢字の旧字体は NFKC では変わらない。
-- 青空文庫のテキストは Shift_JIS (JIS X 0208) なので、それにない字は「※［＃「言＋墟のつくり」、第4水準2-88-74］」のような注記になっている。面区点番号があれば EUC-JIS-2004 のコーデックで文字に戻せる。データの収集と入出力の章の「青空文庫から作品をダウンロードして本文を取り出す」の関数は注記を消すので、旧字の多い作品ではこのように戻してから使う。
+- 青空文庫のテキストは Shift_JIS (JIS X 0208) なので、それにない字は「※［＃「言＋墟のつくり」、第4水準2-88-74］」のような注記になっている。面区点番号があれば EUC-JIS-2004 のコーデックで文字に戻せる。データの収集と入出力の章の「青空文庫から作品をダウンロードして本文を取り出す」の関数は外字の注記を「〓」に置き換えるので、旧字の多い作品ではこのように戻してから使う。
 - LLM の比較のセルだけが GPU 向けで、それより前のセルは CPU で動く。Qwen3-4B-Instruct-2507 に 1 例を付けて直させると、test の 120 段落の CER は 0.103 で、漢字だけ新字にしたもの (0.108) との差 −0.006 は 95% 信頼区間 [−0.011, 0.000] の上限が 0 にかかり、形態素の規則 (0.064) より 0.039 悪かった。旧字 435 字のうち 160 字、ゐ・ゑ 84 字のうち 16 字が残り、上の例では最初の数語だけ直すか、まったく直さずに、原文をそのまま写していた。GPU メモリの最大は 9.8 GB（T4 と同じ float16 の値。bf16 の GPU では出力が変わりうる）。
 
 ## 繰り返し文字を縮約する（「すごーーーい」「wwww」） {squeeze_repeats}
@@ -564,7 +567,7 @@ PATTERNS = {
     "郵便番号": r"(?<![\d-])\d{3}-\d{4}(?![\d-])",
     "電話番号": r"(?<!\d)0\d{1,4}-\d{1,4}-\d{4}(?!\d)",
     "メール": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+",
-    "金額": r"(?:¥|￥)?\d{1,3}(?:,\d{3})+円?|\d+円",
+    "金額": r"[¥￥]\d+(?:,\d{3})*円?|\d+(?:,\d{3})*円",
 }
 
 text = "〒１９１-００６５ 東京都日野市。電話 042-585-0000、携帯 090-1234-5678、連絡先はtaro.yamada+nlp@example.ac.jpまで、参加費 3,000円"
@@ -990,7 +993,7 @@ print(char_ngrams("言語", 2, pad=True))
 # 文字 bigram の Jaccard 係数で表記ゆれに強い類似度を測る
 def jaccard(a, b, n=2):
     A, B = set(char_ngrams(a, n)), set(char_ngrams(b, n))
-    return len(A & B) / len(A | B)
+    return len(A & B) / len(A | B) if (A | B) else 0.0
 
 print(jaccard("コンピューター", "コンピュータ"))
 print(jaccard("コンピューター", "インターネット"))

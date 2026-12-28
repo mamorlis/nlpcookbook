@@ -319,6 +319,123 @@ class RecipeLogicRegressionTest(unittest.TestCase):
         self._exec_functions("recipes/B_implementations.md", "char_segmentation", ["segment"], ns)
         self.assertEqual(ns["segment"]("A B C"), ["A ", "B C"])
 
+    def test_dedup_clean_does_not_drop_valid_row_after_rejected_duplicate(self):
+        import re
+        import unicodedata
+        import pandas as pd
+
+        recipes = build.parse_chapter(ROOT / "recipes/01_data_io.md")[2]
+        recipe = next(r for r in recipes if r.slug == "dedup_clean")
+        code = next(src for kind, src in recipe.cells if kind == "code")
+        filter_block = 'df["key"] = df["text"].map(normalize_key)' + code.split('df["key"] = df["text"].map(normalize_key)', 1)[1].split("print(", 1)[0]
+        ns = {"re": re, "unicodedata": unicodedata, "pd": pd}
+        self._exec_functions("recipes/01_data_io.md", "dedup_clean", ["normalize_key", "ja_ratio", "looks_mojibake"], ns)
+        # Row 0 fails "長すぎる" due to trailing spaces while sharing row 1's normalized key.
+        ns["df"] = pd.DataFrame({
+            "text": [
+                "今日は良い天気です。" + " " * 500,  # fails "長すぎる", same normalized key as row 1
+                "今日は良い天気です。",               # valid row with identical key
+                "今日は　良い天気です。",             # true duplicate of valid row 1
+            ]
+        })
+        exec(compile(filter_block, recipe.relpath, "exec"), ns)
+        self.assertEqual(ns["df"]["reason"].tolist(), ["長すぎる", "", "重複"])
+
+    def test_jaccard_empty_union_returns_zero(self):
+        ns1 = {"docs": {"a": "x", "b": "y"}}
+        self._exec_functions("recipes/01_data_io.md", "minhash_lsh", ["shingles", "jaccard"], ns1)
+        self.assertEqual(ns1["jaccard"]("a", "b"), 0.0)
+
+        ns2 = {}
+        self._exec_functions("recipes/02_string.md", "char_ngram", ["char_ngrams", "jaccard"], ns2)
+        self.assertEqual(ns2["jaccard"]("a", "b", n=2), 0.0)
+
+    def test_regex_patterns_currency_requires_marker(self):
+        import re
+
+        recipes = build.parse_chapter(ROOT / "recipes/02_string.md")[2]
+        recipe = next(r for r in recipes if r.slug == "regex_patterns")
+        code = next(src for kind, src in recipe.cells if kind == "code" and "PATTERNS =" in src)
+        pat_block = code.split("PATTERNS =", 1)[1].split("\n\n", 1)[0]
+        ns = {}
+        exec("PATTERNS =" + pat_block, ns)
+        pat = ns["PATTERNS"]["金額"]
+        self.assertEqual(re.findall(pat, "¥500 ￥1,200 3,000円 500円"), ["¥500", "￥1,200", "3,000円", "500円"])
+        self.assertEqual(re.findall(pat, "参加者 1,000人 合計 10,000件"), [])
+
+    def test_term_extraction_pos_order_invariant_and_repeated_subspan(self):
+        import math
+        from collections import defaultdict
+
+        recipes = build.parse_chapter(ROOT / "recipes/03_japanese_tokenization.md")[2]
+        recipe = next(r for r in recipes if r.slug == "term_extraction")
+        pos_code = next(src for kind, src in recipe.cells if kind == "code" and "pos_counts" in src)
+        pos_block = "pos_counts = defaultdict(Counter)" + pos_code.split("pos_counts = defaultdict(Counter)", 1)[1].split("seqs =", 1)[0]
+
+        raw = [
+            [("板", "名詞"), ("板", "名詞"), ("板", "接尾辞")],
+            [("式", "名詞"), ("式", "接尾辞")],
+        ]
+        ns_fwd = {"Counter": Counter, "defaultdict": defaultdict, "raw": raw}
+        ns_rev = {"Counter": Counter, "defaultdict": defaultdict, "raw": list(reversed(raw))}
+        exec(compile(pos_block, recipe.relpath, "exec"), ns_fwd)
+        exec(compile(pos_block, recipe.relpath, "exec"), ns_rev)
+        self.assertEqual(ns_fwd["POS"], ns_rev["POS"])
+        self.assertEqual(ns_fwd["POS"]["板"], "名詞")
+        self.assertEqual(ns_fwd["POS"]["式"], "接尾辞")
+
+        cval_code = next(src for kind, src in recipe.cells if kind == "code" and "cvalue" in src)
+        cval_block = "# C-value" + cval_code.split("# C-value", 1)[1]
+        ns_cv = {
+            "Counter": Counter,
+            "math": math,
+            "POS": {"A": "名詞", "B": "名詞"},
+            "seqs": [("A", "B", "A", "B")] * 4,
+        }
+        with redirect_stdout(StringIO()):
+            exec(compile(cval_block, recipe.relpath, "exec"), ns_cv)
+        self.assertEqual(ns_cv["c"][("A", "B")], 1)
+        self.assertEqual(ns_cv["t"][("A", "B")], 8)
+        self.assertEqual(ns_cv["cvalue"][("A", "B")], 0.0)
+
+    def test_sentence_split_ja_handles_eof_punctuation(self):
+        ns = {}
+        self._exec_functions("recipes/03_japanese_tokenization.md", "sentence_split_ja", ["split_sentences"], ns)
+        self.assertEqual(ns["split_sentences"]("終わり。"), ["終わり。"])
+        self.assertEqual(ns["split_sentences"]("本当！？"), ["本当！？"])
+
+    def test_mattr_empty_tokens(self):
+        ns = {}
+        self._exec_functions("recipes/05_corpus_statistics.md", "lexical_diversity", ["mattr"], ns)
+        self.assertEqual(ns["mattr"]([]), 0.0)
+
+    def test_readability_ja_empty_and_punct_only(self):
+        import re
+        import regex
+
+        class FakeToken:
+            def __init__(self, surface, pos1, goshu):
+                self.surface = surface
+                self.feature = types.SimpleNamespace(pos1=pos1, goshu=goshu)
+
+        def fake_tagger(s):
+            return [FakeToken(ch, "補助記号", "記号") for ch in s]
+
+        ns = {"re": re, "regex": regex, "tagger": fake_tagger}
+        self._exec_functions("recipes/30_language_education.md", "readability_ja", ["readability"], ns)
+        empty = ns["readability"]("")
+        self.assertEqual(empty["文数"], 0)
+        self.assertEqual(empty["漢語率"], 0.0)
+        punct = ns["readability"]("。。。")
+        self.assertEqual(punct["文数"], 3)
+        self.assertEqual(punct["漢語率"], 0.0)
+
+    def test_crosslingual_transfer_installs_protobuf(self):
+        recipes = build.parse_chapter(ROOT / "recipes/12_classification.md")[2]
+        recipe = next(r for r in recipes if r.slug == "crosslingual_transfer")
+        install_cells = [src for kind, src in recipe.cells if kind == "code" and build.is_install_cell(src)]
+        self.assertTrue(any("pip install" in c and "-U protobuf" in c for c in install_cells))
+
 
 if __name__ == "__main__":
     unittest.main()
