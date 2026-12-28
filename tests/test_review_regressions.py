@@ -177,6 +177,148 @@ class RecipeLogicRegressionTest(unittest.TestCase):
         self.assertEqual(ns["token_f1"]("。", ["()"]), 1.0)
         self.assertEqual(ns["token_f1"]("", ["東京"]), 0.0)
 
+    def _exec_functions(self, chapter_path, slug, func_names, ns):
+        import ast
+        recipes = build.parse_chapter(ROOT / chapter_path)[2]
+        recipe = next(r for r in recipes if r.slug == slug)
+        want = set(func_names)
+        for kind, src in recipe.cells:
+            if kind != "code":
+                continue
+            clean = build._strip_magic_lines(src)
+            if not clean.strip():
+                continue
+            tree = ast.parse(clean)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name in want:
+                    mod = ast.Module(body=[node], type_ignores=[])
+                    exec(compile(mod, recipe.relpath, "exec"), ns)
+
+    def test_clean_outputs_strips_pip_dependency_conflicts(self):
+        conflict = (
+            "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. "
+            "This behaviour is the source of the following dependency conflicts.\n"
+            "datasets 5.0.1 requires huggingface-hub<2.0,>=0.25.0, but you have huggingface-hub 2.7.0 which is incompatible.\n"
+            "[notice] A new release of pip is available: 26.3 -> 26.3.1\n"
+            "[notice] To update, run: pip install --upgrade pip\n"
+        )
+        nb = {
+            "cells": [
+                {"cell_type": "code", "source": "!pip install -q foo\nimport site\n", "outputs": [
+                    {"output_type": "stream", "name": "stdout", "text": conflict},
+                ]},
+                {"cell_type": "code", "source": "!pip install -q foo\nprint('keep')\n", "outputs": [
+                    {"output_type": "stream", "name": "stdout", "text": conflict + "keep\n"},
+                ]},
+            ],
+            "metadata": {},
+        }
+        build.clean_outputs(nb)
+        self.assertEqual(nb["cells"][0]["outputs"], [])
+        self.assertEqual(nb["cells"][1]["outputs"], [{"output_type": "stream", "name": "stdout", "text": "keep\n"}])
+
+    def test_event_extraction_normalize_time_now_and_weekday(self):
+        import re
+
+        class FakeRef:
+            year = 2026
+            month = 12
+            day = 28
+
+            def add(self, years=0, months=0, weeks=0, days=0):
+                self._y = self.year + years
+                self._m = self.month + months
+                self._d = self.day + days + 7 * weeks
+                out = FakeRef()
+                out.year, out.month, out.day = self._y, self._m, self._d
+                return out
+
+            def format(self, fmt):
+                if fmt == "YYYY-MM":
+                    return f"{self.year:04d}-{self.month:02d}"
+                return f"{self.year:04d}-{self.month:02d}-{self.day:02d}"
+
+        ns = {"re": re}
+        self._exec_functions("recipes/17_semantics.md", "event_extraction", ["normalize_time"], ns)
+        norm_time = ns["normalize_time"]
+        ref = FakeRef()
+        self.assertEqual(norm_time(types.SimpleNamespace(type="DURATION", mod="NOW", value="P1Y"), ref), "2026")
+        self.assertEqual(norm_time(types.SimpleNamespace(type="DURATION", mod="NOW", value="P1M"), ref), "2026-12")
+        self.assertIsNone(norm_time(types.SimpleNamespace(type="DATE", mod=None, value="XXXX-WXX-5"), ref))
+        self.assertIsNone(norm_time(types.SimpleNamespace(type="DATE", mod=None, value="XXXX-SP"), ref))
+
+    def test_table_qa_parse_nums(self):
+        ns = {}
+        self._exec_functions("recipes/20_qa.md", "table_qa", ["parse_nums"], ns)
+        self.assertEqual(ns["parse_nums"](["1,200", "-5", "--5", "300²", "①", "3.5"]), [1200.0, -5.0, 3.5])
+
+    def test_question_generation_squash_empty(self):
+        import re
+        recipes = build.parse_chapter(ROOT / "recipes/20_qa.md")[2]
+        recipe = next(r for r in recipes if r.slug == "question_generation")
+        code = next(src for kind, src in recipe.cells if kind == "code" and "squash =" in src)
+        squash_line = next(ln for ln in code.splitlines() if ln.startswith("squash ="))
+        check_line = next(ln.strip() for ln in code.splitlines() if "sa, sp = squash" in ln)
+        ok_line = next(ln.strip() for ln in code.splitlines() if "ok = bool(sa and sp)" in ln)
+        ns = {"re": re}
+        exec(squash_line, ns)
+        for pred, ans, expected in [("約", "100", False), ("   ", "100", False), ("約 100", "100", True)]:
+            ns.update({"predicted": pred, "a": ans})
+            exec(f"{check_line}\n{ok_line}", ns)
+            self.assertEqual(ns["ok"], expected)
+
+    def test_chunk_by_tokens_no_duplicate_tail(self):
+        class FakeTok:
+            def __call__(self, text, add_special_tokens=False):
+                return {"input_ids": list(range(len(text)))}
+
+            def decode(self, ids):
+                return f"{ids[0]}:{ids[-1]}"
+
+        ns = {"tok": FakeTok()}
+        self._exec_functions("recipes/25_rag.md", "chunking", ["chunk_by_tokens"], ns)
+        self.assertEqual(ns["chunk_by_tokens"]("a" * 240, max_tokens=256, overlap=32), ["0:239"])
+        self.assertEqual(ns["chunk_by_tokens"]("", max_tokens=256, overlap=32), [])
+
+    def test_summary_faithfulness_compound_numbers(self):
+        import re
+        import unicodedata
+        ns = {"re": re, "unicodedata": unicodedata}
+        self._exec_functions("recipes/28_summarization.md", "summary_faithfulness", ["numbers"], ns)
+        extracted = ns["numbers"]("約 1 万 2 千人が参加し、費用は 12,000 円だった。")
+        self.assertNotIn("2千人", extracted)
+        self.assertIn("1万2千人", extracted)
+        self.assertIn("12000円", extracted)
+
+    def test_data_to_text_approx_and_zero_division(self):
+        import re
+        import unicodedata
+        ns = {
+            "re": re,
+            "unicodedata": unicodedata,
+            "UNIT": {"兆": 1e12, "億": 1e8, "万": 1e4, "千": 1e3},
+            "pct": lambda cur, prev: (cur - prev) / abs(prev) * 100,
+        }
+        self._exec_functions("recipes/28_summarization.md", "data_to_text", ["norm", "numbers", "allowed_values"], ns)
+        nums = ns["numbers"]("来場者は 3万人近く だった。")
+        self.assertEqual(len(nums), 1)
+        self.assertTrue(nums[0][2])
+        exact, derived = ns["allowed_values"]("決算", {
+            "売上高（億円）": 100, "前年同期の売上高（億円）": 0,
+            "営業利益（億円）": 10, "前年同期の営業利益（億円）": 0,
+        })
+        self.assertIn(100.0, exact)
+        self.assertEqual(derived, set())
+
+    def test_char_segmentation_preserves_spaces(self):
+        class FakeCRF:
+            def predict_single(self, feats):
+                return ["B", "I", "B", "I", "I"]
+
+        ns = {"crf": FakeCRF(), "features": lambda chars, i: i}
+        self._exec_functions("recipes/B_implementations.md", "char_segmentation", ["segment"], ns)
+        self.assertEqual(ns["segment"]("A B C"), ["A ", "B C"])
+
 
 if __name__ == "__main__":
     unittest.main()

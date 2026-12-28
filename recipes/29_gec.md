@@ -122,7 +122,7 @@ for e in edits:
 - 入力は空白でトークン化済みの文を想定している。句読点の前に空白を入れる。
 - ERRANT は BEA-2019 Shared Task の公式評価ツールでもある。コマンドラインでは `errant_parallel` で M2 を作り、`errant_compare` でスコアを計算する。
 
-## M2 形式のファイルを読み書きする {m2_format}
+## M2 形式のファイルを読み込んで訂正文を復元する {m2_format}
 
 CoNLL-2014 や BEA-2019 などの GEC データセットで使われる M2 形式を読み込み、訂正文を復元したい。
 
@@ -620,7 +620,7 @@ def counts(src, hyp, refs, beta=0.5):
     return len(h & r), len(h - r), len(r - h)
 
 def gec_score(sources, hypotheses, references, beta=0.5):
-    tp, fp, fn = map(sum, zip(*[counts(s, h, r) for s, h, r in zip(sources, hypotheses, references)]))
+    tp, fp, fn = map(sum, zip(*[counts(s, h, r, beta) for s, h, r in zip(sources, hypotheses, references)]))
     p = tp / (tp + fp) if tp + fp else 1.0
     r = tp / (tp + fn) if tp + fn else 1.0
     f = (1 + beta ** 2) * p * r / (beta ** 2 * p + r) if p + r else 0.0
@@ -640,7 +640,7 @@ from tokenizers import decoders, models
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, set_seed
 
 name = "sonoisa/t5-base-japanese-v1.1"     # 日本語の T5（約 2.5 億パラメータ）。CC BY-SA 4.0
-# 要約の章の「日本語の T5 をファインチューニングして見出しを生成する (Seq2SeqTrainer)」と同じく、transformers 5 系で落ちる byte_fallback を戻す
+# 要約と平易化の章の「日本語の T5 をファインチューニングして見出しを生成する (Seq2SeqTrainer)」と同じく、transformers 5 系で落ちる byte_fallback を戻す
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "spiece.model"))
 tokenizer = AutoTokenizer.from_pretrained(name)
 tokenizer.backend_tokenizer.model = models.Unigram(
@@ -751,7 +751,7 @@ for i in range(6):
 - 規則にある助詞の誤りでも、直らないものがある（「電車を乗りました」）。規則は助詞をでたらめに置き換えるので、動詞と助詞の結びつき（「に乗る」）を学ぶ手がかりにならない。この章の「規則で誤りを注入して GEC の擬似学習データを作る」の注のとおり、誤りの種類と割合を実際の学習者の誤りに近づけるほど効果が上がる。
 - 実データの参照には流暢な書き直しも含まれるので、それで学習すると言い換えも覚える（「駅の近く」→「駅のすぐそば」）。実データだけで学習したモデルは、主語まで変えて意味の違う文を作った（「私の家を駅の近くあります。」→「彼は駅の近くに住んでいます。」）。最小限の訂正が欲しいなら、参照のうち編集の少ないものだけで学習する。
 - 同じ 100 文を、同じ編集の取り出し方と参照の選び方で評価しているので、この章の「LLM で日本語の文法誤りを訂正して評価する」の数値と比べられる。そのレシピの LLM (3B) は、最小限の訂正の指示で F0.5 0.469 だった（Colab の L4 で bfloat16）。約 2.5 億パラメータの T5 でも、同じ分布のデータで学習すれば上回る。ただし学習に使った 611 文と評価の 100 文は JFLEG-JA の同じ分割から取ったもので、作り方も誤りの傾向も同じなので、T5 に有利な条件である。
-- 時間の目安: 学習は 3 回合わせて、検証の GPU で約 2 分（ほかの処理と共有したときは約 4 分）だった。T4 では 10 分前後の見込み。T5 v1.1 の構造は float16 で値があふれるので、T4 では float32 で学習する（要約の章の「日本語の T5 をファインチューニングして見出しを生成する (Seq2SeqTrainer)」を参照）。擬似データを増やす、エポックを増やす、といった調整の余地は大きい。実際の研究では数百万〜数千万文の擬似データを使う。
+- 時間の目安: 学習は 3 回合わせて、検証の GPU で約 2 分（ほかの処理と共有したときは約 4 分）だった。T4 では 10 分前後の見込み。T5 v1.1 の構造は float16 で値があふれるので、T4 では float32 で学習する（要約と平易化の章の「日本語の T5 をファインチューニングして見出しを生成する (Seq2SeqTrainer)」を参照）。擬似データを増やす、エポックを増やす、といった調整の余地は大きい。実際の研究では数百万〜数千万文の擬似データを使う。
 - JFLEG-JA の中では、評価用の 100 文と学習用の 611 文の間に同じ誤り文はなかったが、参照訂正には同じ文が 15 あり、評価用の 10 文は参照の 1 つが学習側の訂正文にも出てくる（「時間があれば、映画を見ます。」のような短い型の文）。学習側の訂正文をそのまま出して当たる場合があるので、実データで学習した条件の値は少し甘い。
 - 評価用の 100 文の参照訂正のうち 1 文が、擬似データの正しい文（田中コーパス）にもあった。短く平易な文はコーパスをまたいで重なりやすいので、学習データと評価データの重なりは確かめておく。
 - データとモデルの出典とライセンス: 田中コーパス（EDRDG 配布版）は CC BY。JFLEG-JA (ronantakizawa/jfleg-japanese) は、データセットのページのメタデータでは MIT だが、本文には CC BY-NC-SA 4.0 とあるので、非営利で使うものとして扱う。誤り文の多くは GPT-4 で作られたもので、実際の学習者の文ではない。sonoisa/t5-base-japanese-v1.1 は CC BY-SA 4.0。
@@ -878,7 +878,7 @@ from tokenizers import models
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 lm_name = "rinna/japanese-gpt2-small"
-lm_tok = AutoTokenizer.from_pretrained(lm_name, use_fast=False)
+lm_tok = AutoTokenizer.from_pretrained(lm_name)
 # transformers 5 系の T5Tokenizer は未知語（大文字の英字など）を文末記号 (</s>) の ID にしてしまう。
 # 元の spiece.model から語彙とスコアを読み、未知語の ID を正しく扱う Unigram に差し替える
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(lm_name, "spiece.model"))
@@ -1087,7 +1087,8 @@ for threshold in [0.001, 0.01, 0.05]:
     wrong = [n_flagged(ex["sentence"], threshold) > 0 for ex in ds]
     right = [n_flagged(ex["corrections"][0], threshold) > 0 for ex in ds]
     tp, fp = sum(wrong), sum(right)
-    print(f"しきい値 {threshold}: 誤りのある文で指摘あり {tp / len(ds):.2f} / 正しい文で指摘あり（誤検出） {fp / len(ds):.2f} / 適合率 {tp / (tp + fp):.2f}")
+    prec = tp / (tp + fp) if tp + fp else 0.0
+    print(f"しきい値 {threshold}: 誤りのある文で指摘あり {tp / len(ds):.2f} / 正しい文で指摘あり（誤検出） {fp / len(ds):.2f} / 適合率 {prec:.2f}")
 ```
 
 - マスク言語モデルは「この位置にこの語が来る確率」を出せる。確率が極端に低い語は、文脈に合っていない、つまり誤りの可能性がある。誤りの注釈データなしで使える。
@@ -1263,8 +1264,9 @@ def rule_check(text):
         for clause in s.split("、"):
             ps = [w for w in tagger(clause) if w.feature.pos1 == "助詞"]
             for p in ("が", "を", "に", "で", "は"):
-                if sum(w.surface == p for w in ps) >= 2:
-                    issues.append(("助詞連続", clause[:12] + "…", f"「{p}」が 2 回。語順や言い方を変える"))
+                cnt = sum(w.surface == p for w in ps)
+                if cnt >= 2:
+                    issues.append(("助詞連続", clause[:12] + "…", f"「{p}」が {cnt} 回。語順や言い方を変える"))
             if sum(w.surface == "の" and w.feature.pos2 == "格助詞" for w in ps) >= 3:
                 issues.append(("助詞連続", clause[:12] + "…", "「の」が 3 回以上。言い換える"))
     # 表記ゆれ: 文書の中で、同じ語彙素 (lemma) が違う書字形 (orthBase) で書かれている

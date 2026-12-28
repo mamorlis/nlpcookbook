@@ -131,7 +131,7 @@ print(f"{(time.perf_counter() - t) * 1000:7.2f} ms  {n:5d} 件  pandas の str.c
 - クエリは FTS5 の構文で書き、`AND`、`OR`、`NOT`、かっこ、`"..."` のフレーズ、`NEAR(..., N)`、`列名 : ...`、末尾の `*`（前方一致）が使える。`NOT` は「A NOT B」の二項演算で、単独の否定は書けない。`bm25()` の値は小さい（負に大きい）ほどよく一致し、引数で列ごとの重みを渡せる。分かち書きの索引では、クエリの `"..."` の中も文書と同じ方法で分かち書きしてフレーズにする (`to_wakati`)。`"..."` の外は分かち書きしないので、語は必ず `"..."` で囲む。FTS5 は語の出現位置も索引に持つので、フレーズ `"携帯 電話"`（366 件）と、語順や位置を問わない `"携帯" AND "電話"`（390 件）を区別できる。
 - trigram の索引は、3 文字以上の語なら部分文字列の出現と同じ件数がヒットした（東京都 298 件、スマートフォン 1074 件。英字は大文字と小文字を区別しないぶん多くなり、iPhone は部分文字列の 881 件に対して 884 件）。そのかわり、3 文字未満の「東京」「京都」は MATCH で 0 件になり、`"携帯" AND "電話"` のように短い語を含むクエリ全体も 0 件になる。LIKE なら探せるが、3 文字未満のパターンは索引を使わない全件の走査になり、上の出力では `%東京%` (54 ms) が `%東京都%` (2.8 ms) より 1 桁以上遅く、メモリ上の pandas の str.contains (8 ms) よりも遅かった。索引を引く MATCH は 0.1 ms 前後で、全件を調べる方法より桁違いに速い（時間は実行ごとに変わる）。また「京都」を部分文字列で探すと 361 件当たるが、「東京都」を取り除いても「京都」を含む文書は 68 件なので、残りは「東京都」の一部への一致である。
 - 分かち書きしてから入れる索引は、2 文字の語も探せて、「京都」は「東京都」に当たらない（68 件で、「東京都」を除いた部分文字列の件数と同じ）。そのかわり、文書の中での区切られ方がクエリと違うと漏れる。「東京都内」は「東京 / 都内」と区切られるので、フレーズ「東京 都」では 190 件にとどまり、末尾を前方一致にした `"東京 都" *` で 298 件に戻る。「スマートフォン」は 11 件漏れ、前方一致でも戻らない。主な原因は、カタカナが長く続く文脈で全体が 1 語（ハイスペックスマートフォン）になることである。
-- 2 つの索引は弱点が逆なので、両方を持って結果を合わせる構成が実用的（この章の「単語に区切らず文字 n-gram で検索する（表記ゆれに強い検索）」も参照）。どちらの tokenizer も英字の大文字と小文字を区別しない（既定）ので、「iphone」でも 884 件ヒットする。`NEAR` の距離はトークンの数なので、trigram（1 文字ずつ）と分かち書き（1 語ずつ）では同じ N でも範囲が違う（29 件と 59 件）。
+- 2 つの索引は弱点が逆なので、両方を持って結果を合わせる構成が実用的（この章の「単語に区切らず文字 n-gram で検索する（表記ゆれに強い検索）」も参照）。どちらの tokenizer も英字の大文字と小文字を区別しない（既定）ので、「iphone」でも 884 件ヒットする。`NEAR` の距離はトークンの数なので、trigram（1 文字ずつ）と分かち書き（1 語ずつ）では同じ N でも範囲が違う（29 件と 59 件）。さらに trigram では 2 語の境界をまたぐ 2 トークンも間に数えられるため、隣接していても距離 2 になり、`N=5` は実質 3 文字以内しか許容しない。
 - 複数の人がサーバーとして使う、kuromoji の検索モードや同義語を使う、といった場合は、この章の「Elasticsearch で日本語の全文検索をする (kuromoji)」へ進む。Rust 製の検索ライブラリ Tantivy にも Python 版があり（`pip install tantivy`、MIT ライセンス）、分かち書きした文字列を入れれば日本語にも使えるはずである（ここでは試していない）。
 - データは livedoor ニュースコーパス（株式会社ロンウイット配布）。各記事は CC BY-ND 2.1 JP（表示 - 改変禁止）で、ここでは索引を作って検索するだけにしている。fugashi は MIT ライセンス（同梱の MeCab は BSD ライセンス）、辞書の unidic-lite は UniDic（BSD ライセンスなどから選べる）を含む。
 - 転置索引を自分で実装して仕組み（出現位置を使ったフレーズ検索など）を確かめる版は、付録「仕組みを理解するための実装」の「転置索引を自作してブール検索・フレーズ検索をする」にある。
@@ -409,7 +409,7 @@ queries = ["コンピュータ", "サーバ", "インターフェース", "引�
 tagger = Tagger()
 norm = lambda s: unicodedata.normalize("NFKC", s).lower()
 word_vec = TfidfVectorizer(tokenizer=lambda s: [w.surface for w in tagger(norm(s))], token_pattern=None, lowercase=False)
-char_vec = TfidfVectorizer(analyzer="char", ngram_range=(2, 2), preprocessor=lambda s: norm(s).replace(" ", ""), lowercase=False)
+char_vec = TfidfVectorizer(analyzer=lambda s: [w[i:i + 2] for w in norm(s).split() for i in range(len(w) - 1)])
 Xw, Xc = word_vec.fit_transform(docs), char_vec.fit_transform(docs)
 
 def top(vec, X, q):
@@ -534,7 +534,10 @@ doc_freq = Counter(t for d in corpus for t in set(d))
 ```python
 def expand(query_terms, top_docs=5, n_terms=5):
     """上位文書に多く、コーパス全体では珍しい語 (TF × IDF) をクエリに足す"""
-    first = np.argsort(-bm25.get_scores(query_terms))[:top_docs]
+    scores = bm25.get_scores(query_terms)
+    first = [i for i in np.argsort(-scores) if scores[i] > 0][:top_docs]
+    if not first:
+        return []
     tf = Counter(t for i in first for t in corpus[i])
     weight = {t: c * np.log(len(corpus) / doc_freq[t]) for t, c in tf.items() if t not in query_terms}
     return [t for t, _ in sorted(weight.items(), key=lambda x: -x[1])[:n_terms]]

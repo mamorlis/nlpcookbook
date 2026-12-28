@@ -849,7 +849,7 @@ print("発話例あり:", chat(system + shots + [question]))
 - 発話例を 2〜3 往復入れると、語尾や言い回しが安定する。小さいモデルほど、説明より例のほうがよく効く。
 - 対話が長くなると設定が薄れていく。システムプロンプトは履歴を捨てても必ず残し、必要なら定期的に念押しする。
 - 実在の人物や既存作品のキャラクターを模倣させる場合は、権利と誤認のおそれに注意する。
-- 設定がすべて守られるとは限らない。この例の猫は語尾に「にゃ」を付けたが、「お疲れ様ですにゃ」のように丁寧語が混ざり、「人間の用事にはあまり興味がない」はずなのに人間の食べ物を親切に勧めた。設定なしの応答は長く、「2 文以内」の指定がないと途中で切れる。
+- 設定がすべて守られるとは限らない。この例の猫は語尾に「にゃ」を付けたが、「お疲れ様ですにゃ」のように丁寧語が混ざり、「人間の用事にはあまり興味がない」はずなのに人間の食べ物を親切に勧めた。設定なしの応答は長く、2 つ目の質問では「いくつかの食品群をおすすめします。まず、…」と列挙を始めたところで `max_new_tokens=70` の上限に達して終わっている（環境によっては文の途中で切れる）。
 - 発話例を与えると応答は短くなったが、例で使った「ござる」ではなく「じゃ」で答えた。例の言い回しがそのまま写るわけではない。
 
 ## 資料を調べて答えるチャットボットを作る（複数ターンの RAG） {chat_rag gpu}
@@ -1355,7 +1355,8 @@ tokenizer = AutoTokenizer.from_pretrained(name)
 sp = spm.SentencePieceProcessor(model_file=hf_hub_download(name, "tokenizer.model"))
 tokenizer.backend_tokenizer.model = models.Unigram(
     [(sp.id_to_piece(i), sp.get_score(i)) for i in range(sp.get_piece_size())], unk_id=sp.unk_id(), byte_fallback=True)
-llm = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16, device_map="auto").eval()   # float16 で GPU に載せる（約 7GB）
+dtype = (torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16) if torch.cuda.is_available() else torch.float32
+llm = AutoModelForCausalLM.from_pretrained(name, dtype=dtype, device_map="auto" if torch.cuda.is_available() else None).eval()
 SYSTEM = "あなたは親切なアシスタントです。簡潔に答えてください。"
 
 def text_of(content):
@@ -1368,8 +1369,13 @@ def respond(message, history):
     messages.append({"role": "user", "content": message})
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(llm.device)
     streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
-    Thread(target=llm.generate, kwargs=dict(**inputs, max_new_tokens=200, do_sample=False, streamer=streamer,
-                                            pad_token_id=tokenizer.eos_token_id)).start()
+    def generate_safe():
+        try:
+            llm.generate(**inputs, max_new_tokens=200, do_sample=False, streamer=streamer,
+                         pad_token_id=tokenizer.eos_token_id)
+        finally:
+            streamer.end()
+    Thread(target=generate_safe).start()
     text = ""
     for chunk in streamer:
         text += chunk
@@ -1507,11 +1513,12 @@ df["全部そろうまで"] = df["音声認識"] + df["LLM（全体）"] + df["�
 display(df.round(2))
 display(Audio(replies[0], rate=SR))
 ```
+
 - 音声対話は、音声認識 → 対話 (LLM) → 音声合成の 3 段をつないだカスケード型で作るのが基本。各段を別々に取り替えられ、途中の書き起こしや応答の文字列を確かめられる。音声を直接入出力する end-to-end のモデルもあるが、日本語で T4 に載るものはまだ少ない。
 - Colab の L4 では、約 5〜7 秒の発話の認識が約 0.3 秒、2 文の応答の生成が 0.8〜1.6 秒、約 10〜17 秒の応答の音声合成 (CPU) が 0.7〜1.3 秒で、全部そろうまで 1.8〜3.1 秒かかった。長い応答では生成と合成が同じくらいの時間を占める。T4 では GPU の段が数倍遅くなる。
 - 人の会話では、相手が話し終えてから返事が始まるまでの間はふつう 1 秒もない。応答を全部作ってから読み上げるのではなく、LLM が 1 文を出すたびに合成して再生を始めると、最初の音が出るまでは 0.6〜1.2 秒になった（表の「最初の音まで」）。残りの文は、最初の文を再生している間に作ればよい。
 - 書き言葉の長い応答は、聞くには長すぎる。最初の応答は読み上げると 13 秒を超えた。システムプロンプトで「1〜2 文の話し言葉で」「記号や箇条書きを使わない」と指示し、それでも長くなるので、2 文を生成したところで止めている (`StopAfterSentences`)。数字や英字、記号は読み上げで誤りやすいので、合成の前に読みを確かめるとよい（日本語の形態素解析と文分割の章の「発音・モーラ数・アクセントを取り出し、5-7-5 や読みの違いを調べる (pyopenjtalk)」）。
-- 入力も同じ合成音声なので、認識はほぼ完全だった（句読点の全角・半角だけが違う）。実際の声、雑音、言いよどみのある音声では誤りが増え、その誤りが応答に響く。モデルによる精度と速さの違いは、データの収集と入出力の章の「Whisper で日本語の音声を書き起こす（モデルの比較、長い音声、字幕）」を参照。
+- 入力も同じ合成音声なので、認識はほぼ完全だった（疑問符の全角・半角だけが違う）。実際の声、雑音、言いよどみのある音声では誤りが増え、その誤りが応答に響く。モデルによる精度と速さの違いは、データの収集と入出力の章の「Whisper で日本語の音声を書き起こす（モデルの比較、長い音声、字幕）」を参照。
 - 応答の中身は、この章のほかのレシピと同じく 3B のモデルが知識から作ったもので、誤りを含みうる。この例では雨の日の行き先に、屋外を歩く清水寺を挙げた。
-- Colab でマイクから録音するには、ブラウザの JavaScript で録音して Python に渡す必要がある（`google.colab` の `eval_js` を使う例が多い）。ブラウザの画面で話しかけるなら、この章の「ブラウザで使えるチャット画面を作る (Gradio)」の `gr.Audio(sources=["microphone"])` が手軽。話し終わりの検出 (VAD) や、ボットの発話中に割り込まれたときの処理も、実用では必要になる。
+- Colab でマイクから録音するには、ブラウザの JavaScript で録音して Python に渡す必要がある（`google.colab` の `eval_js` を使う例が多い）。ブラウザの画面で話しかけるなら、この章の「ブラウザで使えるチャット画面を作る (Gradio)」で紹介した Gradio の `gr.Audio(sources=["microphone"])` を組み合わせるのが手軽。話し終わりの検出 (VAD) や、ボットの発話中に割り込まれたときの処理も、実用では必要になる。
 - Open JTalk の音声合成は CPU だけで速く動くが、声は機械的で、声質も 1 種類（同梱の HTS の音声 mei）。より自然な声には、ニューラルの音声合成（VITS 系など）を使う。合成音声を公開するときは、音声モデルの利用条件を確かめる。pyopenjtalk は MIT ライセンス、同梱の音声は CC BY 3.0（名古屋工業大学）、Whisper large-v3-turbo は MIT、sarashina2.2 は MIT ライセンス。

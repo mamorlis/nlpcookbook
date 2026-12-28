@@ -341,7 +341,7 @@ print([(h, t, d["relation"]) for h, t, d in G.edges(data=True) if "Toyota" in h]
 - 関係の種類は Wikidata のプロパティ（約 220 種類）に限られる。それ以外の関係や、ドメイン固有の関係は取れない。
 - 同じ 2 つのエンティティの間に複数の関係が出ることがあるので（出力の Aichi と Toyota City）、グラフは `nx.MultiDiGraph` にしている。`nx.DiGraph` だと後から加えた関係で上書きされ、14 個の三つ組が 13 エッジになる。
 - 文に書かれていない関係を「知識」から出力してしまうことがある。抽出した主語・目的語が原文に出現するかで検証するとよい。誤った関係も出る（出力の「Aichi の capital は Toyota City」は誤りで、愛知県の県庁所在地は名古屋市）。
-- 多言語版の mREBEL もあるが、日本語の精度は英語に及ばない。REBEL も mREBEL も CC BY-NC-SA 4.0 で、商用には使えない。日本語では、係り受けと固有表現を組み合わせた規則（構文解析の章の三つ組抽出）や、この章の最初の KWJA による述語項構造解析が現実的な選択肢になる。
+- 多言語版の mREBEL もあるが、日本語の精度は英語に及ばない。REBEL も mREBEL も CC BY-NC-SA 4.0 で、商用には使えない。日本語では、係り受けと固有表現を組み合わせる方法（係り受けによる三つ組抽出は構文解析の章の「「誰が・何を・どうした」の三つ組を抜き出す」を参照）や、この章の最初の KWJA による述語項構造解析が現実的な選択肢になる。
 
 ## 2 つのエンティティの関係を分類する BERT を学習する（エンティティの印、SemEval-2010 Task 8） {relation_classification gpu}
 
@@ -856,7 +856,7 @@ overlap = [len(set(h) & set(p)) / len(set(h)) for p, h in zip(train_df["sentence
 print("文字の重なり:", pd.Series(overlap).groupby(train_df["label"]).mean().round(3).to_dict())
 
 # 文体: JNLI の文はほとんどが です・ます調。そうでない仮説文のラベルの割合
-polite = train_df["sentence2"].str.contains("(?:ます|です)。$")
+polite = train_df["sentence2"].str.contains("(?:ま(?:す|せん|した|せんでした|しょう)|で(?:す|した))。$")
 print(f"仮説文が です・ます調でない組: {(~polite).sum()} 組 ({(~polite).mean():.2f})  ラベルの割合:",
       train_df["label"][~polite].value_counts(normalize=True).round(2).to_dict())
 ```
@@ -885,7 +885,7 @@ for (p, h), a, b in zip(pairs, predict(trainers["pair"], "pair", pairs), predict
 - 結果は、組で学習したモデルが正解率 0.881 (macro-F1 0.842)、仮説文だけが 0.576 (0.454)、前提文だけが 0.572 (0.396) で、多数派の中立を答え続けると 0.544 だった。仮説文だけで多数派を上回り、macro-F1 では差がはっきりする。ただし英語の SNLI で報告されている差（多数派 0.34 に対して仮説文だけで 0.67 前後、Gururangan ら 2018、Poliak ら 2018）よりずっと小さく、JNLI の仮説文の偏りは比較的弱い。前提文だけでも同じくらい当たるのは、JNLI では同じ 2 文が前後を入れ替えて別の組としても入っており（データの先頭の 4 組を参照）、前提文と仮説文の役割がはっきり分かれていないためと考えられる。さらに、学習データを集計すると、矛盾の組（6,004 組）はすべてクラウドワーカーが書いた文（`yjcaptions_id` の文 ID が g で始まる）を含み、含まない組はすべて中立か含意だった。書いた文は前提文の側にも仮説文の側にも同じ割合（各 15%）で入っているので、どちらか片方だけを見ても、作文らしさ（否定、常体など）から矛盾を見分けられる。
 - 仮説文だけのモデルが当てた評価データ 1444 組では、組で学習したモデルの正解率は 0.939、外した 1064 組では 0.802 だった。仮説文だけで解ける組は易しい組で、評価データ全体の正解率にはその分の「下駄」が含まれる。Gururangan ら (2018) は、この方法で評価データを易しい組と難しい組に分け、難しい組で報告することを提案している。
 - 偏りの手がかりとしては、否定（「ず」「ない」「無い」）や「だけ」を含む仮説文が矛盾に、「複数」や色・位置の語を含む仮説文が中立に偏る。クラウドソーシングで「矛盾する文を書いて」と頼むと否定を使いやすい、といった書き方の癖がそのまま手がかりになる。文字の重なりも、中立だけが低い（0.57、含意と矛盾は 0.78）。前提文にない情報を足すと中立になるからである。
-- 文体の偏りもある。JNLI の文のほとんどは です・ます調だが、そうでない仮説文（学習データの 8%）は 54% が矛盾である。最後のセルでも、同じ内容を常体（〜ている）にした組は、組で学習したモデルでも矛盾と判定された。自分の入力を分類するときは、学習データの文体に合わせるか、学習データに文体の違う例を入れる。
+- 文体の偏りもある。JNLI の文のほとんどは です・ます調だが、そうでない仮説文（学習データの 7%）は 51% が矛盾である。最後のセルでも、同じ内容を常体（〜ている）にした組は、組で学習したモデルでも矛盾と判定された。自分の入力を分類するときは、学習データの文体に合わせるか、学習データに文体の違う例を入れる。
 - 学習時間は、検証の GPU で 3 つのモデルを合わせて約 4 分（学習データ 20,073 組、2 エポック、系列長は組が 128、1 文が 64）、GPU メモリの最大は 5.1 GB だった。T4 ではその 2〜3 倍の見込み。ここでは学習率やエポック数を調整しておらず、評価データで 1 回だけ測っている。調整するなら valid を使う。同じ設定でも実行のたびに正解率が 0.005 程度ぶれる。
 - JNLI の入手: 公式の配布は GitHub の yahoojapan/JGLUE で、v1.3 には train・valid・test がそろっている（JGLUE の論文の時点では test は非公開だった）。HF の `shunk031/JGLUE` は読み込みスクリプト (JGLUE.py) の形式で、`trust_remote_code=True` が必要だった。datasets 4 系は読み込みスクリプトを実行しないので、そのままでは読めない。ここでは公式の JSON Lines を直接読んでいる。
 - データは JNLI v1.3（ヤフーと早稲田大学、CC BY-SA 4.0）、モデルは `tohoku-nlp/bert-base-japanese-v3` (Apache 2.0)。JNLI の別の使い方（英語のデータから日本語への言語間転移）は、テキスト分類の章の「英語のデータだけで学習して日本語を分類する（ゼロショットの言語間転移）」にある。
@@ -992,6 +992,8 @@ def content(bp):
 def normalize_time(t, ref):
     """ja-timex の値を、記事の日付 ref を基準に YYYY / YYYY-MM / YYYY-MM-DD にする"""
     if t.type == "DATE":
+        if not re.fullmatch(r"(?:\d{4}|XXXX)(?:-(?:\d{2}|XX)){0,2}", t.value):
+            return None
         y, m, d = (t.value[:10].split("-") + ["XX", "XX"])[:3]
         y = str(ref.year) if y == "XXXX" else y
         if d != "XX":
@@ -1002,12 +1004,12 @@ def normalize_time(t, ref):
         if m is None or not any(m.groups()):        # 「3時間前」(PT3H) のような日より細かい長さは、日付にできないので None
             return None
         sign = -1 if t.mod == "BEFORE" else (0 if t.mod == "NOW" else 1)
-        years, months, weeks, days = (sign * int(x or 0) for x in m.groups())
-        if years and not (months or weeks or days):
-            return str(ref.add(years=years).year)
-        if months and not (weeks or days):
-            return ref.add(years=years, months=months).format("YYYY-MM")
-        return ref.add(years=years, months=months, weeks=weeks, days=days).format("YYYY-MM-DD")
+        y, mo, w, d = (int(x or 0) for x in m.groups())
+        if y and not (mo or w or d):
+            return str(ref.add(years=sign * y).year)
+        if mo and not (w or d):
+            return ref.add(years=sign * y, months=sign * mo).format("YYYY-MM")
+        return ref.add(years=sign * y, months=sign * mo, weeks=sign * w, days=sign * d).format("YYYY-MM-DD")
     return None
 
 def first_time(text, ref):

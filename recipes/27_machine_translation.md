@@ -756,7 +756,7 @@ model.save_pretrained("mt-finetuned"); tokenizer.save_pretrained("mt-finetuned")
 ```
 
 - ゼロから学習するよりはるかに少ないデータと時間で、特定の分野の文体や用語に合わせられる。検証の GPU で 3 万文対・1 エポックが 1 分弱（T4 ならその 2〜3 倍）。
-- 実測の BLEU は 40.2 → 44.3。「I've」→「I have」のように短縮形を避けるなど、田中コーパスの英訳の文体に寄る。2 エポックにしても、全 13.8 万文対で学習しても 43.3〜43.6 で、それ以上は上がらなかった。
+- 実測の BLEU は 40.2 → 44.3。「It's」→「It is」のように短縮形を避けるなど、田中コーパスの英訳の文体に寄る。2 エポックにしても、全 13.8 万文対で学習しても 43.3〜43.6 で、それ以上は上がらなかった。
 - 微調整前から BLEU が高いのは、`opus-mt-ja-en` が Tatoeba を含む OPUS のデータで学習されていて、テスト文をすでに見ている可能性があるため。分野が元のモデルの学習データと重なっていると、微調整の効果は出にくい（字幕が多い opus-100 で同じことをすると、BLEU は 17.6 → 17.5 で上がらなかった）。微調整の前に、元のモデルがその分野をどれだけ訳せるかを必ず測る。
 - 学習率は小さめ (1e-5〜5e-5) にする。大きすぎると、元のモデルが持っていた一般的な翻訳能力が壊れる（破滅的忘却）。
 - 微調整後は、対象の分野だけでなく、一般的な文のテストセットでも評価する。分野内で上がって分野外で下がるのが典型的な副作用。
@@ -1407,7 +1407,7 @@ for i in list(dict.fromkeys(show_ids)):
 - タグによる文体制御や、LLM による古文の語釈注入との比較は、この章の「タグを付けて訳文の文体を制御する（丁寧さの制御）」および「古文を現代語に訳す」を参照。
 - 翻訳品質の自動評価指標 (BLEU, chrF) と意味ベース評価 (COMET) の使い分けは、この章の「機械翻訳を BLEU で評価する (sacreBLEU)」「chrF と TER で翻訳を評価する」「COMET で翻訳の品質を評価する」を参照。
 
-## 1 つの原文から多様な訳を複数出す {diverse_translation}
+## 1 つの原文から多様な訳を複数出す {diverse_translation gpu}
 
 1 つの原文に対して、言い回しの違う訳を複数出したい。ビームサーチの上位候補が似たものばかりになる問題にも対処したい。
 
@@ -1421,34 +1421,37 @@ import sacrebleu
 import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
+device = "cuda" if torch.cuda.is_available() else "cpu"
 name = "facebook/nllb-200-distilled-600M"
 tokenizer = AutoTokenizer.from_pretrained(name, src_lang="eng_Latn")
-model = AutoModelForSeq2SeqLM.from_pretrained(name).eval()
+model = AutoModelForSeq2SeqLM.from_pretrained(name).to(device).eval()
 JA = tokenizer.convert_tokens_to_ids("jpn_Jpan")
 
 @torch.no_grad()
 def generate(text, n=5, **kwargs):
-    enc = tokenizer(text, return_tensors="pt")
+    enc = tokenizer(text, return_tensors="pt").to(device)
     out = model.generate(**enc, max_new_tokens=64, num_return_sequences=n, forced_bos_token_id=JA, **kwargs)
     return tokenizer.batch_decode(out, skip_special_tokens=True)
 
 def diversity(candidates):
     """候補どうしの似ていなさ: 1 −（候補の組の文字 n-gram 一致度の平均）。大きいほど多様"""
-    pairs = list(itertools.combinations(candidates, 2))
+    if len(candidates) < 2:
+        return 0.0
+    pairs = list(itertools.permutations(candidates, 2))
     return 1 - sum(sacrebleu.sentence_chrf(a, [b]).score for a, b in pairs) / len(pairs) / 100
 
 text = "I am sorry, but I cannot attend the meeting tomorrow because I have a doctor's appointment."
 methods = {
     "ビームサーチの上位 5 件": dict(num_beams=5),
     "ビーム幅を広げる (20)": dict(num_beams=20),
-    "サンプリング (温度 1.0)": dict(do_sample=True, top_k=0, temperature=1.0),
-    "サンプリング (top-p 0.9)": dict(do_sample=True, top_p=0.9),
-    "サンプリング (温度 0.7)": dict(do_sample=True, top_k=0, temperature=0.7),
+    "サンプリング（温度 1.0）": dict(do_sample=True, top_k=0, temperature=1.0),
+    "サンプリング (top-p 0.9)": dict(do_sample=True, top_k=0, top_p=0.9),
+    "サンプリング（温度 0.7）": dict(do_sample=True, top_k=0, temperature=0.7),
 }
 torch.manual_seed(0)
 for name_, kwargs in methods.items():
     cands = generate(text, **kwargs)
-    print(f"--- {name_} (多様性 {diversity(cands):.2f}, 異なる訳 {len(set(cands))} 種類)")
+    print(f"--- {name_}（多様性 {diversity(cands):.2f}、異なる訳 {len(set(cands))} 種類）")
     for c in cands:
         print("   ", c)
 ```
@@ -1457,9 +1460,9 @@ for name_, kwargs in methods.items():
 # 訳の先頭を指定して、違う出だしの訳を作る（デコーダの入力を途中まで与える）
 @torch.no_grad()
 def translate_with_prefix(text, prefix):
-    enc = tokenizer(text, return_tensors="pt")
-    prefix_ids = tokenizer(prefix, add_special_tokens=False, return_tensors="pt")["input_ids"]
-    start = torch.tensor([[model.config.decoder_start_token_id, JA]])          # NLLB のデコーダは「開始記号 + 言語タグ」から始まる
+    enc = tokenizer(text, return_tensors="pt").to(device)
+    prefix_ids = tokenizer(prefix, add_special_tokens=False, return_tensors="pt")["input_ids"].to(device)
+    start = torch.tensor([[model.config.decoder_start_token_id, JA]], device=device)   # NLLB のデコーダは「開始記号 + 言語タグ」から始まる
     out = model.generate(**enc, decoder_input_ids=torch.cat([start, prefix_ids], dim=1), num_beams=4, max_new_tokens=64)
     return tokenizer.decode(out[0], skip_special_tokens=True)
 
@@ -1903,8 +1906,13 @@ print("1 秒あたりの字数: 中央値", round(np.median(cps), 1), "/ 最大"
 # 表示を延ばしても制約を守れない文は、LLM に字数の上限を示して短く言い換えさせ、分け直す。字幕の翻訳では、読み切れる長さに縮めるのが普通
 pos = np.cumsum([0] + [len(cs) for cs in per_sent])
 ext_by_sent = [cues_ext[pos[i]:pos[i + 1]] for i in range(len(per_sent))]
+def sent_budget(text, cs):
+    cap = sum(min(int(20 * (e - s)), 80) for s, e, _ in cs)
+    worst = min(min(20 * (e - s), 80) / max(len(t), 1) for s, e, t in cs)
+    return max(20, min(cap, int(len(text) * worst), len(text) - 1))
+
 bad = [i for i, cs in enumerate(ext_by_sent) if check(cs).any(axis=None)]
-budget = {i: int(20 * sum(e - s for s, e, _ in ext_by_sent[i])) for i in bad}
+budget = {i: sent_budget(best[i], ext_by_sent[i]) for i in bad}
 def shorten_prompt(text, n):
     return f"次の英文を、意味をできるだけ保ったまま {n} 文字以内の英語に短く言い換えてください。言い換えた英文だけを出力してください。\n\n{text}"
 short = chat([shorten_prompt(best[i], budget[i]) for i in bad],
@@ -1912,7 +1920,7 @@ short = chat([shorten_prompt(best[i], budget[i]) for i in bad],
                       "I visited the new bookstore by the station."))
 final = list(best)
 for i, t in zip(bad, short):
-    if len(t) < len(best[i]):
+    if t and len(t) < len(best[i]):
         final[i] = t
 print(len(bad), "文を短くした。上限以内に収まった文:", sum(len(final[i]) <= budget[i] for i in bad),
       "/ 上限に対する長さの比の中央値:", round(float(np.median([len(final[i]) / budget[i] for i in bad])), 2))
