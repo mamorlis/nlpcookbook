@@ -71,7 +71,13 @@ crf = sklearn_crfsuite.CRF(c1=0.1, c2=0.1, max_iterations=60).fit(X_train, y_tra
 def segment(sentence):
     chars = list(sentence)
     tags = crf.predict_single([features(chars, i) for i in range(len(chars))])
-    return "".join((" " if t == "B" and i else "") + c for i, (c, t) in enumerate(zip(chars, tags))).split()
+    words = []
+    for c, t in zip(chars, tags):
+        if t == "B" or not words:
+            words.append(c)
+        else:
+            words[-1] += c
+    return words
 
 def word_f1(gold_sents, pred_sents):
     """単語単位の F1: 開始位置と終了位置が両方一致した単語だけを正解とする"""
@@ -80,8 +86,8 @@ def word_f1(gold_sents, pred_sents):
         spans = lambda ws: {(sum(map(len, ws[:i])), sum(map(len, ws[:i + 1]))) for i in range(len(ws))}
         g, p = spans(gold), spans(pred)
         tp += len(g & p); n_gold += len(g); n_pred += len(p)
-    prec, rec = tp / n_pred, tp / n_gold
-    return 2 * prec * rec / (prec + rec)
+    prec, rec = (tp / n_pred if n_pred else 0.0), (tp / n_gold if n_gold else 0.0)
+    return 2 * prec * rec / (prec + rec) if prec + rec else 0.0
 
 pred = [segment("".join(ws)) for ws in test]
 print("単語 F1:", round(word_f1(test, pred), 4))
@@ -737,7 +743,7 @@ for label, kw in [("貪欲法", dict(do_sample=False)), ("貪欲法 + no_repeat_
 ```
 
 - 言語モデルの事前学習は「次のトークンを当てる」分類の繰り返し。`labels=input_ids` を渡すと、1 つずらした交差エントロピー（言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ平均負対数尤度）が返る。重みがランダムな学習前のモデルの検証の損失は 9.069 (PPL 8,685) で、語彙 8,000 から一様に選ぶ場合の log 8000 ≈ 8.99 にほぼ等しい。
-- 50 ステップで検証 PPL が 1,642 と出現頻度だけのユニグラム (1,813) を下回り、5,000 ステップ（2.3 エポック）で検証データ全体の PPL は 36.7 になった（学習中の表示は先頭 200 ブロックでの概算）。学習の損失（直前 250 ステップの平均）は 4,250 ステップまで検証より高く、3 周目に入った 4,500 ステップ以降は検証を 0.02〜0.06 下回った（5,000 ステップで学習 3.567、検証 3.605）。同じデータを繰り返し見ると過学習が進むので、さらに下げるにはデータとステップ数を一緒に増やす必要がある（この実験では確かめていない）。
+- 50 ステップで検証 PPL が 1,642 と出現頻度だけのユニグラム (1,813) を下回り、5,000 ステップ（2.3 エポック）で検証データ全体の PPL は 36.7 になった（学習中の表示は先頭 200 ブロックでの概算）。学習ログの step 0 で学習の損失が `nan` と出るのは、最初の更新前のため学習損失がないことを示す（グラフ描画で step 0 の点を省くための `nan` であり、発散ではない）。学習の損失（直前 250 ステップの平均）は 4,250 ステップまで検証より高く、3 周目に入った 4,500 ステップ以降は検証を 0.02〜0.06 下回った（5,000 ステップで学習 3.567、検証 3.605）。同じデータを繰り返し見ると過学習が進むので、さらに下げるにはデータとステップ数を一緒に増やす必要がある（この実験では確かめていない）。
 - 生成文の変化: 学習前はでたらめなトークンの列（バイトの切れ端が `�` になる）、100 ステップでは「監督」のような頻出の断片と空白が並ぶだけ、1,000 ステップで「富山県立福島市出身」のような人物記事の書式が現れる。5,000 ステップでは「日本の首都は、日本の測日和刑務所(旧)で、兵庫県伊予郡宍里町…」と文の形は整うが、内容は誤っている。この規模では、知識より先に書式や文の形を覚える。
 - バイト単位の BPE（GPT-2 と同じ方式）で語彙 8,000 にすると、1 トークンあたり 1.56 文字で、「吾輩」は 1 文字ずつ、「人工知能」は「人工 / 知 / 能」に分かれた（トークナイザーの学習はサブワードとトークナイザの章の「Hugging Face tokenizers で BPE / WordPiece を学習する」も参照）。トークンあたりの PPL はトークナイザーで変わるので、分割の違うモデルと比べるときは 1 文字あたりのビット数（ここでは 3.33 bit）にそろえる。
 - 言語モデルの確率と内部を調べるの章の「言語モデルで文の自然さ（パープレキシティ）を測る」と同じ 3 文では、PPL が正しい文 138.0、助詞を誤った文 384.2、語順を崩した文 1,192.3 の順になった。最小対は 4 組すべてで正しい文を選んだ。4 組では何も言えないので、系統的に調べるなら言語モデルの確率と内部を調べるの章の「言語モデルの文法知識を最小対で調べる (BLiMP / JBLiMP)」の方法を使う。
@@ -935,7 +941,7 @@ print(f"最大メモリ {torch.cuda.max_memory_allocated() / 1e9:.1f}GB")
 ```
 
 ```python
-import io, re, tarfile, urllib.request
+import io, tarfile, urllib.request
 import numpy as np
 import pandas as pd
 from fugashi import Tagger
@@ -974,7 +980,7 @@ def knn_graph(S, k, mutual):
     A = sp.csr_matrix((np.ones(n * k), (np.repeat(np.arange(n), k), idx.ravel())), shape=(n, n))
     A = A.multiply(A.T) if mutual else A.maximum(A.T)
     A = sp.csr_matrix(A.multiply(S))       # 辺の重みは類似度
-    A.eliminate_zeros()                    # 類似度 0 の辺を、辺数（A.nnz）に数えない
+    A.eliminate_zeros()                    # 類似度 0 の辺を、辺数 (A.nnz) に数えない
     return A
 
 for k in [10, 30]:
@@ -1765,7 +1771,6 @@ for user in ["最近、仕事がつらいです。", "上司に毎日怒られ�
 ```python
 import math
 from collections import defaultdict
-import numpy as np
 import pandas as pd
 
 pairs = [
@@ -1845,9 +1850,10 @@ print("=== 翻訳確率行列 t(f | e) ===")
 print(mat.round(2).to_string())
 
 print("\n=== Viterbi アライメント（各英単語に最も確からしい日本語語彙） ===")
-for f in fs:
-    best_e = mat.loc[f].idxmax()
-    print(f"  {f:5s} ← {best_e} ({mat.loc[f, best_e]:.3f})")
+for i, f in enumerate(fs):
+    row = mat.iloc[i]
+    best_e = row.idxmax()
+    print(f"  {f:5s} ← {best_e} ({row[best_e]:.3f})")
 ```
 
 - IBM Model 1 の目的関数（対数尤度）は凹なので、EM アルゴリズムは局所解に陥らず、大域的な最大値に収束する（反復ごとに尤度が下がらないのは EM 一般の性質）。ただし狭義の凹ではないので、最大値を与えるパラメータは 1 つとは限らず、初期値で結果が変わりうる (Toutanova & Galley, 2011)。「学校」が school と at に 0.5 ずつになるのは、一様な初期値から始めた結果である。
@@ -2031,7 +2037,7 @@ for i, (h, r) in enumerate(zip(hyps, refs)):
 ```python
 # 定義式の性質を確かめる極端な例
 cases = [
-    ("単語の重複 (" + "the " * 6 + ")", ["the"] * 6, ["the", "cat", "sat", "on", "the", "mat"]),
+    ("単語の重複 (" + " ".join(["the"] * 6) + ")", ["the"] * 6, ["the", "cat", "sat", "on", "the", "mat"]),
     ("短すぎる出力（BP で減点）", ["the", "cat", "sat", "on"], ["the", "cat", "sat", "on", "the", "mat"]),
     ("語順を逆転（R1=1.0 だが RL が低下）", ["mat", "the", "on", "sat", "cat", "the"], ["the", "cat", "sat", "on", "the", "mat"]),
 ]
@@ -2086,7 +2092,7 @@ def textrank_matrix(toks_list):
     sets = [set(ws) for ws in toks_list]
     for i in range(N):
         for j in range(i + 1, N):
-            if len(sets[i]) > 1 and len(sets[j]) > 1:
+            if sets[i] and sets[j]:
                 denom = math.log(len(sets[i])) + math.log(len(sets[j]))
                 W[i, j] = W[j, i] = len(sets[i] & sets[j]) / denom if denom > 0 else 0.0
     return W
@@ -2177,7 +2183,6 @@ import re
 from collections import Counter
 
 WORDS = Counter(re.findall(r"[a-z]+", open("big.txt", encoding="utf-8").read().lower()))     # 約 100 万語の英文から単語の頻度を数える
-TOTAL = sum(WORDS.values())
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 
 def edits1(word):
@@ -2197,10 +2202,10 @@ def candidates(word):
     return known([word]) or known(edits1(word)) or known(e2 for e1 in edits1(word) for e2 in edits1(e1)) or {word}
 
 def correct(word):
-    return max(candidates(word), key=WORDS.get)
+    return max(candidates(word), key=WORDS.__getitem__)
 
 for w in ["speling", "korrectud", "bycycle", "inconvient", "recieve", "definately", "their", "teh"]:
-    print(f"{w} → {correct(w)}  (候補: {sorted(candidates(w), key=WORDS.get, reverse=True)[:5]})")
+    print(f"{w} → {correct(w)}（候補: {sorted(candidates(w), key=WORDS.__getitem__, reverse=True)[:5]}）")
 ```
 
 ```python
@@ -2236,7 +2241,6 @@ for name, f in [("自作", correct), ("SymSpell", correct_symspell)]:
 
 ```python
 # 文脈を使う: 候補のうち、マスク言語モデルが文脈に合うと判断したものを選ぶ（辞書にある語への打ち間違いにも対応できる）
-import math
 import torch
 from transformers import AutoModelForMaskedLM, AutoTokenizer
 

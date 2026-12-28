@@ -444,11 +444,13 @@ test_ids = [i for i in reuters.fileids() if i.startswith("test/")]
 print(len(train_ids), len(test_ids), "カテゴリ数:", len(reuters.categories()))
 print(reuters.categories(train_ids[1]), reuters.raw(train_ids[1])[:80].replace("\n", " "))
 
+train_texts = [reuters.raw(i) for i in train_ids]
+test_texts = [reuters.raw(i) for i in test_ids]
 mlb = MultiLabelBinarizer()
 Y_train = mlb.fit_transform([reuters.categories(i) for i in train_ids])   # 0/1 の行列（文書数 × ラベル数）
 Y_test = mlb.transform([reuters.categories(i) for i in test_ids])
 vec = TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=2)
-X_train, X_test = vec.fit_transform(reuters.raw(i) for i in train_ids), vec.transform(reuters.raw(i) for i in test_ids)
+X_train, X_test = vec.fit_transform(train_texts), vec.transform(test_texts)
 ```
 
 ```python
@@ -469,6 +471,7 @@ import warnings
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_predict
+from sklearn.pipeline import make_pipeline
 
 def predict_with_fallback(proba, threshold):
     """しきい値以上のラベルを選び、全ラベルが未満の文書には最大確率の 1 ラベルを割り当てる"""
@@ -479,9 +482,10 @@ def predict_with_fallback(proba, threshold):
     return pred
 
 lr = OneVsRestClassifier(LogisticRegression(C=10, solver="liblinear"))
+pipe = make_pipeline(TfidfVectorizer(stop_words="english", sublinear_tf=True, min_df=2), lr)
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", UserWarning)   # 分割の片側で正例が 0 件になる稀なラベルの警告を抑える
-    proba_cv = cross_val_predict(lr, X_train, Y_train, cv=3, method="predict_proba")
+    proba_cv = cross_val_predict(pipe, train_texts, Y_train, cv=3, method="predict_proba")
 
 thresholds = np.round(np.arange(0.15, 0.56, 0.05), 2)
 best_th = max(thresholds, key=lambda th: f1_score(Y_train, predict_with_fallback(proba_cv, th), average="micro"))

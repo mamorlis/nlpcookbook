@@ -90,12 +90,12 @@ print(len(chat.get_history()), "件の発話が履歴にある")
 
 - API キーをノートブックに直接書かない。共有や GitHub への push で漏れる。
 - Gemini API には無料枠があり、Flash 系のモデルは料金なしで使える（2026 年時点）。ただし、1 分あたり・1 日あたりのリクエスト数に上限があり、モデルによっては 1 日に数十リクエスト程度と厳しい。上限は AI Studio の画面でプロジェクトごとに確認できる。軽い処理には Flash-Lite 系のモデルも使える。
-- 2.5 系のモデル（`gemini-2.5-flash` など）は、過去に使ったことのある利用者に限って提供されている。新しく作ったキーでは、モデルの一覧に出ていても呼び出すとエラー (404) になる。
+- 2.5 系の一部（`gemini-2.5-flash-lite` など）は、過去に使ったことのある利用者に限って提供されている。新しく作ったキーでは、モデルの一覧に出ていても呼び出すとエラー (404) になる（なお `gemini-2.5-flash` は廃止済みで、`gemini-3.5-flash-lite` へ自動ルーティングされる）。
 - Gemini 3 系では、`temperature`、`top_p`、`top_k` は既定のままにすることが勧められているので、ここでは指定していない。出力を安定させたいときは、`system_instruction` で形式や方針を明示する。
 - google-genai の README では、新しいコードには Interactions API (`client.interactions.create`) を勧めるようになったが、ここで使う `generate_content` も引き続きサポートされている。
 - google-genai 3 系は、既定の API のバージョンが v1 になった。v1 で使えない機能に当たったら、`genai.Client(api_key=..., http_options=types.HttpOptions(api_version="v1beta"))` で以前の v1beta に戻せる。
 - 無料枠で送った入力と出力は、Google のモデルの改善に使われることがある。個人情報や機密の文書は送らない（有料枠に切り替えると使われなくなる）。
-- 最近の Gemini は答える前に考える（思考）ため、思考のトークンも消費する。単純な処理なら `thinking_config=types.ThinkingConfig(thinking_level="minimal")` で思考を最小にすると速くなる（完全に止まるとは限らない。Gemini 3 系では、以前の `thinking_budget` は推奨されておらず、`thinking_level` と同時には指定できない）。
+- 最近の Gemini は答える前に考える（思考）ため、思考のトークンも消費する。単純な処理なら `thinking_config=types.ThinkingConfig(thinking_level="low")` で思考を小さくすると速くなる（`gemini-3.8-flash` は `"minimal"` 非対応でエラーになる。`"minimal"` は `gemini-3.6-flash` や `gemini-3.5-flash-lite` など対応モデルでのみ使える。また、完全に止まるとは限らない。Gemini 3 系では、以前の `thinking_budget` は推奨されておらず、`thinking_level` と同時には指定できない）。
 - `response.text` が `None` になることがある（安全フィルタで止められた、出力の上限に達した、など）。`response.candidates[0].finish_reason` で理由を確かめる。
 
 ## Gemini の応答をストリーミングで受け取る {gemini_streaming key norun}
@@ -230,7 +230,7 @@ print(f"{n_docs} 件なら約 {n_docs * per_doc / 1e6:.1f}M トークン")
 
 - トークン数はモデルのトークナイザで決まる。他社のトークナイザ（tiktoken など）での推定は当てにならないので、使うモデルで数える。
 - 無料枠では料金はかからないが、1 分あたりのトークン数やリクエスト数の上限がある。大量の文書を処理する前に、件数 × 1 件あたりのトークン数で、上限に収まるかを見積もる。
-- 思考 (thinking) をするモデルでは、出力とは別に思考のトークンも消費する。単純な処理なら思考を最小にする (`thinking_level="minimal"`)。
+- 思考 (thinking) をするモデルでは、出力とは別に思考のトークンも消費する。単純な処理なら思考を小さくする（`gemini-3.8-flash` なら `thinking_level="low"`、対応モデルなら `"minimal"`）。
 - トークン数のカウント自体は無料で、生成のリクエスト数にも数えられない（レート制限はある）。
 
 ## Gemini で大量のテキストをまとめて処理する (Batch API) {gemini_batch key norun}
@@ -275,7 +275,8 @@ elif job.state.name != "JOB_STATE_SUCCEEDED":
 
 ```python
 # 失敗の状態は上のセルで止めている。部分成功のときは、失敗したリクエストに r.error が入る
-by_key = {r.metadata["key"]: r for r in (job.dest.inlined_responses or []) if r.metadata}
+responses = (job.dest.inlined_responses if job.dest else None) or []
+by_key = {r.metadata["key"]: r for r in responses if r.metadata and "key" in r.metadata}
 for i, review in enumerate(reviews):
     r = by_key.get(str(i))
     out = (r.response.text or "").strip() if r and r.response else (f"エラー: {r.error}" if r else "応答なし")
@@ -284,7 +285,7 @@ for i, review in enumerate(reviews):
 
 - バッチは非同期で処理される代わりに、料金が通常の約半額になる。急がない大量の処理（データのラベル付け、評価、翻訳など）に向く。
 - バッチ処理は、無料枠では使えないモデルが多い（2026 年 12 月時点の料金表では、3.8 Flash などはバッチの無料枠がなく、Flash-Lite 系の一部だけが無料で使える）。使えない場合は、1 件ずつ `generate_content` を呼び、レート制限に当たったら待って再試行する。
-- 数千件以上なら、リクエストを JSON Lines のファイルにしてアップロードする方法（`client.files.upload` で上げたファイルを `src` に渡す）を使う。
+- 数千件以上なら、リクエストを JSON Lines のファイルにしてアップロードする方法（`client.files.upload` で上げたファイルの `.name` を `src` に渡す）を使う。
 - 結果の順序に頼らず、`metadata` に付けた番号で入力と対応付けるのが安全。
 
 ## Claude API を呼び出す {claude_basic key norun}
@@ -374,7 +375,7 @@ print("\n---\n", final.stop_reason, final.usage.output_tokens, "出力トーク�
 from typing import Literal
 import anthropic
 from google.colab import userdata
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 client = anthropic.Anthropic(api_key=userdata.get("ANTHROPIC_API_KEY"))
 
@@ -388,22 +389,26 @@ class Extraction(BaseModel):
     sentiment: Literal["positive", "negative", "neutral"]
 
 text = "2024年4月、山田太郎氏はトヨタ自動車を退職し、京都市でスタートアップを創業した。創業半年で3億円を調達し、順調な滑り出しを見せている。"
-response = client.messages.parse(
-    model="claude-opus-5-5",
-    max_tokens=16000,
-    messages=[{"role": "user", "content": f"次の文章から固有表現を抽出し、一文で要約し、論調を判定してください。\n\n{text}"}],
-    output_format=Extraction,
-)
-
-if response.stop_reason == "refusal":
-    print("応答が拒否されました")
-elif response.parsed_output is None:   # max_tokens などで止まると拒否でなくても None になる
-    print("構造化出力が得られませんでした:", response.stop_reason)
+try:
+    response = client.messages.parse(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        messages=[{"role": "user", "content": f"次の文章から固有表現を抽出し、一文で要約し、論調を判定してください。\n\n{text}"}],
+        output_format=Extraction,
+    )
+except ValidationError as e:
+    # max_tokens 到達などで JSON が途中で切れた場合、parsed_output が None になる前に ValidationError が送出される
+    print("構造化出力の検証に失敗しました:", e)
 else:
-    result = response.parsed_output          # 検証済みの Extraction インスタンス
-    for e in result.entities:
-        print(e.type, e.text)
-    print(result.summary, "/", result.sentiment)
+    if response.stop_reason == "refusal":
+        print("応答が拒否されました")
+    elif response.parsed_output is None:   # 思考中などの max_tokens 到達で text ブロックが空のときは None になる
+        print("構造化出力が得られませんでした:", response.stop_reason)
+    else:
+        result = response.parsed_output          # 検証済みの Extraction インスタンス
+        for e in result.entities:
+            print(e.type, e.text)
+        print(result.summary, "/", result.sentiment)
 ```
 
 - 構造化出力では、スキーマに従う JSON しか生成されないように制約される。`Literal` で選択肢を限定すれば、分類タスクにもそのまま使える。
@@ -497,7 +502,7 @@ for r in client.messages.batches.results(batch.id):   # 結果は順不同で返
     else:
         results[r.custom_id] = f"({r.result.type})"
 for rid, text in reviews.items():
-    print(results.get(rid, "(結果なし)"), "|", text)
+    print(results.get(rid, "（結果なし）"), "|", text)
 ```
 
 - 非同期で処理される代わりに、料金が通常の半額になる。ほとんどのバッチは 1 時間以内に終わる（最大 24 時間）。

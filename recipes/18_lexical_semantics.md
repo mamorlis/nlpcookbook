@@ -62,7 +62,9 @@ def chunks(sentence):
     """連続する名詞を 1 つの名詞句にまとめ、（文字列, 名詞句かどうか）の列にする"""
     out = []
     for w in tagger(sentence):
-        is_noun = w.feature.pos1 in ("名詞", "接尾辞") and w.feature.pos2 != "数詞" or w.feature.pos1 == "接頭辞"
+        is_noun = ((w.feature.pos1 == "名詞" and w.feature.pos2 != "数詞")
+                   or (w.feature.pos1 == "接尾辞" and w.feature.pos2 == "名詞的" and bool(out and out[-1][1]))
+                   or w.feature.pos1 == "接頭辞")
         if is_noun and out and out[-1][1]:
             out[-1] = (out[-1][0] + w.surface, True)
         else:
@@ -455,7 +457,7 @@ print(wsd(sentences[0], "bank", pos="n"))
 - 埋め込みでも、1 文目の名詞の bank には動詞の語義 (bank.v.03) が選ばれている。品詞を指定しないと全品詞の語義が候補になるためで、`pos="n"` を渡すと depository_financial_institution.n.01（銀行）が選ばれる。品詞は品詞タグ付けで分かるので、実際には指定して使う。
 - 「常に最頻の語義（WordNet の 1 番目の語義）を選ぶ」というベースラインが非常に強いことで有名。評価するときは必ず比較する。
 - WordNet の語義は細かすぎるという批判もある（`bank` の名詞だけで 10 個）。応用では、粗い語義にまとめて使うことが多い。
-- 日本語 WordNet (`wn.synsets("首", lang="jpn")`。先に `nltk.download("omw-2.0")` が要る) と多言語の埋め込みで同じことができるが、定義文が英語であることもあり、試した範囲では精度は低かった。日本語では次項の語義推定のほうが扱いやすい。
+- 日本語 WordNet（`wn.synsets("首", lang="jpn")`。先に `nltk.download("omw-2.0")` が要る）と多言語の埋め込みで同じことができるが、定義文が英語であることもあり、試した範囲では精度は低かった。日本語では次項の語義推定のほうが扱いやすい。
 - 語ではなく句の単位で、慣用句の意味か字義どおりかを文脈から判定する例は、この章の「慣用句・機能表現を見つけて字義どおりの用法と区別する」を参照。
 
 ## 文脈化ベクトルをクラスタリングして語義を自動で分ける（語義推定） {word_sense_induction}
@@ -778,7 +780,7 @@ import pandas as pd
 ```
 
 ```python
-import math, random, re
+import math, random
 from collections import Counter
 from datasets import load_dataset
 from fugashi import Tagger
@@ -833,7 +835,7 @@ fmt = lambda ws: " ".join(f"{w}({freq['旧'][w]}→{freq['新'][w]})" for w in w
 print("増えた語:", fmt(ranked[::-1][:30]))
 print("減った語:", fmt(ranked[:30]))
 for w in ["ラジオ", "映画", "放送", "電話", "汽車", "馬車", "書生", "細君"]:
-    print(f"{w}: 100 万語あたり {freq['旧'][w] / total['旧'] * 1e6:.0f} → {freq['新'][w] / total['新'] * 1e6:.0f} (対数比 {log_ratio(w):+.2f})")
+    print(f"{w}: 100 万語あたり {freq['旧'][w] / total['旧'] * 1e6:.0f} → {freq['新'][w] / total['新'] * 1e6:.0f}（対数比 {log_ratio(w):+.2f}）")
 ```
 
 - 意味の変化を調べる前に、まず頻度の変化を見る。新しい事物の登場（ラジオ、映画）や、すたれた事物（馬車、書生）の減少は頻度に表れる。ただし、汽車や細君のように、ほとんど変わらない語もある。
@@ -1215,7 +1217,7 @@ def era(meta):
         return None
     return "旧" if 1850 <= int(year) < 1880 else "新" if 1895 <= int(year) < 1930 else None
 
-# 対象語を含む文（用例） を、時代ごとに最大 150 件ずつ集める
+# 対象語を含む文（用例）を、時代ごとに最大 150 件ずつ集める
 usages = {(t, e): [] for t in TARGETS for e in ["旧", "新"]}
 order = list(range(len(ds))); random.shuffle(order)
 for i in order:
@@ -1239,7 +1241,7 @@ model = AutoModel.from_pretrained(name).eval()
 
 @torch.no_grad()
 def usage_vectors(word, sentences, batch_size=32):
-    """文の中の対象語の位置にあたるトークンのベクトル（最終層） と、ベクトルを取れた文を返す"""
+    """文の中の対象語の位置にあたるトークンのベクトル（最終層）と、ベクトルを取れた文を返す"""
     word_ids = tokenizer(word, add_special_tokens=False)["input_ids"]
     vectors, kept = [], []
     for i in range(0, len(sentences), batch_size):
@@ -1263,15 +1265,22 @@ from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_distances
 
 def prt(a, b):
-    """時代ごとの平均ベクトル（プロトタイプ） どうしの距離"""
+    """時代ごとの平均ベクトル（プロトタイプ）どうしの距離"""
     return float(cosine_distances(a.mean(0, keepdims=True), b.mean(0, keepdims=True))[0, 0])
 
 def apd(a, b):
     """時代をまたぐ用例の組の、平均距離 (average pairwise distance)"""
     return float(cosine_distances(a, b).mean())
 
+def within_apd(a):
+    """同じ時代の中の異なる用例の組の、平均距離（対角の自己距離 0 を除く）"""
+    if len(a) < 2:
+        return 0.0
+    d = cosine_distances(a, a)
+    return float(d[np.triu_indices(len(a), 1)].mean())
+
 def jsd(a, b, k=4):
-    """全用例をクラスタリングして、各クラスタ（≒ 用法） の割合の分布を時代間で比べる（Jensen-Shannon ダイバージェンス）"""
+    """全用例をクラスタリングして、各クラスタ（≒ 用法）の割合の分布を時代間で比べる（Jensen-Shannon ダイバージェンス）"""
     labels = KMeans(k, n_init=10, random_state=0).fit_predict(np.vstack([a, b]))
     p = np.bincount(labels[:len(a)], minlength=k) / len(a); q = np.bincount(labels[len(a):], minlength=k) / len(b)
     m = (p + q) / 2
@@ -1280,7 +1289,7 @@ def jsd(a, b, k=4):
 
 for t in TARGETS:
     a, b = vectors[t, "旧"], vectors[t, "新"]
-    print(f"{t}: PRT {prt(a, b):.3f} / APD {apd(a, b):.3f} / 時代内の平均距離 旧 {apd(a, a):.3f} 新 {apd(b, b):.3f} / JSD {jsd(a, b)[0]:.3f}")
+    print(f"{t}: PRT {prt(a, b):.3f} / APD {apd(a, b):.3f} / 時代内の平均距離 旧 {within_apd(a):.3f} 新 {within_apd(b):.3f} / JSD {jsd(a, b)[0]:.3f}")
 ```
 
 ```python

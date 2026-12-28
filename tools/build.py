@@ -194,6 +194,12 @@ INSTALL_PREFIXES = (
     "!apt-get install",
     "!python -m spacy download",
 )
+PIP_CONFLICT_RE = re.compile(
+    r"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed\. "
+    r"This behaviour is the source of the following dependency conflicts\.\n"
+    r"(?:[^\n]+ requires [^\n]+, but you have [^\n]+ which is incompatible\.\n?)*"
+)
+PIP_NOTICE_RE = re.compile(r"^\[notice\] [^\n]*\n?", re.MULTILINE)
 
 
 def is_install_cell(source: str | list[str]) -> bool:
@@ -248,15 +254,23 @@ def clean_outputs(nb: dict) -> None:
                 if o["output_type"] == "execute_result":
                     o["execution_count"] = count
             outs.append(o)
+        has_pip = any(ln.lstrip().startswith(("!pip install", "%pip install")) for ln in "".join(cell["source"]).splitlines())
+        kept = []
         for o in outs:
             if o["output_type"] == "stream":
                 text = ANSI_RE.sub("", o["text"])
+                if has_pip:
+                    text = PIP_CONFLICT_RE.sub("", text)
+                    text = PIP_NOTICE_RE.sub("", text)
+                    if not text.strip():
+                        continue
                 # \r で上書きされる進捗表示は、各行の最後の状態だけ残す
                 lines = [line.rstrip("\r").split("\r")[-1] for line in text.splitlines()]
                 if len(lines) > MAX_LINES:
                     lines = lines[:MAX_LINES] + ["...（以下省略）"]
                 o["text"] = "\n".join(lines) + ("\n" if text.endswith("\n") and lines else "")
-        cell["outputs"] = outs
+            kept.append(o)
+        cell["outputs"] = kept
     nb["metadata"].pop("widgets", None)
 
 
@@ -485,7 +499,7 @@ NON_COLAB_MODULES = {
     "faster_whisper", "gtts", "edge_tts", "anthropic", "genai", "tiktoken",
     "llama_cpp", "tuned_lens", "nnsight", "pycocoevalcap", "open_clip",
     "datatrove", "kenlm", "CaboCha", "loguru", "rhoknp", "pendulum",
-    "marisa_trie",
+    "marisa_trie", "ahocorasick", "lingua",
 }
 
 PIP_PROVIDERS: dict[str, set[str]] = {
@@ -504,6 +518,8 @@ PIP_PROVIDERS: dict[str, set[str]] = {
     "faiss": {"faiss-cpu", "faiss-gpu"},
     "umap": {"umap-learn"},
     "llama_cpp": {"llama-cpp-python"},
+    "ahocorasick": {"pyahocorasick"},
+    "lingua": {"lingua-language-detector"},
     # 推移的依存
     "rhoknp": {"kwja"},
     "pendulum": {"ja-timex"},

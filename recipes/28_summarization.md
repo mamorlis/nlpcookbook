@@ -134,8 +134,9 @@ class Tok:  # 助詞や句読点の一致で点が入らないよう、内容語
 def lead(sents, n=3):
     return sents[:n]
 
-def random_pick(sents, n=3, seed=0):
-    return [sents[i] for i in sorted(random.Random(seed).sample(range(len(sents)), n))]
+def random_pick(sents, n=3, rng=None):
+    rng = rng or random.Random(0)
+    return [sents[i] for i in sorted(rng.sample(range(len(sents)), n))]
 
 def lexrank(sents, n=3):
     X = TfidfVectorizer(tokenizer=content, token_pattern=None, lowercase=False).fit_transform(sents)
@@ -146,7 +147,8 @@ def lexrank(sents, n=3):
 # 人手の要約を参照にする。長い出力ほど再現率が上がるので、どの手法も参照要約と同じ文字数で切りそろえ、F 値で比べる
 scorer = rouge_scorer.RougeScorer(["rouge1", "rouge2"], tokenizer=Tok())
 rows = []
-for name, method in [("ランダムな 3 文", random_pick), ("Lead-3（先頭 3 文）", lead), ("LexRank", lexrank)]:
+rng = random.Random(0)
+for name, method in [("ランダムな 3 文", lambda s: random_pick(s, rng=rng)), ("Lead-3（先頭 3 文）", lead), ("LexRank", lexrank)]:
     scores = [scorer.score(ref, "".join(method(sents))[:len(ref)]) for ref, sents in zip(df["summary"], df["sents"])]
     rows.append({"手法": name, "ROUGE-1 F": np.mean([s["rouge1"].fmeasure for s in scores]),
                  "ROUGE-2 F": np.mean([s["rouge2"].fmeasure for s in scores])})
@@ -346,10 +348,11 @@ pd.DataFrame(rows)
 ```
 
 ```python
-# 数値と固有名詞は NLI が見逃しやすいので、原文に同じ表記があるかを別に確かめる
+# 数値（や固有名詞）は NLI が見逃しやすい。ここでは数値表記が原文にあるかを別に確かめる
 def numbers(text):
-    text = unicodedata.normalize("NFKC", text)
-    return set(re.findall(r"\d+(?:\.\d+)?\s*(?:万|億|千)?\s*(?:円|人|日|月|年|例目|%)?", text.replace(" ", "")))
+    text = re.sub(r"(?<=\d),(?=\d)", "", unicodedata.normalize("NFKC", text))
+    pattern = r"\d+(?:\.\d+)?(?:\s*[兆億万千]\s*\d*(?:\.\d+)?)*(?:\s*[兆億万千])?(?:\s*(?:円|人|日|月|年|例目|%))?"
+    return {re.sub(r"\s+", "", m) for m in re.findall(pattern, text)}
 
 src_nums = numbers(source)
 for label, summary in summaries.items():
@@ -1600,6 +1603,11 @@ for col, label in [("generated", "LLM の見出し"), ("lead", "本文の先頭 
 記事の本文から見出しを作るような「文から文へ」の課題を、数千件の正解例で系列変換モデル（エンコーダ・デコーダ型の T5）に学習させたい。LLM にプロンプトで頼むより小さく速いモデルで、データの書き方（見出しの文体）に合わせた出力を得たい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままではトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q rouge-score fugashi unidic-lite
 ```
 
@@ -1934,54 +1942,65 @@ model = AutoModelForMaskedLM.from_pretrained(name).eval()
 def complex_words(sentence, threshold=4.0):
     """1. 難しい語の特定: 内容語のうち、頻度（Zipf 尺度）がしきい値より低いものを難しい語とする"""
     out = []
+    pos = 0
     for w in tagger(sentence):
+        start = sentence.find(w.surface, pos)
+        if start < 0:
+            continue
+        end = start + len(w.surface)
+        pos = end
         if w.feature.pos1 in ("名詞", "動詞", "形容詞", "形状詞", "副詞") and w.feature.pos2 not in ("固有名詞", "数詞", "非自立可能"):
-            z = zipf_frequency(w.feature.lemma or w.surface, "ja")
+            z = zipf_frequency(w.feature.orthBase or w.surface, "ja")
             if z < threshold:
-                out.append((w.surface, round(z, 2)))
+                out.append((w.surface, w.feature.pos1, z, start, end))
     return out
 
 sentence = "政府は景気の低迷を打開するため、新たな施策を講じると表明した。"
-print(complex_words(sentence))
+print([(s, round(z, 2)) for s, _, z, _, _ in complex_words(sentence)])
 ```
 
 ```python
 @torch.no_grad()
-def candidates(sentence, target, k=30):
+def candidates(sentence, start, end, k=30):
     """2. 言い換え候補の生成: 「元の文 [SEP] 対象語をマスクした文」を与え、マスクに入る語を予測させる（元の文を見せると、意味の近い語が出やすい）"""
-    masked = sentence.replace(target, tokenizer.mask_token, 1)
+    masked = sentence[:start] + tokenizer.mask_token + sentence[end:]
     enc = tokenizer(sentence, masked, return_tensors="pt")
-    pos = (enc["input_ids"][0] == tokenizer.mask_token_id).nonzero()[0, 0]
+    mask_pos = (enc["input_ids"][0] == tokenizer.mask_token_id).nonzero()
+    if len(mask_pos) == 0:
+        return []
+    pos = mask_pos[0, 0]
     probs = model(**enc).logits[0, pos].softmax(-1)
     top = probs.topk(k)
     return [(tokenizer.convert_ids_to_tokens(int(i)), float(p)) for p, i in zip(top.values, top.indices)]
 
-def simplify_word(sentence, target, k=30, min_prob=0.02):
+def simplify_word(sentence, target, target_pos, target_zipf, start, end, k=30, min_prob=0.02):
     """3. 候補の選別と順位付け: 元の語と同じ品詞で、元の語より頻度が高く（やさしく）、文脈に合う確率が一定以上の語だけを残す"""
-    target_word = next(w for w in tagger(target))
-    target_pos, target_zipf = target_word.feature.pos1, zipf_frequency(target_word.feature.lemma or target, "ja")
     ranked = []
-    for cand, p in candidates(sentence, target, k):
+    for cand, p in candidates(sentence, start, end, k):
         if cand.startswith("##") or cand == target or cand in target or target in cand:
             continue
         tokens = list(tagger(cand))
         w = tokens[0] if len(tokens) == 1 else None
-        z = zipf_frequency((w.feature.lemma or cand) if w is not None else cand, "ja")
+        z = zipf_frequency((w.feature.orthBase or cand) if w is not None else cand, "ja")
         if w is not None and w.feature.pos1 == target_pos and z > target_zipf and p >= min_prob:
             ranked.append((cand, round(z, 2), round(p, 3)))
     return sorted(ranked, key=lambda x: -x[2])[:5]                 # 文脈に合う確率の高い順
 
-for target, z in complex_words(sentence):
-    print(f"{target}（頻度 {z}） →", simplify_word(sentence, target))
+for target, pos1, z, start, end in complex_words(sentence):
+    print(f"{target}（頻度 {round(z, 2)}） →", simplify_word(sentence, target, pos1, z, start, end))
 ```
 
 ```python
 def simplify(sentence, threshold=4.0):
     out = sentence
-    for target, _ in complex_words(sentence, threshold):
-        cands = simplify_word(out, target)
+    offset = 0
+    for target, pos1, z, start, end in complex_words(sentence, threshold):
+        s, e = start + offset, end + offset
+        cands = simplify_word(out, target, pos1, z, s, e)
         if cands:
-            out = out.replace(target, cands[0][0], 1)
+            rep = cands[0][0]
+            out = out[:s] + rep + out[e:]
+            offset += len(rep) - (e - s)
     return out
 
 for s in [sentence, "医師は患者に対し、速やかに治療を開始するよう勧告した。", "当該施設の利用に際しては、事前に申請を行う必要がある。",
@@ -2221,14 +2240,21 @@ def convert(text, target):
                 pieces[i + 1 - k:i + 1] = [words[i + 1 - k].white_space + new]
     return "".join(pieces)
 
-LEX = {"ちょっと": "少し", "すごく": "とても", "あとで": "後ほど", "やっぱり": "やはり"}
+LEX = {"ちょっと": "少し", "すごく": "とても", "やっぱり": "やはり"}
 
 def casual_to_polite(text):
     """縮約形を戻し、語を置き換えてから敬体にする。尊敬語・謙譲語や、省かれた助詞は扱わない"""
     out, ws = [], list(tagger(text))
+    skip_next = False
     for i, w in enumerate(ws):
+        if skip_next:
+            skip_next = False
+            continue
         f, s = w.feature, w.surface
-        if f.lemma in ("てる", "でる"):
+        if s == "あと" and i + 1 < len(ws) and ws[i + 1].surface == "で":
+            s = "後ほど"                                             # UniDic では「あと」「で」の 2 語に分かれる
+            skip_next = True
+        elif f.lemma in ("てる", "でる"):
             s = s[0] + "い" + s[1:]                                  # 待ってる → 待っている
         elif f.lemma in ("ちゃう", "じゃう"):
             s = ("て" if s[0] == "ち" else "で") + "しま" + s[2:]   # 送っちゃった → 送ってしまった
@@ -2367,7 +2393,7 @@ KEIGO = re.compile(r"ご覧|いらっしゃ|おっしゃ|なさ|いただ|申し
                    r"|(?<![てで])お[^\s。、]{1,4}(し|にな|ください)|(?<=[てで])お(?![いかきくけこ])[^\s。、]{1,4}(し|にな|ください)"
                    r"|ご[一-龥]{1,3}(し|にな|さ|ください)")
 
-rows, details = [], []
+details = []
 for method, outputs in [("規則", rule), ("LLM", llm_out)]:
     for task, (srcs, refs, target) in TASKS.items():
         for j, (src, out) in enumerate(zip(srcs, outputs[task])):
@@ -2564,11 +2590,14 @@ def norm(text):
 def numbers(text):
     """文中の数値を取り出す。「3万2千人」「1兆234億円」のような単位の組み合わせは 1 つの値にまとめる。符号は見ない"""
     out = []
-    for m in re.finditer(r"(?:\d+(?:\.\d+)?[兆億万千]?)+", norm(text)):
+    nt = norm(text)
+    for m in re.finditer(r"(?:\d+(?:\.\d+)?[兆億万千]?)+", nt):
         s, value = m.group(), 0.0
         for num, unit in re.findall(r"(\d+(?:\.\d+)?)([兆億万千]?)", s):
             value += float(num) * UNIT.get(unit, 1)
-        out.append((s, value, re.search(r"(約|およそ|ほぼ|近く)$", norm(text)[:m.start()]) is not None))
+        approx = (re.search(r"(?:約|およそ|ほぼ)\s*$", nt[:m.start()]) is not None
+                  or re.match(r"\s*(?:[円人件%％])?近く", nt[m.end():]) is not None)
+        out.append((s, value, approx))
     return out
 
 def allowed_values(kind, r):
@@ -2582,7 +2611,10 @@ def allowed_values(kind, r):
         r1, r0, o1, o0 = r["売上高（億円）"], r["前年同期の売上高（億円）"], r["営業利益（億円）"], r["前年同期の営業利益（億円）"]
         oku = [abs(x) for x in (r1, r0, o1, o0, r1 - r0, o1 - o0)]
         exact |= set(oku) | {x * 1e8 for x in oku}
-        derived |= {abs(pct(r1, r0)), abs(pct(o1, o0)), r1 / r0 * 100, abs(o1 / o0) * 100 if o0 else 0}
+        if r0:
+            derived |= {abs(pct(r1, r0)), r1 / r0 * 100}
+        if o0:
+            derived |= {abs(pct(o1, o0)), abs(o1 / o0) * 100}
     return exact, derived
 
 def supported(s, x, approx, exact, derived):
