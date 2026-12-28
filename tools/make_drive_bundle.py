@@ -43,8 +43,8 @@ def main():
         index += [f"- {i} {t} (`{chapter}/{name}`)" for i, t, name in sorted(items)]
 
     cells = [
-        md(f"# NLP クックブック: はじめに\n\n自然言語処理の小ネタ集 (全 {len(notebooks)} レシピ) を Google Drive に展開します。\n\n"
-           "1. 下のセルを上から順に実行する (Drive へのアクセス許可を求められます)\n"
+        md(f"# NLP クックブック: はじめに\n\n自然言語処理の小ネタ集（全 {len(notebooks)} レシピ）を Google Drive に展開します。\n\n"
+           "1. 下のセルを上から順に実行する（Drive へのアクセス許可を求められます）\n"
            "2. Drive の `Colab Notebooks/nlpcookbook/` に章ごとのフォルダができる\n"
            "3. 好きなノートブックを開いて実行する\n\n"
            "最新版は GitHub にあります: https://github.com/mamorlis/nlpcookbook"),

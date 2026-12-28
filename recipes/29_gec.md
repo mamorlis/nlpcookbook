@@ -553,6 +553,11 @@ for s in clean:
 文法誤り訂正の学習データが少ない。正しい文に規則で誤りを入れた大量の擬似データで小さな系列変換モデル (T5) を学習し、少量の実データで続けて学習すると、どれだけ良くなるかを確かめたい。
 
 ```python
+# Colab に入っている sentencepiece と protobuf の版が合わず、そのままではトークナイザーの読み込みに失敗する（2026 年 12 月時点）
+!pip install -q -U protobuf
+```
+
+```python
 !pip install -q fugashi unidic-lite datasets
 ```
 
