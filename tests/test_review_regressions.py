@@ -91,6 +91,10 @@ class GeneratedNotebookTest(unittest.TestCase):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 nbformat.validate(data)
+            intro = "".join(data["cells"][0]["source"])
+            self.assertIn("（全 0 レシピ）を", intro)
+            self.assertIn("実行する（Drive へのアクセス許可を求められます）", intro)
+            self.assertNotRegex(intro, r"\([^)\n]*[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff][^)\n]*\)")
 
     def test_drive_bundle_index_sorted_by_recipe_id(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -435,6 +439,19 @@ class RecipeLogicRegressionTest(unittest.TestCase):
         recipe = next(r for r in recipes if r.slug == "crosslingual_transfer")
         install_cells = [src for kind, src in recipe.cells if kind == "code" and build.is_install_cell(src)]
         self.assertTrue(any("pip install" in c and "-U protobuf" in c for c in install_cells))
+
+    def test_qa_unanswerable_and_gec_synthetic_train_install_protobuf(self):
+        for chapter_file, slug in [
+            ("recipes/20_qa.md", "qa_unanswerable"),
+            ("recipes/29_gec.md", "gec_synthetic_train"),
+        ]:
+            recipes = build.parse_chapter(ROOT / chapter_file)[2]
+            recipe = next(r for r in recipes if r.slug == slug)
+            install_cells = [src for kind, src in recipe.cells if kind == "code" and build.is_install_cell(src)]
+            self.assertTrue(
+                any("pip install" in c and "-U protobuf" in c for c in install_cells),
+                f"{slug} is missing !pip install -q -U protobuf",
+            )
 
 
 if __name__ == "__main__":
