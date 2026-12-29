@@ -895,7 +895,7 @@ for (p, h), a, b in zip(pairs, predict(trainers["pair"], "pair", pairs), predict
 ニュース記事から「誰が・何を・どこで・いつ・どうした」の組を出来事ごとに取り出し、起きた順に並べたい。この章の部品（述語項構造、時間表現の正規化、否定・モダリティ）を組み合わせる方法と、小さなオープン LLM に JSON で抜き出させる方法を、手作りの小さな正解で比べる。
 
 ```python
-!pip install -q kwja ja-timex
+!pip install -q kwja ja-timex "numpy<2.6"
 ```
 
 ```python
